@@ -7,7 +7,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-from PyQt6.QtCore import QThread, pyqtSignal
+from PyQt6.QtCore import QThread, Qt, pyqtSignal
 from PyQt6.QtWidgets import QCheckBox, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from . import __version__
@@ -17,6 +17,31 @@ REPO = "kostek415contact-hash/Grafit"
 VERSION_URL = "https://raw.githubusercontent.com/%s/main/grafit/__init__.py" % REPO
 ZIP_URL = "https://github.com/%s/archive/refs/heads/main.zip" % REPO
 APP_ROOT = Path(__file__).resolve().parent.parent
+RPM_URL = "https://github.com/%s/releases/download/v{v}/grafit-{v}-1.noarch.rpm" % REPO
+
+
+def is_system_install() -> bool:
+    """Installed by RPM: files are not ours to overwrite, updates come as a new RPM."""
+    return not os.access(APP_ROOT, os.W_OK)
+
+
+def download_rpm(version: str, folder: Path) -> Path:
+    if not re.fullmatch(r"\d+(\.\d+)*", version):
+        raise ValueError("zły numer wersji")
+    data = fetch(RPM_URL.format(v=version))
+    if data[:4] != b"\xed\xab\xee\xdb":
+        raise ValueError("pobrany plik nie jest paczką RPM")
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / ("grafit-%s-1.noarch.rpm" % version)
+    path.write_bytes(data)
+    return path
+
+
+def downloads_dir() -> Path:
+    for name in ("Pobrane", "Downloads"):
+        if (Path.home() / name).is_dir():
+            return Path.home() / name
+    return Path.home() / "Downloads"
 
 
 def parse_version(text: str):
@@ -77,21 +102,27 @@ class UpdateWorker(QThread):
     checked = pyqtSignal(str, str)           # latest version ("" on error), error
     installed = pyqtSignal(str, str)         # installed version ("" on error), error
 
-    def __init__(self, do_install=False):
+    def __init__(self, do_install=False, rpm_version=""):
         super().__init__()
         self.do_install = do_install
+        self.rpm_version = rpm_version
 
     def run(self):
         try:
-            if self.do_install:
+            if self.rpm_version:
+                path = download_rpm(self.rpm_version, downloads_dir())
+                self.installed.emit('sudo dnf install "%s"' % path, "")
+            elif self.do_install:
                 v = install(fetch(ZIP_URL), APP_ROOT, data_dir() / "backup")
                 self.installed.emit(v, "")
             else:
                 v = parse_version(fetch(VERSION_URL, 100_000).decode("utf-8", "replace"))
                 self.checked.emit(v or "", "" if v else "brak numeru wersji w repozytorium")
         except Exception as e:  # noqa: BLE001
-            msg = "w repozytorium nie ma jeszcze plików aplikacji" if "404" in str(e) else str(e)
-            (self.installed if self.do_install else self.checked).emit("", msg)
+            missing = ("paczka RPM nie jest jeszcze zbudowana, sprawdź zakładkę Actions" if self.rpm_version
+                       else "w repozytorium nie ma jeszcze plików aplikacji")
+            msg = missing if "404" in str(e) else str(e)
+            (self.installed if self.do_install or self.rpm_version else self.checked).emit("", msg)
 
 
 _ACTIVE = set()
@@ -141,14 +172,28 @@ class UpdatePanel(QWidget):
             return
         is_new = newer(latest, __version__)
         self.status.setText("Dostępna wersja %s." % latest if is_new else "Masz najnowszą wersję.")
+        self.latest = latest
+        if is_system_install():
+            self.btn_install.setText("Pobierz RPM")
         self.btn_install.setVisible(is_new)
 
     def run_install(self):
         self.btn_install.setEnabled(False)
         self.status.setText("Pobieram…")
+        if is_system_install():
+            w = UpdateWorker(rpm_version=self.latest)
+            w.installed.connect(self._rpm_ready)
+            start_worker(w)
+            return
         w = UpdateWorker(do_install=True)
         w.installed.connect(self._installed)
         start_worker(w)
+
+    def _rpm_ready(self, command, error):
+        self.btn_install.setEnabled(True)
+        self.status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.status.setText("Nie pobrano: " + error if error else
+                            "Pobrano. Zainstaluj w terminalu i uruchom Grafit ponownie:\n" + command)
 
     def _installed(self, version, error):
         self.btn_install.setEnabled(True)

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Grafit
+Comment=Kodowanie z lokalnym modelem AI
+Exec=grafit %f
+Icon=grafit
+Terminal=false
+Categories=Development;

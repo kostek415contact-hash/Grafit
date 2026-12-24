@@ -31,6 +31,13 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         Handler.log.append((self.path, body))
+        if self.path.startswith("/slots/"):
+            action = self.path.rsplit("=", 1)[1]
+            self._json({"n_saved" if action == "save" else "n_restored": 321})
+            return
+        if self.path == "/completion" and body.get("stream") is False:
+            self._json({"content": "x", "timings": {"prompt_per_second": 410.0, "predicted_per_second": 38.0, "prompt_ms": 2100}})
+            return
         if self.path == "/apply-template":
             self._json({"prompt": "<u>" + body["messages"][-1]["content"] + "</u><a>"})
             return

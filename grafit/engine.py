@@ -1,0 +1,63 @@
+"""Background requests to llama-server: save/restore the prompt cache and measure speed."""
+import http.client
+import json
+import time
+
+from PyQt6.QtCore import QThread, pyqtSignal
+
+SLOT_FILE = "grafit-hibernate.bin"
+
+
+def post(host, port, path, body, timeout):
+    conn = http.client.HTTPConnection(host, port, timeout=timeout)
+    try:
+        conn.request("POST", path, json.dumps(body), {"Content-Type": "application/json"})
+        resp = conn.getresponse()
+        data = resp.read()
+    finally:
+        conn.close()
+    if resp.status != 200:
+        raise RuntimeError("HTTP %d: %s" % (resp.status, data[:200].decode("utf-8", "replace")))
+    return json.loads(data or b"{}")
+
+
+class SlotWorker(QThread):
+    done = pyqtSignal(bool, str)             # success, detail
+
+    def __init__(self, host, port, action: str, parent=None):
+        super().__init__(parent)
+        self.host, self.port, self.action = host, port, action
+
+    def run(self):
+        try:
+            r = post(self.host, self.port, "/slots/0?action=" + self.action, {"filename": SLOT_FILE}, 180)
+            n = r.get("n_saved", r.get("n_restored", 0))
+            self.done.emit(True, "%s tokenów" % n)
+        except Exception as e:  # noqa: BLE001
+            self.done.emit(False, str(e))
+
+
+BENCH_PROMPT = ("You are reviewing a small program. " * 60 +
+                "\nWrite a Python function that parses a CSV line with quoted fields, then explain it.")
+
+
+class BenchWorker(QThread):
+    done = pyqtSignal(dict, str)             # result, error
+
+    def __init__(self, host, port, parent=None):
+        super().__init__(parent)
+        self.host, self.port = host, port
+
+    def run(self):
+        try:
+            t0 = time.monotonic()
+            r = post(self.host, self.port, "/completion",
+                     {"prompt": BENCH_PROMPT, "n_predict": 128, "stream": False, "cache_prompt": False,
+                      "temperature": 0.0, "ignore_eos": True}, 600)
+            tm = r.get("timings") or {}
+            self.done.emit({"prompt_tps": round(float(tm.get("prompt_per_second", 0)), 1),
+                            "gen_tps": round(float(tm.get("predicted_per_second", 0)), 1),
+                            "first_token_s": round(float(tm.get("prompt_ms", 0)) / 1000, 2),
+                            "total_s": round(time.monotonic() - t0, 1)}, "")
+        except Exception as e:  # noqa: BLE001
+            self.done.emit({}, str(e))

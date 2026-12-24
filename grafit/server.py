@@ -40,6 +40,10 @@ def build_args(profile: dict, binary: str) -> list:
         a += ["-b", str(profile["batch"])]
     if profile.get("ubatch"):
         a += ["-ub", str(profile["ubatch"])]
+    if "-np" not in profile.get("extra_args", "") and "--parallel" not in profile.get("extra_args", ""):
+        a += ["-np", "1"]                     # one user: less memory, and the cache lives in slot 0
+    if profile.get("slot_dir"):
+        a += ["--slot-save-path", profile["slot_dir"]]
     if profile.get("jinja"):
         a.append("--jinja")
     if profile.get("extra_args", "").strip():

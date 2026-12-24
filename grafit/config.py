@@ -77,6 +77,10 @@ class Config:
             "model_memory": {},
             "commands": {},
             "check_updates": True,
+            "watch_programs": "Unity, blender",
+            "auto_hibernate": False,
+            "auto_wake": False,
+            "benchmarks": [],
         }
         self.load()
 

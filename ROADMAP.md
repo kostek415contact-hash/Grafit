@@ -1,16 +1,11 @@
 # Roadmap – Grafit
 
 ## Teraz
-- [ ] Testy 0.7.0 z prawdziwym modelem (narzędzia, testy po zmianie, lista zadań)
+- [ ] Testy 0.8.0 z prawdziwym modelem (narzędzia, hibernacja, pomiar profilu)
+- [ ] Sprawdzić pierwsze budowanie RPM w GitHub Actions
 - [ ] Dopracowanie wyglądu według uwag ze zrzutów
 
 ## Następne
-
-### Etap 5 – pamięć i diagnostyka
-- [ ] Hibernacja modelu (zapis cache na dysk, zwolnienie VRAM, powrót)
-- [ ] Wykrywanie programów zajmujących GPU
-- [ ] Pomiar profilu (tok/s, czas do pierwszego tokenu, szczyt VRAM)
-- [ ] Statystyki systemu i użycia
 
 ### Etap 6 – praca z kontekstem
 - [ ] Ręczne dodawanie plików przez @
@@ -35,3 +30,4 @@
 - [x] Etap 3: budżet VRAM, biblioteka modeli, zapamiętywanie ustawień, licznik kontekstu
 - [x] Etap 4: dokumenty projektu, API_SUMMARY.md, układ w stylu Unsloth, wszystko w jednym oknie,
       testy i build za zgodą, lista zadań, aktualizacje z GitHub
+- [x] Etap 5: hibernacja, programy na GPU, pomiar profilu, statystyki, budowanie RPM w GitHub Actions

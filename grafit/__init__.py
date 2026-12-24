@@ -1,2 +1,2 @@
 """Grafit: lightweight local AI coding app managing llama-server."""
-__version__ = "0.7.0"
+__version__ = "0.8.0"

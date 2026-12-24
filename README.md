@@ -3,7 +3,19 @@
 Lekka, natywna aplikacja (PyQt6) do kodowania z lokalnym modelem AI. Sama uruchamia i zatrzymuje `llama-server` z llama.cpp.
 Działa z dowolnymi projektami; ma dodatkowe zabezpieczenia dla Unity.
 
-## Instalacja (Fedora)
+## Instalacja z paczki RPM
+
+GitHub Actions (`.github/workflows/rpm.yml`) po każdym `git push` na `main` uruchamia testy i buduje RPM.
+Gdy numer w `grafit/__init__.py` jest nowy, paczka trafia do **Releases** jako `v<wersja>`.
+
+```
+sudo dnf install ./grafit-<wersja>-1.noarch.rpm
+```
+
+Jeśli wcześniej używałeś `install.sh`, usuń lokalną kopię, żeby nie przesłaniała paczki:
+`rm -rf ~/.local/share/grafit/app ~/.local/bin/grafit ~/.local/share/applications/grafit.desktop`
+
+## Instalacja ze źródeł (Fedora)
 
 ```
 sudo dnf install python3-pyqt6
@@ -22,7 +34,9 @@ Starą paczkę RPM można usunąć: `sudo dnf remove kod-lokalny`.
 - `CLAUDE.md`, `ROADMAP.md`, `GAME_DESIGN.md` trafiają do promptu; `API_SUMMARY.md` aktualizuje się sam.
 - Lista zadań z `ROADMAP.md` (sekcja „Teraz”) nad polem czatu.
 - Po zmianie w kodzie aplikacja pyta, czy uruchomić testy lub build; błędy wracają do modelu (do 3 prób).
-- Aktualizacje: Ustawienia → Aktualizacje (gałąź `main` tego repozytorium). Instalacja tylko po kliknięciu.
+- Hibernacja modelu (cache na dysk), także automatyczna po starcie wybranego programu.
+- Diagnostyka: wykresy GPU/VRAM/RAM/CPU, programy na karcie, pomiar profilu, statystyki.
+- Aktualizacje: Ustawienia → Aktualizacje (gałąź `main` tego repozytorium). Instalacja tylko po kliknięciu; przy instalacji z RPM aplikacja pobiera nową paczkę i pokazuje komendę.
 
 ## Uwaga o poleceniach testów
 

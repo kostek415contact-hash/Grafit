@@ -11,10 +11,12 @@ from PyQt6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QListWidget
                              QMainWindow, QPlainTextEdit, QPushButton, QSplitter,
                              QStackedWidget, QTextBrowser, QVBoxLayout, QWidget)
 
-from . import __version__, budget, discovery, docs, tasks, updater
+from . import __version__, budget, diagnostics, discovery, docs, engine, tasks, updater
 from . import server as srv
 from .client import StreamWorker
+from .diag_page import DiagnosticsPage
 from .icons import icon
+from .paths import data_dir
 from .runner import CommandRunner
 from .widgets import ActionBar, TaskCard
 from .dialogs import LogsDialog, ModelPickerDialog, SettingsDialog, model_rows
@@ -79,6 +81,11 @@ class MainWindow(QMainWindow):
         self.checking = None
         self.runner = CommandRunner(self)
         self.runner.finished.connect(self._check_done)
+        self.hibernated = None       # {"model": path, "saved": bool, "auto": bool}
+        self.slot_worker = None      # saving or restoring the prompt cache
+        self.bench_worker = None
+        self.watch_seen = set()      # watched programs already running when the model started
+        self.stats = diagnostics.Stats(self.store.dir.parent / "stats.json")
         self.chunks = 0
         self.ctx_used = 0
         self.launched = None         # profile actually running (for remembering)
@@ -89,6 +96,9 @@ class MainWindow(QMainWindow):
         self.server.state_changed.connect(self.on_state)
         self._build_ui()
 
+        self.watch_timer = QTimer(self, interval=8000)
+        self.watch_timer.timeout.connect(self._watch)
+        self.apply_watch_settings()
         self.render_timer = QTimer(self, interval=80)
         self.render_timer.timeout.connect(self._tick)
         self.render_timer.start()
@@ -158,6 +168,7 @@ class MainWindow(QMainWindow):
         s.addWidget(nav("Modele", "model", self.open_library))
         s.addWidget(nav("Projekt", "folder", self.open_project_dialog))
         s.addWidget(nav("Logi", "logs", self.open_logs))
+        s.addWidget(nav("Diagnostyka", "chart", self.open_diagnostics))
         s.addSpacing(16)
         s.addWidget(QLabel("Ostatnie", objectName="muted"))
         self.list = QListWidget()
@@ -180,6 +191,11 @@ class MainWindow(QMainWindow):
         head.addWidget(gear)
         sb.addLayout(head)
         sb.addWidget(self.btn_server)
+        self.btn_sleep = QPushButton("Hibernuj")
+        self.btn_sleep.setToolTip("Zapisz cache, zwolnij VRAM i RAM; wróć bez liczenia kontekstu od nowa")
+        self.btn_sleep.clicked.connect(self.toggle_hibernation)
+        self.btn_sleep.hide()
+        sb.addWidget(self.btn_sleep)
         sb.addWidget(self.lbl_mem)
         s.addWidget(box)
         side.setMinimumWidth(230)
@@ -304,7 +320,8 @@ class MainWindow(QMainWindow):
     # ---------- helpers
     @property
     def busy(self) -> bool:
-        return bool(self.worker or self.pending or self.tool_queue or self.awaiting or self.runner.running)
+        return bool(self.worker or self.pending or self.tool_queue or self.awaiting or self.runner.running
+                    or self.slot_worker or self.bench_worker)
 
     @property
     def auto_edits(self) -> bool:
@@ -320,6 +337,7 @@ class MainWindow(QMainWindow):
     def toggle_server(self):
         if self.server.state in (srv.LOADING, srv.READY):
             self.pending = None
+            self.hibernated = None
             self.server.stop()
         else:
             self._start_server()
@@ -330,6 +348,9 @@ class MainWindow(QMainWindow):
         size = budget.model_size(p["model_path"]) if p.get("model_path") else 0
         eff, notes = budget.effective_profile(p, gpu, size)
         self.launched = copy.deepcopy(p)
+        slots = data_dir() / "slots"
+        slots.mkdir(parents=True, exist_ok=True)
+        eff["slot_dir"] = str(slots)
         if notes:
             self.lbl_stats.setText("  ".join(notes))
         self.server.start(eff, self.cfg.data["server_binary"])
@@ -341,6 +362,7 @@ class MainWindow(QMainWindow):
         self.pill.style().polish(self.pill)
         self.btn_server.setEnabled(state != srv.STOPPING)
         self.btn_server.setText("Zatrzymaj" if state in (srv.LOADING, srv.READY) else "Uruchom model")
+        self._update_sleep_button()
         if state == srv.ERROR:
             self.pending = None
             tail = "\n".join(list(self.server.lines)[-60:]).lower()
@@ -349,9 +371,15 @@ class MainWindow(QMainWindow):
             self.lbl_stats.setText(detail)
         if state == srv.STOPPED and self.worker:
             self.worker.stop()
+        if state == srv.READY:
+            self.watch_seen = self._watched_now() if self.cfg.data.get("auto_hibernate") else set()
+            if self._restore_cache():
+                self._update_buttons()
+                return
         if state == srv.READY and self.pending and not self.worker:
             mode, self.pending = self.pending, None
             self._start_worker(mode)
+        self._update_sleep_button()
         self._update_buttons()
 
     # ---------- pages inside the main window
@@ -394,6 +422,143 @@ class MainWindow(QMainWindow):
         self.pages.removeWidget(page)
         page.deleteLater()
         self.changes.setVisible(bool(self.edits))
+
+    def open_diagnostics(self):
+        self.show_page("Diagnostyka", DiagnosticsPage(self))
+
+    # ---------- hibernation
+    def _update_sleep_button(self):
+        st = self.server.state
+        asleep = self.hibernated is not None and st in (srv.STOPPED, srv.ERROR)
+        self.btn_sleep.setText("Wybudź" if asleep else "Hibernuj")
+        self.btn_sleep.setVisible(asleep or st == srv.READY)
+        self.btn_sleep.setEnabled(not self.busy)
+        self.btn_server.setVisible(not asleep)
+        if asleep:
+            self.pill.setText("Uśpiony")
+
+    def toggle_hibernation(self):
+        if self.hibernated is not None and self.server.state in (srv.STOPPED, srv.ERROR):
+            self._start_server()
+        elif self.server.state == srv.READY:
+            self.hibernate()
+
+    def hibernate(self, auto=False):
+        if self.busy or self.server.state != srv.READY or not self.launched:
+            return
+        p = self.launched
+        self.hibernated = {"model": p.get("model_path"), "saved": False, "auto": auto}
+        self.lbl_stats.setText("Hibernacja: zapisuję cache…")
+        self._slot(p, "save", self._saved)
+
+    def _slot(self, p, action, done):
+        w = engine.SlotWorker(p["host"], p["port"], action, self)
+        w.done.connect(done)
+        self.slot_worker = w
+        w.start()
+        self._update_sleep_button()
+        self._update_buttons()
+
+    def _end_slot(self):
+        w, self.slot_worker = self.slot_worker, None
+        if w:
+            w.wait(3000)
+            w.deleteLater()
+
+    def _saved(self, ok, detail):
+        self._end_slot()
+        if self.hibernated is None:
+            return
+        self.hibernated["saved"] = ok
+        self.stats.add(hibernations=1)
+        self.lbl_stats.setText("Model uśpiony, pamięć zwolniona. " +
+                               ("Cache zapisany (%s)." % detail if ok else
+                                "Cache się nie zapisał (%s), po wybudzeniu kontekst policzy się od nowa." % detail[:80]))
+        self.server.stop()
+
+    def _restore_cache(self) -> bool:
+        """After a start: load the saved cache if it belongs to this model. True while restoring."""
+        h = self.hibernated
+        if h is None:
+            return False
+        self.hibernated = None
+        if not h["saved"] or not self.launched or self.launched.get("model_path") != h["model"]:
+            return False
+        self.lbl_stats.setText("Wybudzanie: wczytuję cache…")
+        self._slot(self.launched, "restore", self._restored)
+        return True
+
+    def _restored(self, ok, detail):
+        self._end_slot()
+        self.lbl_stats.setText("Wybudzono, cache wczytany (%s)." % detail if ok else
+                               "Wybudzono bez cache: %s" % detail[:100])
+        try:
+            (data_dir() / "slots" / engine.SLOT_FILE).unlink()
+        except OSError:
+            pass
+        self._update_sleep_button()
+        if self.pending and not self.worker and self.server.state == srv.READY:
+            mode, self.pending = self.pending, None
+            self._start_worker(mode)
+        self._update_buttons()
+
+    # ---------- watched GPU programs
+    def apply_watch_settings(self):
+        if self.cfg.data.get("auto_hibernate"):
+            if not self.watch_timer.isActive():
+                self.watch_seen = self._watched_now()
+                self.watch_timer.start()
+        else:
+            self.watch_timer.stop()
+
+    def _watched_now(self) -> set:
+        names = self.cfg.data.get("watch_programs", "").split(",")
+        return diagnostics.watched_running(diagnostics.gpu_processes(), names)
+
+    def _watch(self):
+        now = self._watched_now()
+        started = now - self.watch_seen
+        asleep_auto = bool(self.hibernated and self.hibernated["auto"])
+        if started and self.server.state == srv.READY and not self.busy:
+            self.lbl_stats.setText("Uruchomiono %s, usypiam model." % ", ".join(sorted(started)))
+            self.hibernate(auto=True)
+        elif started and self.server.state == srv.READY:
+            return                               # busy: look again on the next tick
+        elif not now and asleep_auto and self.cfg.data.get("auto_wake") and self.server.state == srv.STOPPED:
+            self._start_server()
+        self.watch_seen = now
+
+    # ---------- speed test
+    def run_benchmark(self):
+        page = self.page_widget if isinstance(self.page_widget, DiagnosticsPage) else None
+        if self.busy or self.server.state != srv.READY or not self.launched:
+            if page:
+                page.bench_status.setText("Najpierw uruchom model i poczekaj, aż skończy pracę.")
+            return
+        p = self.launched
+        w = engine.BenchWorker(p["host"], p["port"], self)
+        w.done.connect(self._bench_done)
+        self.bench_worker = w
+        w.start()
+        if page:
+            page.bench_status.setText("Mierzę…")
+        self._update_buttons()
+
+    def _bench_done(self, result, error):
+        w, self.bench_worker = self.bench_worker, None
+        if w:
+            w.wait(3000)
+            w.deleteLater()
+        if result:
+            gpu = diagnostics.gpu_status()
+            result.update(profile=self.launched["name"], ctx=self.server.n_ctx or self.launched.get("ctx", 0),
+                          vram=round(gpu["used"], 1) if gpu else None, date=time.strftime("%Y-%m-%d"))
+            self.cfg.data["benchmarks"] = (self.cfg.data.get("benchmarks", []) + [result])[-12:]
+            self.cfg.save()
+        if isinstance(self.page_widget, DiagnosticsPage):
+            self.page_widget.bench_status.setText("Błąd pomiaru: %s" % error if error else "Gotowe.")
+            self.page_widget.show_benchmarks()
+        self._update_buttons()
 
     def open_settings(self):
         d = SettingsDialog(self.cfg, self)
@@ -730,6 +895,9 @@ class MainWindow(QMainWindow):
     def on_done(self, info):
         self._end_worker()
         calls = info.get("tool_calls") or []
+        if info.get("tokens"):
+            self.stats.add(answers=0 if calls else 1, tokens=info["tokens"],
+                           seconds=max(0.0, time.monotonic() - self.t_start))
         self.ctx_used = info.get("ctx_used") or self.ctx_used
         if info.get("tps") and not info["stopped"] and self.launched:
             self.cfg.remember_model(self.launched, info["tps"], time.strftime("%Y-%m-%d"))
@@ -874,6 +1042,8 @@ class MainWindow(QMainWindow):
             try:
                 self.toolbox.apply_edit(edit)
                 self._update_summary()
+                if not edit.auto:
+                    self.stats.add(edits_ok=1)
                 if not edit.rel.lower().endswith(".md"):
                     self.run_changed = True
                 self._tool_result(call, "Edit applied to %s." % edit.rel, "zapisano" if edit.auto else "zatwierdzono")
@@ -884,6 +1054,8 @@ class MainWindow(QMainWindow):
                 self._tool_result(call, "Error: %s" % e, "błąd: %s" % str(e)[:60])
         else:
             edit.status = "rejected"
+            if not self.cancel_run:
+                self.stats.add(edits_no=1)
             self._tool_result(call, "The user rejected this edit. %s" % note, ui or "odrzucono")
         self.awaiting = None
         self._refresh_edit_list()
@@ -1025,6 +1197,7 @@ class MainWindow(QMainWindow):
         if self.cancel_run:
             self.lbl_stats.setText("Przerwano: %s" % cmd)
             return
+        self.stats.add(**{"checks_ok" if code == 0 else "checks_fail": 1})
         if code == 0:
             self.lbl_stats.setText("✓ %s: OK (%s)" % (label.capitalize(), cmd))
             return
@@ -1064,6 +1237,7 @@ class MainWindow(QMainWindow):
         self._update_mem()
 
     def _update_buttons(self):
+        self.btn_sleep.setEnabled(not self.busy)
         self.btn_send.setEnabled(not self.busy)
         self.btn_stop.setEnabled(self.busy)
         self.btn_cont.setEnabled(not self.busy and bool(self.session and self.session.has_partial))
@@ -1146,6 +1320,10 @@ class MainWindow(QMainWindow):
         self._save_now()
         self.cfg.save()
         self.gpu.stop()
+        self.watch_timer.stop()
+        for w in (self.slot_worker, self.bench_worker):
+            if w:
+                w.wait(3000)
         self.render_timer.stop()
         self.save_timer.stop()
         self.server.shutdown_blocking(8000)

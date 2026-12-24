@@ -36,7 +36,7 @@ def sampling_params(profile: dict) -> dict:
 
 
 def chat_body(messages: list, profile: dict, tools: list | None = None) -> dict:
-    body = {"model": "local", "messages": messages, "stream": True, "cache_prompt": True}
+    body = {"model": "local", "messages": messages, "stream": True, "cache_prompt": True, "id_slot": 0}
     if tools:
         body["tools"] = tools
     body.update(sampling_params(profile))
@@ -46,7 +46,7 @@ def chat_body(messages: list, profile: dict, tools: list | None = None) -> dict:
 
 
 def completion_body(prompt: str, profile: dict) -> dict:
-    body = {"prompt": prompt, "stream": True, "cache_prompt": True,
+    body = {"prompt": prompt, "stream": True, "cache_prompt": True, "id_slot": 0,
             "n_predict": profile["max_tokens"] if profile.get("max_tokens", 0) > 0 else -1}
     body.update(sampling_params(profile))
     return body

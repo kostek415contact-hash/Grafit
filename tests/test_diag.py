@@ -1,0 +1,119 @@
+import os, time
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+from grafit import diagnostics, server as srv
+from grafit.config import DEFAULT_PROFILE
+from grafit.diag_page import DiagnosticsPage
+from grafit.server import build_args
+from .test_agent import app, env, ask, wait          # noqa: F401
+
+XML = """<nvidia_smi_log><gpu><processes>
+<process_info><pid>10</pid><type>G</type><process_name>/usr/bin/kwin_wayland</process_name><used_memory>135 MiB</used_memory></process_info>
+<process_info><pid>11</pid><type>C+G</type><process_name>/home/u/Unity/Editor/Unity -projectPath /x</process_name><used_memory>150 MiB</used_memory></process_info>
+<process_info><pid>12</pid><type>G</type><process_name>/opt/unityhub/unityhub-bin</process_name><used_memory>25 MiB</used_memory></process_info>
+</processes></gpu></nvidia_smi_log>"""
+
+
+def test_gpu_processes_and_watch():
+    procs = diagnostics.parse_gpu_processes(XML)
+    assert [p["name"] for p in procs] == ["Unity", "kwin_wayland", "unityhub-bin"]
+    assert diagnostics.watched_running(procs, ["unity", " blender "]) == {"Unity"}
+    assert diagnostics.parse_gpu_processes("not xml") == []
+
+
+def test_stats_and_cpu(tmp_path):
+    s = diagnostics.Stats(tmp_path / "s.json")
+    s.add(tokens=10, answers=1)
+    s.add(tokens=5)
+    again = diagnostics.Stats(tmp_path / "s.json")
+    assert again.total(7)["tokens"] == 15 and again.series("tokens", 3) == [0, 0, 15]
+    stat = tmp_path / "stat"
+    m = diagnostics.CpuMeter(str(stat))
+    stat.write_text("cpu 100 0 100 800 0 0 0 0\n")
+    assert m.percent() == 0.0
+    stat.write_text("cpu 150 0 150 900 0 0 0 0\n")
+    assert m.percent() == 50.0
+
+
+def test_server_args_single_slot():
+    p = dict(DEFAULT_PROFILE, model_path="/m", slot_dir="/tmp/s")
+    a = build_args(p, "ls")
+    assert a[a.index("-np") + 1] == "1" and a[a.index("--slot-save-path") + 1] == "/tmp/s"
+    assert build_args(dict(p, extra_args="--parallel 4"), "ls").count("-np") == 0
+
+
+def fake_launch(win):
+    """Pretend the server process: stop/start only change the state."""
+    win.launched = dict(win.profile(), model_path="/m/q.gguf", name="Kodowanie")
+    win.server.stop = lambda: win.server._set(srv.STOPPED)
+    def start():
+        win.launched = dict(win.profile(), model_path="/m/q.gguf", name="Kodowanie")
+        win.server._set(srv.READY)
+    win._start_server = start
+
+
+def paths(H):
+    return [p for p, _ in H.log]
+
+
+def test_hibernate_and_wake_restores_cache(env):
+    win, proj, H = env
+    fake_launch(win)
+    win.on_state(srv.READY, "")
+    assert not win.btn_sleep.isHidden() and win.btn_sleep.text() == "Hibernuj"
+    win.toggle_hibernation()
+    assert wait(lambda: win.slot_worker is None and win.server.state == srv.STOPPED)
+    assert win.pill.text() == "Uśpiony" and win.btn_sleep.text() == "Wybudź" and "321" in win.lbl_stats.text()
+    H.script = [{"text": ["po pobudce"]}]
+    ask(win, "hej")                                   # sending wakes the model, restores, then answers
+    assert wait(lambda: not win.busy and win.session.messages[-1].get("content") == "po pobudce")
+    p = paths(H)
+    assert p.index("/slots/0?action=save") < p.index("/slots/0?action=restore") < p.index("/v1/chat/completions")
+    assert win.hibernated is None and win.stats.total(1)["hibernations"] == 1
+
+
+def test_watched_program_hibernates_and_wakes(env):
+    win, proj, H = env
+    fake_launch(win)
+    running = set()
+    win._watched_now = lambda: set(running)
+    win.cfg.data["auto_wake"] = True
+    win.on_state(srv.READY, "")
+    win._watch()
+    assert win.server.state == srv.READY
+    running.add("Unity")
+    win._watch()
+    assert wait(lambda: win.server.state == srv.STOPPED and win.slot_worker is None)
+    assert win.hibernated["auto"]
+    running.clear()
+    win._watch()
+    assert wait(lambda: win.server.state == srv.READY and win.slot_worker is None and win.hibernated is None)
+
+
+def test_benchmark_and_page(env):
+    win, proj, H = env
+    fake_launch(win)
+    win.open_diagnostics()
+    page = win.page_widget
+    assert isinstance(page, DiagnosticsPage) and page.sections.menu.count() == 4
+    win.run_benchmark()
+    assert wait(lambda: win.bench_worker is None)
+    assert win.cfg.data["benchmarks"][-1]["gen_tps"] == 38.0 and "38.0" in page.bench_table.text()
+    page.watch.setText("blender")
+    page.auto_sleep.setChecked(True)
+    assert win.cfg.data["watch_programs"] == "blender" and win.watch_timer.isActive()
+    page.auto_sleep.setChecked(False)
+    assert not win.watch_timer.isActive()
+    win.close_page()
+
+
+def test_rpm_download_checks_content(tmp_path, monkeypatch):
+    import pytest
+    from grafit import updater
+    monkeypatch.setattr(updater, "fetch", lambda url, limit=0: b"\xed\xab\xee\xdbdata")
+    p = updater.download_rpm("0.9.0", tmp_path)
+    assert p.name == "grafit-0.9.0-1.noarch.rpm" and p.exists()
+    with pytest.raises(ValueError):
+        updater.download_rpm("../x", tmp_path)
+    monkeypatch.setattr(updater, "fetch", lambda url, limit=0: b"<html>")
+    with pytest.raises(ValueError):
+        updater.download_rpm("0.9.0", tmp_path)
