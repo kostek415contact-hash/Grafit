@@ -6,12 +6,12 @@ import shutil
 import time
 from pathlib import Path
 
-from PyQt6.QtCore import QSize, QTimer, Qt, pyqtSignal
+from PyQt6.QtCore import QSize, QTimer, QUrl, Qt, pyqtSignal
 from PyQt6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
                              QMainWindow, QPlainTextEdit, QPushButton, QSplitter,
                              QStackedWidget, QTextBrowser, QVBoxLayout, QWidget)
 
-from . import __version__, attach, budget, diagnostics, discovery, docs, engine, tasks, updater
+from . import __version__, attach, budget, diagnostics, discovery, docs, engine, props, tasks, updater
 from . import server as srv
 from .client import StreamWorker
 from .diag_page import DiagnosticsPage
@@ -88,6 +88,7 @@ class MainWindow(QMainWindow):
         self.hibernated = None       # {"model": path, "saved": bool, "auto": bool}
         self.slot_worker = None      # saving or restoring the prompt cache
         self.bench_worker = None
+        self.prop_script = ""        # prop script changed in this run, waiting to be built
         self.summary_worker = None
         self.after_summary = None    # generation to start once the history is summarized
         self.task_no = 0
@@ -262,6 +263,9 @@ class MainWindow(QMainWindow):
         self.btn_cont = QPushButton("Kontynuuj", objectName="chip")
         self.btn_cont.clicked.connect(self.continue_generation)
         row.addWidget(self.mode_box)
+        self.kind_box = QComboBox(objectName="chip")
+        self.kind_box.addItems(["Tryb: kod", "Tryb: prop 3D"])
+        row.addWidget(self.kind_box)
         row.addStretch(1)
         for w in (self.btn_model, self.profile_box, self.btn_stop, self.btn_cont, self.btn_send):
             row.addWidget(w)
@@ -707,7 +711,7 @@ class MainWindow(QMainWindow):
         self.btn_project.setText("  %s · %s" % (proj.name, proj.kind))
         self.close_page()
         self.ask.close_bar()
-        self.run_changed, self.auto_check = False, ""
+        self.run_changed, self.auto_check, self.prop_script = False, "", ""
         self.btn_project.setToolTip("%s\n%s" % (proj.root, proj.kind))
         self.session = None
         self._clear_edits()
@@ -765,7 +769,7 @@ class MainWindow(QMainWindow):
             return
         self.close_page()
         self.ask.close_bar()
-        self.run_changed, self.auto_check = False, ""
+        self.run_changed, self.auto_check, self.prop_script = False, "", ""
         self._save_now()
         self.session = self.store.load(item.data(Qt.ItemDataRole.UserRole))
         self.ctx_used = 0
@@ -785,7 +789,7 @@ class MainWindow(QMainWindow):
         if self.busy:
             return
         self.ask.close_bar()
-        self.run_changed, self.auto_check = False, ""
+        self.run_changed, self.auto_check, self.prop_script = False, "", ""
         self._save_now()
         self.session = Session.new(self._proj_key())
         self._bind_session()
@@ -842,6 +846,7 @@ class MainWindow(QMainWindow):
         self.ask.close_bar()
         self.steps, self.recent_calls, self.cancel_run = 0, [], False
         self.fix_rounds = 0
+        self.prop_script = ""
         self._save_now()
         self._refresh_sessions(self.session.id)
         if compact_first:
@@ -851,10 +856,18 @@ class MainWindow(QMainWindow):
 
     # ---------- @ files
     def _mention_prefix(self):
+        """Text typed after the @ the cursor is in (may contain spaces); None outside a mention."""
         cur = self.input.textCursor()
         before = cur.block().text()[:cur.positionInBlock()]
-        m = before.rsplit(None, 1)[-1] if before and not before[-1].isspace() else ""
-        return m[1:] if m.startswith("@") else None
+        at = before.rfind("@")
+        if at < 0 or (at and not before[at - 1].isspace()):
+            return None
+        q = before[at + 1:]
+        if q.startswith('"'):
+            q = q[1:]
+            if '"' in q:
+                return None
+        return q if len(q) <= 80 else None
 
     def _mention_update(self):
         q = self._mention_prefix()
@@ -871,8 +884,9 @@ class MainWindow(QMainWindow):
         if q is None:
             return
         cur = self.input.textCursor()
-        cur.movePosition(cur.MoveOperation.Left, cur.MoveMode.KeepAnchor, len(q))
-        cur.insertText(rel + " ")
+        before = cur.block().text()[:cur.positionInBlock()]
+        cur.movePosition(cur.MoveOperation.Left, cur.MoveMode.KeepAnchor, len(before) - before.rfind("@"))
+        cur.insertText(attach.quote(rel) + " ")
         self.input.setTextCursor(cur)
         self.mentions.hide()
         self.input.setFocus()
@@ -963,6 +977,8 @@ class MainWindow(QMainWindow):
             text = docs.context(self.project)
             if text:
                 parts.append(text)
+            if self.kind_box.currentIndex() == 1:
+                parts.append(props.PROP_PROMPT)
             if self.project.rules.get("docs"):
                 parts.append("After finishing a task, update ROADMAP.md with edit_file. "
                              "API_SUMMARY.md is updated automatically; never edit it.")
@@ -1039,7 +1055,10 @@ class MainWindow(QMainWindow):
         self._update_buttons()
         self._refresh_tasks()
         if not info["stopped"] and info["finish"] != "length":
-            self._offer_check()
+            if self.prop_script:
+                self._offer_prop()
+            else:
+                self._offer_check()
 
     def on_failed(self, err):
         self._end_worker()
@@ -1152,7 +1171,9 @@ class MainWindow(QMainWindow):
                 self._update_summary()
                 if not edit.auto:
                     self.stats.add(edits_ok=1)
-                if not edit.rel.lower().endswith(".md"):
+                if edit.rel.startswith(props.SCRIPT_DIR + "/") and edit.rel.endswith(".py"):
+                    self.prop_script = edit.rel
+                elif not edit.rel.lower().endswith(".md") and edit.rel != props.UNITY_SCRIPT:
                     self.run_changed = True
                 self._tool_result(call, "Edit applied to %s." % edit.rel, "zapisano" if edit.auto else "zatwierdzono")
                 self._refresh_tasks()
@@ -1319,11 +1340,100 @@ class MainWindow(QMainWindow):
         self.runner.start(cmd, self._proj_key())
         self._update_buttons()
 
+    # ---------- 3D props (model-written Blender script: always ask)
+    def _offer_prop(self):
+        script = self.prop_script
+        if not (self.project and script):
+            return
+        blender = props.find_blender(self.cfg.data.get("blender", ""))
+        if not blender:
+            self.lbl_stats.setText("Skrypt zapisany, ale nie znaleziono Blendera: Ustawienia → Narzędzia.")
+            return
+        sandbox = props.sandbox_works()
+        fbx, _png = props.outputs(self.project.root, script)
+        if blender == props.FLATPAK:
+            safety = "Blender z Flatpaka: bez sieci, ale ma dostęp do Twoich plików. Przeczytaj skrypt."
+        elif sandbox:
+            safety = "W piaskownicy: bez sieci, zapis tylko do folderu propów i podglądu."
+        else:
+            safety = "UWAGA: brak piaskownicy (bwrap). Skrypt ma pełny dostęp do plików, przeczytaj go przed uruchomieniem."
+        text = "Wygenerować prop w Blenderze?\nskrypt: %s\nwynik: %s%s\n%s" % (
+            script, self.project.rel(fbx), " (nadpisze istniejący, kopia w .grafit)" if fbx.exists() else "", safety)
+        self.ask.ask(text, [("Generuj", lambda _: self._run_prop(script, blender, sandbox)),
+                            ("Pomiń", lambda _: setattr(self, "prop_script", ""))])
+
+    def _run_prop(self, script, blender, sandbox):
+        if self.busy or not self.project:
+            return
+        self.prop_script = ""
+        try:
+            source = self.project.resolve(script)
+            fbx, png = props.outputs(self.project.root, script)
+            self.project.ensure_kod()
+            for out in (fbx, png):
+                self.project.resolve(str(out))        # refuses a link that leads out of the project
+                out.parent.mkdir(parents=True, exist_ok=True)
+            if fbx.exists():
+                keep = self.project.root / ".grafit" / "backups" / ("%d-%s" % (int(time.time() * 1000), fbx.name))
+                keep.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(fbx, keep)
+            png.unlink(missing_ok=True)
+        except (ToolError, OSError) as e:
+            self.lbl_stats.setText("Nie można wygenerować propa: %s" % e)
+            return
+        self.cancel_run = False
+        self.checking = ("prop", script)
+        self.lbl_stats.setText("Blender generuje %s…" % fbx.name)
+        self.runner.start(props.command(blender, source, fbx, png, sandbox), self._proj_key())
+        self._update_buttons()
+
+    def _prop_done(self, script, code, output):
+        fbx, png = props.outputs(self.project.root, script)
+        report = props.report(output)
+        if self.cancel_run:
+            self.lbl_stats.setText("Przerwano generowanie propa.")
+            return
+        if code != 0 or not report or not fbx.exists():
+            self.lbl_stats.setText("✗ Blender: błąd (kod %d)" % code)
+            if self.fix_rounds < MAX_FIX_ROUNDS:
+                self._send_errors("Blender", "blender " + script, code, output)
+            else:
+                self.ask.ask("Skrypt nadal nie działa.\n" + output[-600:], [("Zamknij", lambda _: None)])
+            return
+        self.session.messages.append({"role": "note", "content": "Prop gotowy: %s\n%s" % (self.project.rel(fbx), report),
+                                      "image": str(png) if png.exists() else ""})
+        self._save_now()
+        self.lbl_stats.setText("✓ Prop zapisany: %s" % self.project.rel(fbx))
+        self.render()
+        if is_unity(self.project.root) and fbx.parent.parent.name == "Assets":
+            if (self.project.root / props.UNITY_SCRIPT).exists():
+                self.lbl_stats.setText(self.lbl_stats.text() + "  ·  Unity: Tools → Grafit → Build prefabs")
+            else:
+                self.ask.ask("Dodać do projektu skrypt edytora Unity, który z FBX robi prefaby?\n" + props.UNITY_SCRIPT,
+                             [("Dodaj skrypt", lambda _: self._add_unity_builder()), ("Nie", lambda _: None)])
+
+    def _add_unity_builder(self):
+        if self.busy or not self.project:
+            return
+        try:
+            edit = self.toolbox.execute("create_file", {"path": props.UNITY_SCRIPT, "content": props.UNITY_BUILDER})
+            self.toolbox.apply_edit(edit)
+        except (ToolError, OSError) as e:
+            self.lbl_stats.setText("Nie dodano skryptu: %s" % e)
+            return
+        self._add_edit(edit)
+        self._update_summary()
+        self.lbl_stats.setText("Dodano. W Unity: Tools → Grafit → Build prefabs from Assets/Props.")
+
     def _check_done(self, code, output):
         if not self.checking:
             return
         kind, cmd = self.checking
         self.checking = None
+        if kind == "prop":
+            self._update_buttons()
+            self._prop_done(cmd, code, output)
+            return
         label = "testy" if kind == "test" else "build"
         self._update_buttons()
         self._refresh_tasks()
@@ -1423,6 +1533,11 @@ class MainWindow(QMainWindow):
                 if shown:
                     parts.append('<div class="think">%s</div>' % md_to_html(summary["text"]))
             if m["role"] == "tool":
+                continue
+            if m["role"] == "note":
+                img = ('<br><img src="%s" width="320">' % QUrl.fromLocalFile(m["image"]).toString()
+                       if m.get("image") and Path(m["image"]).is_file() else "")
+                parts.append('<div class="a">%s%s</div>' % (md_to_html(m["content"]), img))
                 continue
             if m["role"] == "user":
                 if m.get("auto"):

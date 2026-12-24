@@ -83,6 +83,7 @@ class Config:
             "benchmarks": [],
             "compact_mode": "auto",
             "compact_at": 80,
+            "blender": "",
         }
         self.load()
 

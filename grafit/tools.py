@@ -156,7 +156,7 @@ class ToolBox:
             yield base
             return
         for dp, dn, fn in os.walk(base):
-            dn[:] = sorted(d for d in dn if not self.project.is_ignored_dir(d))
+            dn[:] = sorted(d for d in dn if not self.project.hidden(dp, d))
             for f in sorted(fn):
                 yield Path(dp) / f
 
@@ -192,7 +192,7 @@ class ToolBox:
                 if len(lines) >= cap:
                     return
                 if e.is_dir():
-                    if self.project.is_ignored_dir(e.name):
+                    if self.project.hidden(d, e.name):
                         continue
                     lines.append("%s%s/" % (prefix, e.name))
                     if level < depth:

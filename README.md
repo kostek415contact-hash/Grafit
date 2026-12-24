@@ -39,6 +39,7 @@ Starą paczkę RPM można usunąć: `sudo dnf remove kod-lokalny`.
 - `@plik` w polu czatu dołącza plik z projektu.
 - Kompakcja kontekstu: automatyczna (próg w Ustawienia → Kontekst) lub przyciskiem „Streść”, z cofnięciem.
 - „Cofnij całe zadanie” przywraca pliki sprzed ostatniego polecenia (dopóki aplikacja jest otwarta).
+- Tryb „prop 3D”: model pisze skrypt Blendera (`Tools/Props/`), po Twojej zgodzie powstaje FBX i podgląd (w piaskownicy `bwrap`); dla Unity dochodzi skrypt tworzący prefaby.
 - Aktualizacje: Ustawienia → Aktualizacje (gałąź `main` tego repozytorium). Instalacja tylko po kliknięciu; przy instalacji z RPM aplikacja pobiera nową paczkę i pokazuje komendę.
 
 ## Uwaga o poleceniach testów

@@ -9,7 +9,7 @@ from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialo
 
 from . import budget, discovery, gguf
 from .updater import UpdatePanel
-from .widgets import ContextPanel, PathField, Sections
+from .widgets import ContextPanel, PathField, Sections, ToolsPanel
 from .sysinfo import ram_gb
 from .server import command_text
 
@@ -190,6 +190,7 @@ class SettingsDialog(QDialog):
         f2.addRow("Prompt systemowy", self.system_prompt)
         tabs.addTab(smp, "Próbkowanie i prompt")
         tabs.addTab(ContextPanel(cfg), "Kontekst")
+        tabs.addTab(ToolsPanel(cfg), "Narzędzia")
         tabs.addTab(UpdatePanel(cfg), "Aktualizacje")
 
         self.preview = QPlainTextEdit()

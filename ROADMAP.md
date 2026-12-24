@@ -1,13 +1,12 @@
 # Roadmap – Grafit
 
 ## Teraz
-- [ ] Testy 0.9.0 z prawdziwym modelem (narzędzia, hibernacja, pomiar profilu)
+- [ ] Testy 0.10.0 z prawdziwym modelem (narzędzia, hibernacja, pomiar profilu)
 - [ ] Dopracowanie wyglądu według uwag ze zrzutów
 
 ## Następne
 
 ### Etap 7 – tryby tworzenia
-- [ ] Propy: skrypty Blendera (FBX), prefaby przez skrypt edytora Unity
 - [ ] UI: makiety z podglądem
 - [ ] Obrazy przez ComfyUI (z zatrzymaniem modelu na czas generowania)
 - [ ] PCB: projekty KiCad z kontrolą ERC/DRC
@@ -18,6 +17,10 @@
 - [ ] Przełącznik na model sieciowy
 - [ ] Pluginy w formacie Claude Code (komendy, skille)
 
+### Etap 9 – zmiany ręczne
+- [ ] Poprawki i zmiany zgłaszane po testach (lista od autora)
+- [ ] Wygląd interfejsu (do dopracowania)
+
 ## Zrobione
 - [x] Etap 1: uruchamianie llama-server, czat ze strumieniem, sesje, Kontynuuj
 - [x] Etap 2: projekt, narzędzia plikowe, diff z zatwierdzaniem, blokady
@@ -26,3 +29,4 @@
       testy i build za zgodą, lista zadań, aktualizacje z GitHub
 - [x] Etap 5: hibernacja, programy na GPU, pomiar profilu, statystyki, budowanie RPM w GitHub Actions
 - [x] Etap 6: pliki przez @, kompakcja kontekstu, cofanie całego zadania
+- [x] Etap 7 (część): propy 3D – skrypt Blendera w piaskownicy, FBX, podgląd, skrypt prefabów Unity

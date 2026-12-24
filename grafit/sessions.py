@@ -121,6 +121,8 @@ class Session:
         if summary:
             lines.append("Earlier summary: " + summary["text"])
         for m in self.messages[summary.get("upto", 0):upto]:
+            if m["role"] == "note":
+                continue
             text = (m.get("display") or m.get("content") or "")[:1500]
             calls = ", ".join("%s %s" % (c["function"]["name"], c["function"]["arguments"][:120])
                               for c in m.get("tool_calls") or [])
@@ -145,6 +147,8 @@ class Session:
             summary = None
         out = []
         for m in msgs:
+            if m["role"] == "note":          # shown to the user only (e.g. a prop preview)
+                continue
             d = {"role": m["role"], "content": m.get("content", "")}
             if m.get("tool_calls"):
                 d["tool_calls"] = m["tool_calls"]

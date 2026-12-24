@@ -3,8 +3,10 @@ from pathlib import Path
 
 from PyQt6.QtCore import QDir, Qt, pyqtSignal
 from PyQt6.QtGui import QFileSystemModel
-from PyQt6.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QFrame, QSpinBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
+from PyQt6.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QFrame, QSpinBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                              QPushButton, QScrollArea, QSizePolicy, QStackedWidget, QTreeView, QVBoxLayout, QWidget)
+
+from .props import find_blender
 
 
 class PathField(QWidget):
@@ -240,3 +242,30 @@ class ContextPanel(QWidget):
         self.cfg.data["compact_mode"] = self.mode.currentData()
         self.cfg.data["compact_at"] = self.at.value()
         self.cfg.save()
+
+
+class ToolsPanel(QWidget):
+    """Settings: external programs (saved immediately)."""
+
+    def __init__(self, cfg):
+        super().__init__()
+        self.cfg = cfg
+        v = QVBoxLayout(self)
+        v.setAlignment(Qt.AlignmentFlag.AlignTop)
+        v.addWidget(QLabel("Blender (puste = wykryj automatycznie)"))
+        self.blender = QLineEdit(cfg.data.get("blender", ""))
+        v.addWidget(PathField(self.blender))
+        self.found = QLabel("")
+        self.found.setWordWrap(True)
+        v.addWidget(self.found)
+        self.blender.textChanged.connect(self._save)
+        self._show()
+
+    def _show(self):
+        path = find_blender(self.cfg.data.get("blender", ""))
+        self.found.setText("Używany: %s" % path if path else "Nie znaleziono Blendera. Zainstaluj go albo wskaż plik.")
+
+    def _save(self, *_):
+        self.cfg.data["blender"] = self.blender.text().strip()
+        self.cfg.save()
+        self._show()

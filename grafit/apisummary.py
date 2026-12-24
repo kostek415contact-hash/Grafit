@@ -189,7 +189,7 @@ class Summarizer:
             return
         count = 0
         for dp, dn, fn in os.walk(base):
-            dn[:] = sorted(d for d in dn if not self.project.is_ignored_dir(d))
+            dn[:] = sorted(d for d in dn if not self.project.hidden(dp, d))
             for f in sorted(fn):
                 p = Path(dp) / f
                 if p.suffix.lower() in EXTS and not p.is_symlink():

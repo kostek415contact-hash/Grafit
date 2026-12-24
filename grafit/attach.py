@@ -5,15 +5,35 @@ from pathlib import Path
 
 from .project import Project, ToolError
 
-MENTION = re.compile(r"(?<!\S)@([^\s@]+)")
+AT = re.compile(r"(?<!\S)@")
+MAX_WORDS = 12                       # unquoted paths with spaces: how many words may belong to one
 PER_FILE, TOTAL = 6000, 12000
 
 
-def list_files(project: Project, cap: int = 5000) -> list:
+def quote(rel: str) -> str:
+    return '@"%s"' % rel if " " in rel else "@" + rel
+
+
+def candidates(text: str):
+    """For every @: possible paths, longest first. @"a b.cs" is exact; @a b.cs is tried word by word."""
+    for m in AT.finditer(text):
+        rest = text[m.end():].split("\n", 1)[0]
+        if rest.startswith('"'):
+            end = rest.find('"', 1)
+            if end > 1:
+                yield [rest[1:end]]
+            continue
+        ends = [w.end() for w in re.finditer(r"\S+", rest)][:MAX_WORDS]
+        yield [rest[:e].rstrip(".,;:!?)\"") for e in reversed(ends)]
+
+
+def list_files(project: Project, cap: int = 40000) -> list:
     out = []
     for dp, dn, fn in os.walk(project.root):
-        dn[:] = sorted(d for d in dn if not project.is_ignored_dir(d))
+        dn[:] = sorted(d for d in dn if not project.hidden(dp, d))
         for f in sorted(fn):
+            if f.endswith(".meta"):
+                continue
             out.append(project.rel(Path(dp) / f))
             if len(out) >= cap:
                 return out
@@ -39,14 +59,16 @@ def expand(text: str, project: Project | None):
     if project is None:
         return text, []
     blocks, names, left = [], [], TOTAL
-    for token in MENTION.findall(text):
-        token = token.rstrip(".,;:!?)")
-        try:
-            p = project.resolve(token)
-            if not p.is_file() or p.stat().st_size > 2_000_000:
+    for options in candidates(text):
+        for token in options:
+            try:
+                p = project.resolve(token)
+                if p.is_file() and p.stat().st_size <= 2_000_000:
+                    data = p.read_bytes()
+                    break
+            except (ToolError, OSError):
                 continue
-            data = p.read_bytes()
-        except (ToolError, OSError):
+        else:
             continue
         rel = project.rel(p)
         if b"\0" in data[:8192] or rel in names or left <= 0:

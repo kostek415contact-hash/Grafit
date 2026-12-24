@@ -222,6 +222,14 @@ class Project:
     def is_ignored_dir(self, name: str) -> bool:
         return name in self.rules["ignore_dirs"]
 
+    def hidden(self, parent, name: str) -> bool:
+        """Is this folder hidden from search? Also prunes Library etc. in Unity projects nested in the root."""
+        if self.is_ignored_dir(name):
+            return True
+        parent = Path(parent)
+        return (name in UNITY_IGNORE and parent != self.root
+                and (parent / "ProjectSettings" / "ProjectVersion.txt").is_file())
+
     def notes(self) -> tuple:
         for n in NOTES_FILES:
             f = self.root / n
