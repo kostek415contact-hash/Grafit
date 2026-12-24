@@ -38,6 +38,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/completion" and body.get("stream") is False:
             self._json({"content": "x", "timings": {"prompt_per_second": 410.0, "predicted_per_second": 38.0, "prompt_ms": 2100}})
             return
+        if self.path == "/v1/chat/completions" and body.get("stream") is False:
+            self._json({"choices": [{"message": {"content": "STRESZCZENIE"}}]})
+            return
         if self.path == "/apply-template":
             self._json({"prompt": "<u>" + body["messages"][-1]["content"] + "</u><a>"})
             return

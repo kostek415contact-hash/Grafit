@@ -35,6 +35,7 @@ QLabel#title { font-size: 20px; font-weight: 600; }
 #tasks { border: 1px solid #303030; border-radius: 14px; }
 QListWidget#sections { background: #212121; border-radius: 12px; padding: 6px; }
 QScrollArea { border: none; }
+QListWidget#mentions { background: #262626; border: 1px solid #353535; border-radius: 12px; padding: 4px; }
 QTreeView { background: #222222; border: 1px solid #353535; border-radius: 8px; }
 QLineEdit, QPlainTextEdit, QTextBrowser, QSpinBox, QDoubleSpinBox, QComboBox {
   background: #222222; border: 1px solid #353535; border-radius: 8px; padding: 4px 6px;

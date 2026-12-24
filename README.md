@@ -36,6 +36,9 @@ Starą paczkę RPM można usunąć: `sudo dnf remove kod-lokalny`.
 - Po zmianie w kodzie aplikacja pyta, czy uruchomić testy lub build; błędy wracają do modelu (do 3 prób).
 - Hibernacja modelu (cache na dysk), także automatyczna po starcie wybranego programu.
 - Diagnostyka: wykresy GPU/VRAM/RAM/CPU, programy na karcie, pomiar profilu, statystyki.
+- `@plik` w polu czatu dołącza plik z projektu.
+- Kompakcja kontekstu: automatyczna (próg w Ustawienia → Kontekst) lub przyciskiem „Streść”, z cofnięciem.
+- „Cofnij całe zadanie” przywraca pliki sprzed ostatniego polecenia (dopóki aplikacja jest otwarta).
 - Aktualizacje: Ustawienia → Aktualizacje (gałąź `main` tego repozytorium). Instalacja tylko po kliknięciu; przy instalacji z RPM aplikacja pobiera nową paczkę i pokazuje komendę.
 
 ## Uwaga o poleceniach testów

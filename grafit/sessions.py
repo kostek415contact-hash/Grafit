@@ -40,11 +40,14 @@ class Session:
     def has_partial(self) -> bool:
         return bool(self.messages) and bool(self.messages[-1].get("partial"))
 
-    def add_user(self, text: str) -> None:
+    def add_user(self, text: str, full: str | None = None, files: list | None = None) -> None:
         if not any(m["role"] == "user" for m in self.messages):
             line = text.strip().splitlines()[0] if text.strip() else "Nowa sesja"
             self.data["title"] = line[:48]
-        self.messages.append({"role": "user", "content": text})
+        m = {"role": "user", "content": full if full is not None else text}
+        if files:
+            m["display"], m["files"] = text, files
+        self.messages.append(m)
 
     def start_assistant(self) -> None:
         self.messages.append({"role": "assistant", "content": "", "partial": True})
@@ -102,9 +105,44 @@ class Session:
             if m["role"] == "user":
                 return
 
+    # --- compaction: older messages stay on disk and on screen, the model gets a summary
+    def compact_point(self):
+        """Index of the last message the user typed; everything before it can be summarized."""
+        done = (self.data.get("summary") or {}).get("upto", 0)
+        for i in range(len(self.messages) - 1, 0, -1):
+            m = self.messages[i]
+            if m["role"] == "user" and not m.get("auto"):
+                return i if i > done else None
+        return None
+
+    def transcript(self, upto: int, max_chars: int) -> str:
+        summary = self.data.get("summary") or {}
+        lines = []
+        if summary:
+            lines.append("Earlier summary: " + summary["text"])
+        for m in self.messages[summary.get("upto", 0):upto]:
+            text = (m.get("display") or m.get("content") or "")[:1500]
+            calls = ", ".join("%s %s" % (c["function"]["name"], c["function"]["arguments"][:120])
+                              for c in m.get("tool_calls") or [])
+            if calls:
+                text += " [called: %s]" % calls
+            lines.append("%s: %s" % (m["role"], text))
+        return "\n".join(lines)[-max_chars:]
+
+    def set_summary(self, text: str, upto: int) -> None:
+        self.data["summary"] = {"text": text, "upto": upto}
+
+    def drop_summary(self) -> None:
+        self.data.pop("summary", None)
+
     def api_messages(self, max_chars: int = 0) -> list:
         """Messages for the API, without the unfinished assistant message."""
         msgs = self.messages[:-1] if self.has_partial else self.messages
+        summary = self.data.get("summary")
+        if summary and 0 < summary["upto"] < len(msgs):
+            msgs = msgs[summary["upto"]:]
+        else:
+            summary = None
         out = []
         for m in msgs:
             d = {"role": m["role"], "content": m.get("content", "")}
@@ -113,6 +151,9 @@ class Session:
             if m["role"] == "tool":
                 d["tool_call_id"] = m["tool_call_id"]
             out.append(d)
+        if summary:          # merged into the first kept message: some templates forbid two user turns
+            out[0] = dict(out[0], content="Summary of the earlier conversation:\n%s\n\n%s"
+                          % (summary["text"], out[0]["content"]))
         if max_chars:
             trim_tool_results(out, max_chars)
         return out

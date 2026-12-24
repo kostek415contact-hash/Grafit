@@ -81,6 +81,8 @@ class Config:
             "auto_hibernate": False,
             "auto_wake": False,
             "benchmarks": [],
+            "compact_mode": "auto",
+            "compact_at": 80,
         }
         self.load()
 

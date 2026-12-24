@@ -11,14 +11,14 @@ from PyQt6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QListWidget
                              QMainWindow, QPlainTextEdit, QPushButton, QSplitter,
                              QStackedWidget, QTextBrowser, QVBoxLayout, QWidget)
 
-from . import __version__, budget, diagnostics, discovery, docs, engine, tasks, updater
+from . import __version__, attach, budget, diagnostics, discovery, docs, engine, tasks, updater
 from . import server as srv
 from .client import StreamWorker
 from .diag_page import DiagnosticsPage
 from .icons import icon
 from .paths import data_dir
 from .runner import CommandRunner
-from .widgets import ActionBar, TaskCard
+from .widgets import ActionBar, MentionList, TaskCard
 from .dialogs import LogsDialog, ModelPickerDialog, SettingsDialog, model_rows
 from .project import Project, ToolError, is_unity
 from .project_dialog import ProjectDialog
@@ -46,8 +46,12 @@ EDIT_STATUS = {"pending": "⏳ oczekuje", "applied": "✓ zastosowano", "rejecte
 
 class InputBox(QPlainTextEdit):
     submitted = pyqtSignal()
+    mentions = None
 
     def keyPressEvent(self, e):
+        if self.mentions is not None and not (e.modifiers() & Qt.KeyboardModifier.ControlModifier) \
+                and self.mentions.key(e.key()):
+            return
         if e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and \
                 e.modifiers() & Qt.KeyboardModifier.ControlModifier:
             self.submitted.emit()
@@ -84,6 +88,10 @@ class MainWindow(QMainWindow):
         self.hibernated = None       # {"model": path, "saved": bool, "auto": bool}
         self.slot_worker = None      # saving or restoring the prompt cache
         self.bench_worker = None
+        self.summary_worker = None
+        self.after_summary = None    # generation to start once the history is summarized
+        self.task_no = 0
+        self.file_cache = None       # project files for @ completion
         self.watch_seen = set()      # watched programs already running when the model started
         self.stats = diagnostics.Stats(self.store.dir.parent / "stats.json")
         self.chunks = 0
@@ -226,13 +234,18 @@ class MainWindow(QMainWindow):
         col.addWidget(self.tasks)
         self.ask = ActionBar()
         col.addWidget(self.ask)
+        self.mentions = MentionList()
+        self.mentions.chosen.connect(self._insert_mention)
+        col.addWidget(self.mentions)
         card = QFrame(objectName="card")
         b = QVBoxLayout(card)
         b.setContentsMargins(14, 10, 14, 10)
         self.input = InputBox(objectName="prompt")
-        self.input.setPlaceholderText("Zapytaj o cokolwiek")
+        self.input.setPlaceholderText("Zapytaj o cokolwiek  (@ dodaje plik)")
         self.input.setFixedHeight(56)
         self.input.submitted.connect(self.send)
+        self.input.mentions = self.mentions
+        self.input.textChanged.connect(self._mention_update)
         b.addWidget(self.input)
         row = QHBoxLayout()
         self.mode_box = QComboBox(objectName="chip")
@@ -272,6 +285,11 @@ class MainWindow(QMainWindow):
         self.lbl_ctx = QLabel("", objectName="muted")
         foot.addWidget(self.lbl_stats, 1)
         foot.addWidget(self.lbl_ctx)
+        self.btn_compact = QPushButton("Streść", objectName="chip")
+        self.btn_compact.setToolTip("Zastąp starszą część czatu streszczeniem (dla modelu)")
+        self.btn_compact.clicked.connect(lambda: self.compact())
+        self.btn_compact.hide()
+        foot.addWidget(self.btn_compact)
         c.addLayout(foot)
         self.bottom_space = QWidget()
         c.addWidget(self.bottom_space, 5)
@@ -296,6 +314,9 @@ class MainWindow(QMainWindow):
         for w in (self.btn_ok, self.btn_no, self.btn_undo):
             erow.addWidget(w)
         ch.addLayout(erow)
+        self.btn_undo_task = QPushButton("Cofnij całe zadanie")
+        self.btn_undo_task.clicked.connect(self.undo_task)
+        ch.addWidget(self.btn_undo_task)
         self.changes.setMinimumWidth(320)
         self.changes.setVisible(False)
 
@@ -321,7 +342,7 @@ class MainWindow(QMainWindow):
     @property
     def busy(self) -> bool:
         return bool(self.worker or self.pending or self.tool_queue or self.awaiting or self.runner.running
-                    or self.slot_worker or self.bench_worker)
+                    or self.slot_worker or self.bench_worker or self.summary_worker)
 
     @property
     def auto_edits(self) -> bool:
@@ -812,7 +833,10 @@ class MainWindow(QMainWindow):
         if self.session.has_partial:
             self.session.finish()
         self.session.repair()
-        self.session.add_user(text)
+        full, files = attach.expand(text, self.project)
+        self.session.add_user(text, full, files)
+        self.task_no += 1
+        compact_first = self._needs_compaction()
         self.session.start_assistant()
         self.input.clear()
         self.ask.close_bar()
@@ -820,7 +844,91 @@ class MainWindow(QMainWindow):
         self.fix_rounds = 0
         self._save_now()
         self._refresh_sessions(self.session.id)
-        self._begin("chat")
+        if compact_first:
+            self.compact(then="chat")
+        else:
+            self._begin("chat")
+
+    # ---------- @ files
+    def _mention_prefix(self):
+        cur = self.input.textCursor()
+        before = cur.block().text()[:cur.positionInBlock()]
+        m = before.rsplit(None, 1)[-1] if before and not before[-1].isspace() else ""
+        return m[1:] if m.startswith("@") else None
+
+    def _mention_update(self):
+        q = self._mention_prefix()
+        if q is None or not self.project:
+            self.file_cache = None
+            self.mentions.show_matches([])
+            return
+        if self.file_cache is None:          # listed once per mention, so new files show up
+            self.file_cache = attach.list_files(self.project)
+        self.mentions.show_matches(attach.match(self.file_cache, q))
+
+    def _insert_mention(self, rel):
+        q = self._mention_prefix()
+        if q is None:
+            return
+        cur = self.input.textCursor()
+        cur.movePosition(cur.MoveOperation.Left, cur.MoveMode.KeepAnchor, len(q))
+        cur.insertText(rel + " ")
+        self.input.setTextCursor(cur)
+        self.mentions.hide()
+        self.input.setFocus()
+
+    # ---------- compaction
+    def _ctx_size(self) -> int:
+        return self.server.n_ctx or self.profile().get("ctx", 0)
+
+    def _needs_compaction(self) -> bool:
+        n = self._ctx_size()
+        return bool(self.cfg.data["compact_mode"] == "auto" and self.server.state == srv.READY and n
+                    and self.ctx_used * 100 >= n * self.cfg.data["compact_at"] and self.session.compact_point())
+
+    def compact(self, then=None):
+        if self.worker or self.summary_worker or not self.session:
+            return
+        upto = self.session.compact_point()
+        if upto is None or self.server.state != srv.READY or not self.launched and then is None:
+            if then:
+                self._begin(then)
+            else:
+                self.lbl_stats.setText("Nie ma jeszcze czego streszczać albo model nie jest uruchomiony.")
+            return
+        p = self.profile()
+        chars = int((self._ctx_size() or 8192) * 0.5 * 3)
+        w = engine.SummaryWorker(p["host"], p["port"], self.session.transcript(upto, chars), self)
+        sid = self.session.id
+        w.done.connect(lambda text, error: self._summarized(text, error, sid, upto))
+        self.summary_worker, self.after_summary, self.cancel_run = w, then, False
+        self.lbl_stats.setText("Streszczam starszą część czatu…")
+        w.start()
+        self._update_buttons()
+
+    def _summarized(self, text, error, sid, upto):
+        w, self.summary_worker = self.summary_worker, None
+        if w:
+            w.wait(3000)
+            w.deleteLater()
+        then, self.after_summary = self.after_summary, None
+        same = self.session and self.session.id == sid
+        if same and text and not self.cancel_run:
+            self.session.set_summary(text, upto)
+            self.ctx_used = 0
+            self._update_ctx()
+            self._save_now()
+            self.lbl_stats.setText("Starsza część czatu streszczona.")
+        elif error:
+            self.lbl_stats.setText("Nie udało się streścić: %s" % error[:120])
+        if same and then:
+            if self.cancel_run:
+                self.session.drop_empty_partial()
+                self._save_now()
+            else:
+                self._begin(then)
+        self.render()
+        self._update_buttons()
 
     def continue_generation(self):
         if self.busy or not self.session or not self.session.has_partial:
@@ -1065,6 +1173,7 @@ class MainWindow(QMainWindow):
 
     # ---------- changes panel
     def _add_edit(self, e: PendingEdit):
+        e.task = self.task_no
         self.edits.append(e)
         self.changes.setVisible(True)
         self._refresh_edit_list(select=e)
@@ -1113,6 +1222,7 @@ class MainWindow(QMainWindow):
         self.btn_ok.setEnabled(waiting)
         self.btn_no.setEnabled(waiting)
         self.btn_undo.setEnabled(bool(e and e.status == "applied" and not self.busy))
+        self.btn_undo_task.setEnabled(bool(self._last_task_edits() and not self.busy))
 
     def approve_edit(self):
         if self.awaiting and self._selected_edit() is self.awaiting[1]:
@@ -1121,6 +1231,29 @@ class MainWindow(QMainWindow):
     def reject_edit(self):
         if self.awaiting and self._selected_edit() is self.awaiting[1]:
             self._decide(False)
+
+    def _last_task_edits(self) -> list:
+        applied = [e for e in self.edits if e.status == "applied"]
+        return [e for e in applied if e.task == applied[-1].task] if applied else []
+
+    def undo_task(self):
+        edits = self._last_task_edits()
+        if not edits or self.busy:
+            return
+        failed = []
+        for e in reversed(edits):             # newest first, so each file matches what the edit left
+            try:
+                self.toolbox.undo_edit(e)
+            except (ToolError, OSError) as ex:
+                e.note = str(ex)
+                failed.append(e.rel)
+        self._update_summary()
+        self._refresh_tasks()
+        self.run_changed = False
+        self.ask.close_bar()
+        self.lbl_stats.setText("Cofnięto zadanie (%d zmian)." % len(edits) if not failed else
+                               "Cofnięto częściowo, pominięte (zmienione później): %s" % ", ".join(sorted(set(failed))))
+        self._refresh_edit_list()
 
     def undo_edit(self):
         e = self._selected_edit()
@@ -1224,7 +1357,15 @@ class MainWindow(QMainWindow):
     # ---------- view
     def _link(self, url):
         s = url.toString()
-        if s.startswith("think:"):
+        if s == "uncompact" and self.session and not self.busy:
+            self.session.drop_summary()
+            self._save_now()
+            self.render()
+            self._update_buttons()
+        elif s == "summary":
+            self.think_open ^= {-1}
+            self.render()
+        elif s.startswith("think:"):
             i = int(s[6:])
             self.think_open ^= {i}
             self.render()
@@ -1238,6 +1379,8 @@ class MainWindow(QMainWindow):
 
     def _update_buttons(self):
         self.btn_sleep.setEnabled(not self.busy)
+        self.btn_compact.setVisible(bool(not self.busy and self.session and self.server.state == srv.READY
+                                         and self.session.compact_point()))
         self.btn_send.setEnabled(not self.busy)
         self.btn_stop.setEnabled(self.busy)
         self.btn_cont.setEnabled(not self.busy and bool(self.session and self.session.has_partial))
@@ -1271,7 +1414,14 @@ class MainWindow(QMainWindow):
         self._set_empty(False)
         msgs = self.session.messages
         parts = []
+        summary = self.session.data.get("summary")
         for i, m in enumerate(msgs):
+            if summary and i == summary["upto"]:
+                shown = -1 in self.think_open
+                parts.append('<div class="tool">── starsza część streszczona dla modelu · <a href="summary">%s</a>'
+                             ' · <a href="uncompact">cofnij</a> ──</div>' % ("ukryj" if shown else "pokaż"))
+                if shown:
+                    parts.append('<div class="think">%s</div>' % md_to_html(summary["text"]))
             if m["role"] == "tool":
                 continue
             if m["role"] == "user":
@@ -1283,7 +1433,9 @@ class MainWindow(QMainWindow):
                         parts.append('<div class="think">%s</div>' % md_to_html(m["content"]))
                     continue
                 parts.append('<table width="100%%" cellspacing="0" cellpadding="10"><tr><td width="24%%"></td>'
-                             '<td bgcolor="#2a2a2a">%s</td></tr></table>' % md_to_html(m["content"]))
+                             '<td bgcolor="#2a2a2a">%s%s</td></tr></table>' %
+                             (md_to_html(m.get("display") or m["content"]),
+                              "".join('<br><span class="note">+ %s</span>' % html.escape(f) for f in m.get("files", []))))
                 continue
             last = i == len(msgs) - 1
             live = last and bool(self.worker)
@@ -1321,7 +1473,7 @@ class MainWindow(QMainWindow):
         self.cfg.save()
         self.gpu.stop()
         self.watch_timer.stop()
-        for w in (self.slot_worker, self.bench_worker):
+        for w in (self.slot_worker, self.bench_worker, self.summary_worker):
             if w:
                 w.wait(3000)
         self.render_timer.stop()

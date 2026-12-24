@@ -3,7 +3,7 @@ from pathlib import Path
 
 from PyQt6.QtCore import QDir, Qt, pyqtSignal
 from PyQt6.QtGui import QFileSystemModel
-from PyQt6.QtWidgets import (QCheckBox, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
+from PyQt6.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QFrame, QSpinBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
                              QPushButton, QScrollArea, QSizePolicy, QStackedWidget, QTreeView, QVBoxLayout, QWidget)
 
 
@@ -176,3 +176,67 @@ class TaskCard(QFrame):
 
     def _changed(self, item):
         self.toggled.emit(item.data(Qt.ItemDataRole.UserRole), item.checkState() == Qt.CheckState.Checked)
+
+
+class MentionList(QListWidget):
+    """Suggestions for @file, shown above the input."""
+    chosen = pyqtSignal(str)
+
+    def __init__(self):
+        super().__init__(objectName="mentions")
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.itemClicked.connect(lambda it: self.chosen.emit(it.text()))
+        self.hide()
+
+    def show_matches(self, names: list):
+        self.clear()
+        self.addItems(names)
+        if names:
+            self.setCurrentRow(0)
+            self.setFixedHeight(min(8, len(names)) * 32 + 8)
+        self.setVisible(bool(names))
+
+    def key(self, key) -> bool:
+        """Handle navigation keys typed in the input. True if consumed."""
+        if self.isHidden():
+            return False
+        if key in (Qt.Key.Key_Down, Qt.Key.Key_Up):
+            step = 1 if key == Qt.Key.Key_Down else -1
+            self.setCurrentRow((self.currentRow() + step) % self.count())
+        elif key in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Tab):
+            self.chosen.emit(self.currentItem().text())
+        elif key == Qt.Key.Key_Escape:
+            self.hide()
+        else:
+            return False
+        return True
+
+
+class ContextPanel(QWidget):
+    """Settings: when to summarize the older part of a chat (saved immediately)."""
+
+    def __init__(self, cfg):
+        super().__init__()
+        self.cfg = cfg
+        form = QFormLayout(self)
+        form.setFormAlignment(Qt.AlignmentFlag.AlignTop)
+        self.mode = QComboBox()
+        self.mode.addItem("Automatycznie", "auto")
+        self.mode.addItem("Tylko ręcznie (przycisk „Streść”)", "manual")
+        self.mode.setCurrentIndex(max(0, self.mode.findData(cfg.data["compact_mode"])))
+        self.at = QSpinBox()
+        self.at.setRange(40, 95)
+        self.at.setSuffix(" % kontekstu")
+        self.at.setValue(int(cfg.data["compact_at"]))
+        form.addRow("Kompakcja", self.mode)
+        form.addRow("Próg automatycznej", self.at)
+        info = QLabel("Starsza część czatu jest zastępowana dla modelu streszczeniem. Na ekranie i na dysku zostaje całość.")
+        info.setWordWrap(True)
+        form.addRow(info)
+        self.mode.currentIndexChanged.connect(self._save)
+        self.at.valueChanged.connect(self._save)
+
+    def _save(self, *_):
+        self.cfg.data["compact_mode"] = self.mode.currentData()
+        self.cfg.data["compact_at"] = self.at.value()
+        self.cfg.save()

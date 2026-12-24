@@ -37,6 +37,29 @@ class SlotWorker(QThread):
             self.done.emit(False, str(e))
 
 
+SUMMARY_PROMPT = ("Summarize this conversation so the work can continue: the goal, decisions made, files "
+                  "changed, what is left and open problems. At most 250 words, in the user's language. "
+                  "Reply with the summary only.\n\n")
+
+
+class SummaryWorker(QThread):
+    done = pyqtSignal(str, str)              # summary, error
+
+    def __init__(self, host, port, transcript: str, parent=None):
+        super().__init__(parent)
+        self.host, self.port, self.transcript = host, port, transcript
+
+    def run(self):
+        try:
+            r = post(self.host, self.port, "/v1/chat/completions",
+                     {"model": "local", "stream": False, "temperature": 0.2, "max_tokens": 2500, "id_slot": 0,
+                      "messages": [{"role": "user", "content": SUMMARY_PROMPT + self.transcript}]}, 900)
+            text = (r["choices"][0]["message"].get("content") or "").strip()
+            self.done.emit(text, "" if text else "model nie zwrócił streszczenia")
+        except Exception as e:  # noqa: BLE001
+            self.done.emit("", str(e))
+
+
 BENCH_PROMPT = ("You are reviewing a small program. " * 60 +
                 "\nWrite a Python function that parses a CSV line with quoted fields, then explain it.")
 

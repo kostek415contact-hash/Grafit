@@ -1,16 +1,10 @@
 # Roadmap – Grafit
 
 ## Teraz
-- [ ] Testy 0.8.0 z prawdziwym modelem (narzędzia, hibernacja, pomiar profilu)
-- [ ] Sprawdzić pierwsze budowanie RPM w GitHub Actions
+- [ ] Testy 0.9.0 z prawdziwym modelem (narzędzia, hibernacja, pomiar profilu)
 - [ ] Dopracowanie wyglądu według uwag ze zrzutów
 
 ## Następne
-
-### Etap 6 – praca z kontekstem
-- [ ] Ręczne dodawanie plików przez @
-- [ ] Kompakcja kontekstu: ręczna i automatyczna
-- [ ] Punkt przywracania przed zadaniem i cofanie całego zadania
 
 ### Etap 7 – tryby tworzenia
 - [ ] Propy: skrypty Blendera (FBX), prefaby przez skrypt edytora Unity
@@ -31,3 +25,4 @@
 - [x] Etap 4: dokumenty projektu, API_SUMMARY.md, układ w stylu Unsloth, wszystko w jednym oknie,
       testy i build za zgodą, lista zadań, aktualizacje z GitHub
 - [x] Etap 5: hibernacja, programy na GPU, pomiar profilu, statystyki, budowanie RPM w GitHub Actions
+- [x] Etap 6: pliki przez @, kompakcja kontekstu, cofanie całego zadania

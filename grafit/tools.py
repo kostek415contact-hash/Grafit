@@ -37,6 +37,7 @@ class PendingEdit:
     backup: Path | None = None
     note: str = ""
     call_id: str = field(default="")
+    task: int = 0                  # which user request produced it (undo of a whole task)
     auto: bool = False             # applied without asking (task checkboxes only)
 
 
