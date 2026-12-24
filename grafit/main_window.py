@@ -1,0 +1,1152 @@
+"""Main window: server controls, project, chat with tool loop, change review panel."""
+import copy
+import html
+import json
+import shutil
+import time
+from pathlib import Path
+
+from PyQt6.QtCore import QSize, QTimer, Qt, pyqtSignal
+from PyQt6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
+                             QMainWindow, QPlainTextEdit, QPushButton, QSplitter,
+                             QStackedWidget, QTextBrowser, QVBoxLayout, QWidget)
+
+from . import __version__, budget, discovery, docs, tasks, updater
+from . import server as srv
+from .client import StreamWorker
+from .icons import icon
+from .runner import CommandRunner
+from .widgets import ActionBar, TaskCard
+from .dialogs import LogsDialog, ModelPickerDialog, SettingsDialog, model_rows
+from .project import Project, ToolError, is_unity
+from .project_dialog import ProjectDialog
+from .sessions import Session, SessionStore
+from .sysinfo import GpuPoller, ram_gb
+from .textfmt import md_to_html
+from .theme import CHAT_CSS
+from .tools import PendingEdit, ToolBox, describe_call
+
+STATE_TEXT = {srv.STOPPED: "Zatrzymany", srv.LOADING: "Ładowanie modelu…", srv.READY: "Gotowy",
+              srv.STOPPING: "Zatrzymywanie…", srv.ERROR: "Błąd"}
+MAX_STEPS = 25
+MAX_FIX_ROUNDS = 3
+TOOLS_PROMPT = (
+    "You work inside the user's project through tools; paths are relative to the project root. "
+    "Use api_summary and search to find code, and read_file (only the needed lines) before you edit a file. "
+    "Make small, targeted edits with edit_file (old_str must match the file exactly and be unique). "
+    "For multi-step work, plan and tick off steps with update_tasks. "
+    "Every edit needs the user's approval. Do not guess file contents. When finished, summarize briefly. "
+    "If a tool says a file is BLOCKED, do not work around it; tell the user."
+)
+EDIT_STATUS = {"pending": "⏳ oczekuje", "applied": "✓ zastosowano", "rejected": "✗ odrzucono",
+               "undone": "↶ cofnięto", "failed": "! błąd"}
+
+
+class InputBox(QPlainTextEdit):
+    submitted = pyqtSignal()
+
+    def keyPressEvent(self, e):
+        if e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and \
+                e.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            self.submitted.emit()
+            return
+        super().keyPressEvent(e)
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, cfg, store: SessionStore):
+        super().__init__()
+        self.setWindowTitle("Grafit")
+        self.resize(1360, 780)
+        self.cfg, self.store = cfg, store
+        self.session = None
+        self.worker = None
+        self.pending = None          # generation waiting for the model to become ready
+        self.project = None
+        self.toolbox = None
+        self.edits = []              # PendingEdit objects of this project/session
+        self.tool_queue = []
+        self.awaiting = None         # (call, PendingEdit) waiting for the user's decision
+        self.cancel_run = False
+        self.steps = 0
+        self.recent_calls = []
+        self.think_open = set()
+        self.page = None             # settings / models / project / logs shown instead of the chat
+        self.page_widget = None
+        self.run_changed = False     # code changed since the last test/build offer
+        self.fix_rounds = 0
+        self.auto_check = ""         # "test"/"build" if the user said not to ask again in this chat
+        self.checking = None
+        self.runner = CommandRunner(self)
+        self.runner.finished.connect(self._check_done)
+        self.chunks = 0
+        self.ctx_used = 0
+        self.launched = None         # profile actually running (for remembering)
+        self.t_start = 0.0
+        self.dirty = False
+        self.logs = None
+        self.server = srv.LlamaServer(self)
+        self.server.state_changed.connect(self.on_state)
+        self._build_ui()
+
+        self.render_timer = QTimer(self, interval=80)
+        self.render_timer.timeout.connect(self._tick)
+        self.render_timer.start()
+        self.save_timer = QTimer(self, interval=1000)
+        self.save_timer.timeout.connect(self._autosave)
+        self.save_timer.start()
+
+        self.gpu = GpuPoller(self)
+        self.gpu.updated.connect(self._on_gpu)
+        self.gpu.start()
+        self._gpu_text = "VRAM: —"
+        self._refresh_profiles()
+        self.on_state(srv.STOPPED, "")
+        lp = cfg.data.get("last_project", "")
+        if lp and Path(lp).is_dir():
+            self.open_project(lp)
+        else:
+            self._refresh_sessions()
+            self._select_first_session()
+        self._startup_hints()
+
+    # ---------- startup
+    def _startup_hints(self):
+        hints = []
+        if not shutil.which(self.cfg.data["server_binary"]):
+            found = discovery.find_binaries()
+            if found:
+                self.cfg.data["server_binary"] = found[0]
+                self.cfg.save()
+                hints.append("Wykryto llama-server: %s (w Ustawieniach sprawdź, czy widzi GPU)." % found[0])
+            else:
+                hints.append("Nie znaleziono llama-server. Ustawienia → Aplikacja → Wykryj automatycznie.")
+        if not self.profile().get("model_path"):
+            hints.append("Wskaż model: Ustawienia → Profil: serwer → Wykryj….")
+        if hints:
+            self.lbl_stats.setText("  ".join(hints))
+
+    # ---------- UI
+    def _build_ui(self):
+        root = QWidget()
+        self.setCentralWidget(root)
+        outer = QVBoxLayout(root)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        self.pill = QLabel("", objectName="pill")
+        self.btn_server = QPushButton("Uruchom model")
+        self.btn_server.clicked.connect(self.toggle_server)
+        self.lbl_mem = QLabel("", objectName="muted")
+        self.lbl_mem.setWordWrap(True)
+
+        def nav(text, name, slot):
+            btn = QPushButton("  " + text, objectName="nav")
+            btn.setIcon(icon(name))
+            btn.setIconSize(QSize(18, 18))
+            btn.clicked.connect(slot)
+            return btn
+
+        body = QSplitter()
+        body.setChildrenCollapsible(False)
+        side = QFrame(objectName="side")
+        s = QVBoxLayout(side)
+        s.setContentsMargins(10, 12, 10, 10)
+        s.setSpacing(2)
+        s.addWidget(QLabel("Grafit", objectName="brand"))
+        s.addWidget(nav("Nowy czat", "new", self.new_session))
+        s.addWidget(nav("Modele", "model", self.open_library))
+        s.addWidget(nav("Projekt", "folder", self.open_project_dialog))
+        s.addWidget(nav("Logi", "logs", self.open_logs))
+        s.addSpacing(16)
+        s.addWidget(QLabel("Ostatnie", objectName="muted"))
+        self.list = QListWidget()
+        self.list.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.list.currentItemChanged.connect(self._session_picked)
+        self.list.itemClicked.connect(lambda _: self.close_page())
+        s.addWidget(self.list, 1)
+        s.addWidget(nav("Usuń czat", "trash", self.delete_session))
+        box = QFrame(objectName="status")
+        sb = QVBoxLayout(box)
+        sb.setContentsMargins(10, 8, 10, 8)
+        head = QHBoxLayout()
+        head.addWidget(self.pill)
+        head.addStretch(1)
+        gear = QPushButton("", objectName="iconbtn")
+        gear.setIcon(icon("settings"))
+        gear.setToolTip("Ustawienia")
+        gear.clicked.connect(self.open_settings)
+        head.addWidget(gear)
+        sb.addLayout(head)
+        sb.addWidget(self.btn_server)
+        sb.addWidget(self.lbl_mem)
+        s.addWidget(box)
+        side.setMinimumWidth(230)
+        side.setMaximumWidth(300)
+
+        center = QWidget()
+        c = QVBoxLayout(center)
+        c.setContentsMargins(24, 8, 24, 16)
+        self.top_space = QWidget()
+        c.addWidget(self.top_space, 4)
+        self.greeting = QLabel("", objectName="greeting")
+        self.greeting.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        self.greeting.setWordWrap(True)
+        c.addWidget(self.greeting)
+        self.chat = QTextBrowser(objectName="chat")
+        self.chat.setFrameShape(QFrame.Shape.NoFrame)
+        self.chat.setOpenLinks(False)
+        self.chat.anchorClicked.connect(self._link)
+        self.chat.document().setDefaultStyleSheet(CHAT_CSS)
+        c.addWidget(self.chat, 100)
+
+        column = QWidget()
+        column.setMaximumWidth(860)
+        col = QVBoxLayout(column)
+        col.setContentsMargins(0, 0, 0, 0)
+        self.tasks = TaskCard()
+        self.tasks.toggled.connect(self._task_toggled)
+        col.addWidget(self.tasks)
+        self.ask = ActionBar()
+        col.addWidget(self.ask)
+        card = QFrame(objectName="card")
+        b = QVBoxLayout(card)
+        b.setContentsMargins(14, 10, 14, 10)
+        self.input = InputBox(objectName="prompt")
+        self.input.setPlaceholderText("Zapytaj o cokolwiek")
+        self.input.setFixedHeight(56)
+        self.input.submitted.connect(self.send)
+        b.addWidget(self.input)
+        row = QHBoxLayout()
+        self.mode_box = QComboBox(objectName="chip")
+        self.mode_box.addItems(["Zmiany: pytaj", "Zmiany: akceptuj w sesji"])
+        self.profile_box = QComboBox(objectName="chip")
+        self.profile_box.currentIndexChanged.connect(self._profile_changed)
+        self.btn_model = QPushButton("Wybierz model  ▾", objectName="chip")
+        self.btn_model.clicked.connect(self.open_library)
+        self.btn_send = QPushButton("↑", objectName="send")
+        self.btn_send.setToolTip("Wyślij (Ctrl+Enter)")
+        self.btn_send.clicked.connect(self.send)
+        self.btn_stop = QPushButton("■ Stop", objectName="chip")
+        self.btn_stop.clicked.connect(self.stop_generation)
+        self.btn_cont = QPushButton("Kontynuuj", objectName="chip")
+        self.btn_cont.clicked.connect(self.continue_generation)
+        row.addWidget(self.mode_box)
+        row.addStretch(1)
+        for w in (self.btn_model, self.profile_box, self.btn_stop, self.btn_cont, self.btn_send):
+            row.addWidget(w)
+        b.addLayout(row)
+        col.addWidget(card)
+        chips = QHBoxLayout()
+        self.btn_project = QPushButton("  Wybierz projekt", objectName="chip")
+        self.btn_project.setIcon(icon("folder", "#9a9a9a"))
+        self.btn_project.clicked.connect(self.open_project_dialog)
+        chips.addWidget(self.btn_project)
+        chips.addStretch(1)
+        col.addLayout(chips)
+        wrap = QHBoxLayout()
+        wrap.addStretch(1)
+        wrap.addWidget(column, 20)
+        wrap.addStretch(1)
+        c.addLayout(wrap)
+        foot = QHBoxLayout()
+        self.lbl_stats = QLabel("", objectName="muted")
+        self.lbl_stats.setWordWrap(True)
+        self.lbl_ctx = QLabel("", objectName="muted")
+        foot.addWidget(self.lbl_stats, 1)
+        foot.addWidget(self.lbl_ctx)
+        c.addLayout(foot)
+        self.bottom_space = QWidget()
+        c.addWidget(self.bottom_space, 5)
+
+        self.changes = QFrame(objectName="side")
+        ch = QVBoxLayout(self.changes)
+        ch.setContentsMargins(10, 12, 10, 12)
+        ch.addWidget(QLabel("Zmiany w plikach", objectName="muted"))
+        self.edit_list = QListWidget()
+        self.edit_list.setMaximumHeight(150)
+        self.edit_list.currentRowChanged.connect(self._show_edit)
+        ch.addWidget(self.edit_list)
+        self.diff = QTextBrowser()
+        ch.addWidget(self.diff, 1)
+        erow = QHBoxLayout()
+        self.btn_ok = QPushButton("Zatwierdź", objectName="primary")
+        self.btn_ok.clicked.connect(self.approve_edit)
+        self.btn_no = QPushButton("Odrzuć")
+        self.btn_no.clicked.connect(self.reject_edit)
+        self.btn_undo = QPushButton("Cofnij")
+        self.btn_undo.clicked.connect(self.undo_edit)
+        for w in (self.btn_ok, self.btn_no, self.btn_undo):
+            erow.addWidget(w)
+        ch.addLayout(erow)
+        self.changes.setMinimumWidth(320)
+        self.changes.setVisible(False)
+
+        body.addWidget(side)
+        self.pages = QStackedWidget()
+        self.pages.addWidget(center)
+        body.addWidget(self.pages)
+        body.addWidget(self.changes)
+        body.setStretchFactor(1, 1)
+        body.setSizes([240, 740, 400])
+        outer.addWidget(body, 1)
+        self._update_buttons()
+        self._update_edit_buttons()
+
+    def _set_empty(self, empty: bool):
+        """Empty chat: greeting with the input in the middle, like a fresh page."""
+        self.greeting.setVisible(empty)
+        self.top_space.setVisible(empty)
+        self.bottom_space.setVisible(empty)
+        self.chat.setVisible(not empty)
+
+    # ---------- helpers
+    @property
+    def busy(self) -> bool:
+        return bool(self.worker or self.pending or self.tool_queue or self.awaiting or self.runner.running)
+
+    @property
+    def auto_edits(self) -> bool:
+        return self.mode_box.currentIndex() == 1
+
+    def profile(self) -> dict:
+        return self.cfg.active_profile()
+
+    def _proj_key(self) -> str:
+        return str(self.project.root) if self.project else ""
+
+    # ---------- server
+    def toggle_server(self):
+        if self.server.state in (srv.LOADING, srv.READY):
+            self.pending = None
+            self.server.stop()
+        else:
+            self._start_server()
+
+    def _start_server(self):
+        p = self.profile()
+        gpu = budget.gpu_memory() if p.get("memory_mode") == "budget" else None
+        size = budget.model_size(p["model_path"]) if p.get("model_path") else 0
+        eff, notes = budget.effective_profile(p, gpu, size)
+        self.launched = copy.deepcopy(p)
+        if notes:
+            self.lbl_stats.setText("  ".join(notes))
+        self.server.start(eff, self.cfg.data["server_binary"])
+
+    def on_state(self, state, detail):
+        self.pill.setText(STATE_TEXT[state])
+        self.pill.setProperty("state", state)
+        self.pill.style().unpolish(self.pill)
+        self.pill.style().polish(self.pill)
+        self.btn_server.setEnabled(state != srv.STOPPING)
+        self.btn_server.setText("Zatrzymaj" if state in (srv.LOADING, srv.READY) else "Uruchom model")
+        if state == srv.ERROR:
+            self.pending = None
+            tail = "\n".join(list(self.server.lines)[-60:]).lower()
+            if "out of memory" in tail or "failed to allocate" in tail or "fit" in tail and "failed" in tail:
+                detail += " Wygląda na brak pamięci: zmniejsz kontekst lub limit VRAM albo zamknij inne programy na GPU."
+            self.lbl_stats.setText(detail)
+        if state == srv.STOPPED and self.worker:
+            self.worker.stop()
+        if state == srv.READY and self.pending and not self.worker:
+            mode, self.pending = self.pending, None
+            self._start_worker(mode)
+        self._update_buttons()
+
+    # ---------- pages inside the main window
+    def show_page(self, title, widget, on_done=None):
+        self.close_page()
+        page = QWidget()
+        v = QVBoxLayout(page)
+        v.setContentsMargins(24, 14, 24, 14)
+        head = QHBoxLayout()
+        back = QPushButton("", objectName="iconbtn")
+        back.setIcon(icon("back"))
+        back.setToolTip("Wróć do czatu (Esc)")
+        back.clicked.connect(self.close_page)
+        head.addWidget(back)
+        head.addWidget(QLabel(title, objectName="title"))
+        head.addStretch(1)
+        v.addLayout(head)
+        widget.setWindowFlags(Qt.WindowType.Widget)
+        for b in widget.findChildren(QPushButton):
+            b.setAutoDefault(False)              # Enter in a field must not press a random button
+        v.addWidget(widget, 1)
+
+        def finished(result):
+            if on_done:
+                on_done(result)
+            if self.page is page:
+                self.close_page()
+        widget.finished.connect(finished)
+        self.page, self.page_widget = page, widget
+        self.pages.addWidget(page)
+        self.pages.setCurrentWidget(page)
+        self.changes.setVisible(False)
+        widget.show()
+
+    def close_page(self, *_):
+        if self.page is None:
+            return
+        page, self.page, self.page_widget = self.page, None, None
+        self.pages.setCurrentIndex(0)
+        self.pages.removeWidget(page)
+        page.deleteLater()
+        self.changes.setVisible(bool(self.edits))
+
+    def open_settings(self):
+        d = SettingsDialog(self.cfg, self)
+
+        def done(result):
+            if not (result and d.mode):
+                return
+            profile = d.collect_profile()
+            self.cfg.data["server_binary"] = d.binary_path()
+            if d.mode == "new":
+                if profile["name"] == self.profile()["name"]:
+                    profile["name"] += " (kopia)"
+                self.cfg.profiles.append(profile)
+                self.cfg.active_index = len(self.cfg.profiles) - 1
+            else:
+                self.cfg.profiles[self.cfg.active_index] = profile
+            self.cfg.save()
+            self._refresh_profiles()
+            self.lbl_stats.setText("Zapisano ustawienia." + (" Parametry serwera zadziałają po restarcie modelu."
+                                   if self.server.state in (srv.LOADING, srv.READY) else ""))
+        self.show_page("Ustawienia", d, done)
+
+    def open_logs(self):
+        self.show_page("Logi llama-server", LogsDialog(self.server, self))
+
+    def _refresh_profiles(self):
+        self.profile_box.blockSignals(True)
+        self.profile_box.clear()
+        self.profile_box.addItems([p["name"] for p in self.cfg.profiles])
+        self.profile_box.setCurrentIndex(self.cfg.active_index)
+        self.profile_box.blockSignals(False)
+        self._update_model_chip()
+
+    def _update_model_chip(self):
+        path = self.profile().get("model_path", "")
+        name = Path(path).stem.split("-00001-of-")[0] if path else "Wybierz model"
+        self.btn_model.setText((name if len(name) <= 34 else name[:33] + "…") + "  ▾")
+        self.btn_model.setToolTip(path)
+
+    def _profile_changed(self, i):
+        if i >= 0:
+            self.cfg.active_index = i
+            self.cfg.save()
+            self._update_model_chip()
+            if self.server.state in (srv.LOADING, srv.READY):
+                self.lbl_stats.setText("Profil zadziała po restarcie modelu.")
+
+    def _update_ctx(self):
+        n_ctx = self.server.n_ctx or self.profile().get("ctx", 0)
+        if not self.ctx_used or not n_ctx:
+            self.lbl_ctx.setText("")
+            return
+        pct = 100 * self.ctx_used / n_ctx
+        self.lbl_ctx.setText("kontekst %.1fk / %.1fk (%d%%)" % (self.ctx_used / 1000, n_ctx / 1000, pct))
+        self.lbl_ctx.setStyleSheet("color:#e3c58a" if pct >= 80 else "")
+
+    def open_library(self):
+        if self.busy:
+            return
+        dlg = ModelPickerDialog(model_rows(self.cfg), self)
+
+        def done(result):
+            if not (result and dlg.selected):
+                return
+            p = self.profile()
+            p["model_path"] = dlg.selected
+            mem = self.cfg.recall_model(dlg.selected)
+            if mem:
+                p.update(mem["settings"])
+            self.cfg.save()
+            self._update_model_chip()
+            msg = "Wybrano model." + (" Przywrócono zapamiętane ustawienia." if mem else "")
+            if self.server.state in (srv.LOADING, srv.READY):
+                msg += " Zadziała po restarcie modelu."
+            self.lbl_stats.setText(msg)
+        self.show_page("Modele", dlg, done)
+
+    def check_updates_quietly(self):
+        w = updater.UpdateWorker()
+        w.checked.connect(self._update_found)
+        updater.start_worker(w)
+
+    def _update_found(self, latest, error):
+        if not error and updater.newer(latest, __version__):
+            self.lbl_stats.setText("Dostępna aktualizacja %s: Ustawienia → Aktualizacje." % latest)
+
+    def _on_gpu(self, val):
+        self._gpu_text = "VRAM: %.1f / %.1f GB" % val if val else "VRAM: —"
+        self._update_mem()
+
+    def _update_mem(self):
+        r = ram_gb()
+        ram = "RAM: %.1f / %.1f GB" % r if r else "RAM: —"
+        self.lbl_mem.setText(self._gpu_text + "   " + ram)
+
+    # ---------- project
+    def open_project_dialog(self):
+        if self.busy:
+            return
+        d = ProjectDialog(self.cfg, self.project, self)
+
+        def done(result):
+            if result and d.root:
+                self.cfg.save()
+                self.open_project(d.root, d.rules)
+        self.show_page("Projekt", d, done)
+
+    def open_project(self, root, rules=None):
+        if self.busy:
+            return
+        try:
+            proj = Project(root, rules)
+        except (OSError, ValueError) as e:
+            self.lbl_stats.setText("Projekt: %s" % e)
+            return
+        if rules is not None:
+            proj.save_rules()
+        self._save_now()
+        self.project = proj
+        self.toolbox = ToolBox(proj)
+        recent = [r for r in self.cfg.data.get("recent_projects", []) if r != str(proj.root)]
+        self.cfg.data["recent_projects"] = ([str(proj.root)] + recent)[:8]
+        self.cfg.data["last_project"] = str(proj.root)
+        self.cfg.save()
+        self.btn_project.setText("  %s · %s" % (proj.name, proj.kind))
+        self.close_page()
+        self.ask.close_bar()
+        self.run_changed, self.auto_check = False, ""
+        self.btn_project.setToolTip("%s\n%s" % (proj.root, proj.kind))
+        self.session = None
+        self._clear_edits()
+        self._refresh_sessions()
+        self._select_first_session()
+        if proj.rules.get("docs"):
+            made = docs.ensure(proj)
+            existed = (proj.root / "API_SUMMARY.md").exists()
+            if self._update_summary() and not existed:
+                made.append("API_SUMMARY.md")
+            if made:
+                self.lbl_stats.setText("Utworzono w projekcie: " + ", ".join(made))
+        self._refresh_tasks()
+
+    def _update_summary(self) -> bool:
+        if not (self.project and self.project.rules.get("docs")):
+            return False
+        try:
+            self.toolbox.summary.write_file()
+            return True
+        except (OSError, UnicodeError, ToolError) as e:
+            self.lbl_stats.setText("Nie zaktualizowano API_SUMMARY.md: %s" % e)
+            return False
+
+    def _clear_edits(self):
+        self.edits.clear()
+        self.edit_list.clear()
+        self.diff.clear()
+        self.changes.setVisible(False)
+        self._update_edit_buttons()
+
+    # ---------- sessions
+    def _refresh_sessions(self, select_id=None):
+        self.list.blockSignals(True)
+        self.list.clear()
+        for m in self.store.list_meta():
+            if m.get("project", "") != self._proj_key():
+                continue
+            it = QListWidgetItem(("↻ " if m["partial"] else "") + (m["title"] or "Sesja"))
+            it.setData(Qt.ItemDataRole.UserRole, m["id"])
+            self.list.addItem(it)
+            if m["id"] == select_id:
+                self.list.setCurrentItem(it)
+        self.list.blockSignals(False)
+
+    def _select_first_session(self):
+        if self.list.count():
+            self.list.setCurrentRow(0)
+        else:
+            self.render()
+        self._update_buttons()
+
+    def _session_picked(self, item, _prev):
+        if item is None or self.busy:
+            return
+        self.close_page()
+        self.ask.close_bar()
+        self.run_changed, self.auto_check = False, ""
+        self._save_now()
+        self.session = self.store.load(item.data(Qt.ItemDataRole.UserRole))
+        self.ctx_used = 0
+        self._update_ctx()
+        self._bind_session()
+        if self.session.has_partial:
+            self.lbl_stats.setText("Ta sesja ma przerwaną odpowiedź. Kliknij „Kontynuuj”.")
+        self.render()
+        self._update_buttons()
+
+    def _bind_session(self):
+        if self.toolbox and self.session:
+            self.toolbox.session_id = self.session.id
+
+    def new_session(self):
+        self.close_page()
+        if self.busy:
+            return
+        self.ask.close_bar()
+        self.run_changed, self.auto_check = False, ""
+        self._save_now()
+        self.session = Session.new(self._proj_key())
+        self._bind_session()
+        self.ctx_used = 0
+        self._update_ctx()
+        self.list.blockSignals(True)
+        self.list.setCurrentItem(None)
+        self.list.blockSignals(False)
+        self.render()
+        self._update_buttons()
+        self.input.setFocus()
+
+    def delete_session(self):
+        if self.busy or not self.session:
+            return
+        self.close_page()
+        sid = self.session.id
+
+        def yes(_checked):
+            if self.busy or not self.session or self.session.id != sid:
+                return
+            self.store.delete(sid)
+            self.session = None
+            self._refresh_sessions()
+            self._select_first_session()
+        self.ask.ask("Usunąć czat „%s” bezpowrotnie?" % self.session.title, [("Usuń", yes), ("Anuluj", lambda _: None)])
+
+    def _save_now(self):
+        if self.session and self.session.messages:
+            self.store.save(self.session)
+
+    def _autosave(self):
+        if self.dirty and self.session:
+            self._save_now()
+            self.dirty = False
+
+    # ---------- generation
+    def send(self):
+        text = self.input.toPlainText().strip()
+        if not text or self.busy:
+            return
+        if self.session is None:
+            self.session = Session.new(self._proj_key())
+            self._bind_session()
+        if self.session.has_partial:
+            self.session.finish()
+        self.session.repair()
+        self.session.add_user(text)
+        self.session.start_assistant()
+        self.input.clear()
+        self.ask.close_bar()
+        self.steps, self.recent_calls, self.cancel_run = 0, [], False
+        self.fix_rounds = 0
+        self._save_now()
+        self._refresh_sessions(self.session.id)
+        self._begin("chat")
+
+    def continue_generation(self):
+        if self.busy or not self.session or not self.session.has_partial:
+            return
+        self.cancel_run = False
+        self._begin("continue")
+
+    def _begin(self, mode):
+        st = self.server.state
+        if st == srv.READY:
+            self._start_worker(mode)
+            return
+        self.pending = mode
+        if st in (srv.STOPPED, srv.ERROR):
+            self._start_server()
+            if self.server.state == srv.ERROR:
+                self.pending = None
+                self.session.drop_empty_partial()
+        self.lbl_stats.setText("Czekam na załadowanie modelu…")
+        self.render()
+        self._update_buttons()
+
+    def _system_prompt(self) -> str:
+        p = self.profile()
+        parts = [p.get("system_prompt", "")]
+        if self.project:
+            parts.append(TOOLS_PROMPT)
+            if is_unity(self.project.root):
+                parts.append("This is a Unity project: scenes, prefabs, .meta and .asset files and "
+                             "ProjectSettings are blocked; ask the user to change them in the Unity Editor.")
+            parts.append("Project: %s (%s)." % (self.project.name, self.project.kind))
+            text = docs.context(self.project)
+            if text:
+                parts.append(text)
+            if self.project.rules.get("docs"):
+                parts.append("After finishing a task, update ROADMAP.md with edit_file. "
+                             "API_SUMMARY.md is updated automatically; never edit it.")
+        return "\n\n".join(x for x in parts if x)
+
+    def _start_worker(self, mode):
+        p = self.profile()
+        n_ctx = self.server.n_ctx or p.get("ctx", 0)
+        # about 3 characters per token; leave room for the prompt, tool schemas and the answer
+        sp = self._system_prompt()
+        msgs = self.session.api_messages(max(2000, int(n_ctx * 0.7 * 3) - len(sp)) if n_ctx else 0)
+        if sp:
+            msgs = [{"role": "system", "content": sp}] + msgs
+        partial = self.session.partial_text() if mode == "continue" else ""
+        tools = self.toolbox.schemas() if (self.toolbox and mode == "chat") else None
+        self.chunks, self.t_start = 0, time.monotonic()
+        w = StreamWorker(p["host"], p["port"], mode, msgs, partial, copy.deepcopy(p), self, tools)
+        w.chunk.connect(self.on_chunk)
+        w.done.connect(self.on_done)
+        w.failed.connect(self.on_failed)
+        self.worker = w
+        w.start()
+        self.render()
+        self._update_buttons()
+
+    def on_chunk(self, kind, text):
+        if kind != "tool":
+            self.session.append_assistant(kind, text)
+        self.chunks += 1
+        self.dirty = True
+
+    def _end_worker(self):
+        w, self.worker = self.worker, None
+        if w:
+            w.wait(2000)
+            w.deleteLater()
+
+    def on_done(self, info):
+        self._end_worker()
+        calls = info.get("tool_calls") or []
+        self.ctx_used = info.get("ctx_used") or self.ctx_used
+        if info.get("tps") and not info["stopped"] and self.launched:
+            self.cfg.remember_model(self.launched, info["tps"], time.strftime("%Y-%m-%d"))
+            self.cfg.save()
+        self._update_ctx()
+        if calls and not info["stopped"]:
+            self.session.set_tool_calls(calls)
+            calls = self.session.messages[-1]["tool_calls"]
+            self._save_now()
+            self.lbl_stats.setText("")
+            self.render()
+            self.tool_queue = list(calls)
+            self.steps += 1
+            self._next_tool()
+            self._update_buttons()
+            return
+        if not info["stopped"] and info["finish"] != "length":
+            self.session.finish()
+        self.session.drop_empty_partial()
+        self._save_now()
+        self._refresh_sessions(self.session.id)
+        if info["stopped"]:
+            msg = "Przerwano. Możesz kliknąć „Kontynuuj”."
+        elif info["finish"] == "length":
+            msg = "Odpowiedź ucięta limitem. Możesz kliknąć „Kontynuuj”."
+        else:
+            msg = ""
+        tps = "  ·  %.1f tok/s" % info["tps"] if info["tps"] else ""
+        self.lbl_stats.setText("%s%d tokenów%s" % (msg + "  ·  " if msg else "", info["tokens"], tps))
+        self.render()
+        self._update_buttons()
+        self._refresh_tasks()
+        if not info["stopped"] and info["finish"] != "length":
+            self._offer_check()
+
+    def on_failed(self, err):
+        self._end_worker()
+        self.tool_queue.clear()
+        self.session.drop_empty_partial()
+        self._save_now()
+        if "context" in err.lower() and ("exceed" in err.lower() or "larger" in err.lower()):
+            err = "Kontekst jest pełny. Zacznij nową sesję albo zwiększ kontekst w Ustawieniach. (%s)" % err[:120]
+        self.lbl_stats.setText("Błąd: " + err)
+        self.render()
+        self._update_buttons()
+
+    def stop_generation(self):
+        self.pending = None
+        self.cancel_run = True
+        self.ask.close_bar()
+        if self.runner.running:
+            self.runner.kill()
+        for call in self.tool_queue:
+            self._tool_result(call, "Cancelled by the user.", "anulowano")
+        self.tool_queue.clear()
+        if self.awaiting:
+            self._decide(False, "Interrupted by the user.", "przerwano")
+        if self.worker:
+            self.worker.stop()
+        elif self.session:
+            self.session.drop_empty_partial()
+            self._save_now()
+        self._update_buttons()
+        self.render()
+
+    # ---------- tool loop
+    def _tool_result(self, call, text, ui):
+        self.session.add_tool_result(call["id"], call["function"]["name"], text, ui)
+        self.dirty = True
+
+    def _next_tool(self):
+        while self.tool_queue and not self.awaiting and not self.cancel_run:
+            call = self.tool_queue.pop(0)
+            name = call["function"]["name"]
+            raw = call["function"]["arguments"] or ""
+            try:
+                args = json.loads(raw) if raw.strip() else {}
+                if not isinstance(args, dict):
+                    raise ValueError
+            except ValueError:
+                self._tool_result(call, "Error: the arguments were not a valid JSON object. "
+                                        "Call the tool again with valid JSON.", "błąd argumentów")
+                continue
+            key = (name, json.dumps(args, sort_keys=True))
+            self.recent_calls.append(key)
+            repeats = self.recent_calls[-6:].count(key)
+            if repeats >= 5:
+                self._tool_result(call, "Error: repeated call.", "pętla")
+                self.cancel_run = True
+                self.lbl_stats.setText("Wykryto pętlę (to samo wywołanie 5 razy). Zatrzymano.")
+                continue
+            if self.recent_calls[-3:].count(key) == 3:
+                self._tool_result(call, "Error: you already made this exact call. Change your approach "
+                                        "or answer with what you know.", "powtórzone wywołanie")
+                continue
+            try:
+                res = self.toolbox.execute(name, args)
+            except ToolError as e:
+                blocked = str(e).startswith("BLOCKED") or "protected file" in str(e) or "read-only" in str(e)
+                self._tool_result(call, "Error: %s" % e,
+                                  "ZABLOKOWANE (plik chroniony)" if blocked else "błąd: %s" % str(e)[:60])
+                continue
+            except Exception as e:  # noqa: BLE001 - never let a tool crash the app
+                self._tool_result(call, "Error: tool failed (%s)." % e, "błąd narzędzia")
+                continue
+            if isinstance(res, PendingEdit):
+                res.call_id = call["id"]
+                self._add_edit(res)
+                if self.auto_edits or res.auto:
+                    self.awaiting = (call, res)
+                    self._decide(True)
+                    return
+                else:
+                    self.awaiting = (call, res)
+                    self.lbl_stats.setText("Czeka na Twoją decyzję: zmiana w prawym panelu.")
+                    self._update_edit_buttons()
+                    self.render()
+                    return
+            else:
+                self._tool_result(call, res.text, res.ui)
+        if not self.tool_queue and not self.awaiting:
+            self._finish_tools()
+
+    def _finish_tools(self):
+        self.render()
+        if self.cancel_run:
+            self._save_now()
+            self._update_buttons()
+            return
+        if self.steps >= MAX_STEPS:
+            self.lbl_stats.setText("Limit %d kroków agenta. Napisz „kontynuuj”, żeby pracować dalej." % MAX_STEPS)
+            self._save_now()
+            self._update_buttons()
+            return
+        self.session.start_assistant()
+        self._save_now()
+        self._begin("chat")
+
+    def _decide(self, approve: bool, note: str = "", ui: str = ""):
+        call, edit = self.awaiting
+        if approve:
+            try:
+                self.toolbox.apply_edit(edit)
+                self._update_summary()
+                if not edit.rel.lower().endswith(".md"):
+                    self.run_changed = True
+                self._tool_result(call, "Edit applied to %s." % edit.rel, "zapisano" if edit.auto else "zatwierdzono")
+                self._refresh_tasks()
+            except (ToolError, OSError) as e:
+                edit.status = "failed"
+                edit.note = str(e)
+                self._tool_result(call, "Error: %s" % e, "błąd: %s" % str(e)[:60])
+        else:
+            edit.status = "rejected"
+            self._tool_result(call, "The user rejected this edit. %s" % note, ui or "odrzucono")
+        self.awaiting = None
+        self._refresh_edit_list()
+        self._save_now()
+        self._next_tool()
+        self._update_buttons()
+
+    # ---------- changes panel
+    def _add_edit(self, e: PendingEdit):
+        self.edits.append(e)
+        self.changes.setVisible(True)
+        self._refresh_edit_list(select=e)
+
+    def _refresh_edit_list(self, select=None):
+        cur = select or self._selected_edit()
+        self.edit_list.blockSignals(True)
+        self.edit_list.clear()
+        for e in reversed(self.edits):
+            it = QListWidgetItem("%s  %s" % (EDIT_STATUS[e.status], e.rel))
+            self.edit_list.addItem(it)
+            if e is cur:
+                self.edit_list.setCurrentItem(it)
+        self.edit_list.blockSignals(False)
+        self._show_edit(self.edit_list.currentRow())
+
+    def _selected_edit(self):
+        i = self.edit_list.currentRow()
+        if i < 0 or i >= len(self.edits):
+            return None
+        return self.edits[len(self.edits) - 1 - i]
+
+    def _show_edit(self, _row):
+        e = self._selected_edit()
+        if not e:
+            self.diff.clear()
+        else:
+            out = []
+            for line in e.diff.splitlines():
+                esc = html.escape(line)
+                if line.startswith("+") and not line.startswith("+++"):
+                    out.append('<span style="color:#a6cdb0;background-color:#26372d">%s</span>' % esc)
+                elif line.startswith("-") and not line.startswith("---"):
+                    out.append('<span style="color:#d4a5a5;background-color:#3a2a2e">%s</span>' % esc)
+                elif line.startswith("@@"):
+                    out.append('<span style="color:#9db6d0">%s</span>' % esc)
+                else:
+                    out.append('<span style="color:#8b95a1">%s</span>' % esc)
+            note = '<p style="color:#e3c58a">%s</p>' % html.escape(e.note) if e.note else ""
+            self.diff.setHtml(note + '<pre style="font-family:monospace;font-size:12px">%s</pre>' % "\n".join(out))
+        self._update_edit_buttons()
+
+    def _update_edit_buttons(self):
+        e = self._selected_edit()
+        waiting = bool(self.awaiting and e is self.awaiting[1])
+        self.btn_ok.setEnabled(waiting)
+        self.btn_no.setEnabled(waiting)
+        self.btn_undo.setEnabled(bool(e and e.status == "applied" and not self.busy))
+
+    def approve_edit(self):
+        if self.awaiting and self._selected_edit() is self.awaiting[1]:
+            self._decide(True)
+
+    def reject_edit(self):
+        if self.awaiting and self._selected_edit() is self.awaiting[1]:
+            self._decide(False)
+
+    def undo_edit(self):
+        e = self._selected_edit()
+        if not e or e.status != "applied" or self.busy:
+            return
+        try:
+            self.toolbox.undo_edit(e)
+            self._update_summary()
+            self._refresh_tasks()
+            self.lbl_stats.setText("Cofnięto zmianę w %s." % e.rel)
+        except (ToolError, OSError) as ex:
+            e.note = str(ex)
+            self.lbl_stats.setText(str(ex))
+        self._refresh_edit_list()
+
+    # ---------- task list
+    def _refresh_tasks(self):
+        found = []
+        if self.project:
+            try:
+                p = self.project.resolve("ROADMAP.md")
+                if p.is_file():
+                    found = tasks.parse(p.read_text(encoding="utf-8"))
+            except (OSError, UnicodeError, ToolError):
+                pass
+        self.tasks.set_tasks(found)
+
+    def _task_toggled(self, line, done):
+        if not self.busy:
+            try:
+                self.toolbox.apply_edit(self.toolbox.roadmap_edit(lambda t: tasks.set_done(t, line, done)))
+            except (ToolError, OSError, UnicodeError) as e:
+                self.lbl_stats.setText("Nie zapisano zadania: %s" % e)
+        QTimer.singleShot(0, self._refresh_tasks)     # not while the list is emitting
+
+    # ---------- tests and build (only with the user's consent)
+    def _commands(self) -> dict:
+        saved = self.cfg.data["commands"].get(self._proj_key(), {}) if self.project else {}
+        return {k: v for k, v in saved.items() if v}
+
+    def _offer_check(self):
+        cmds = self._commands()
+        if not (self.run_changed and cmds):
+            return
+        if self.auto_check in cmds and not self.auto_edits:
+            self._run_check(self.auto_check)
+            return
+        names = {"test": "Uruchom testy", "build": "Uruchom build"}
+        actions = [(names[k], lambda always, kind=k: self._run_check(kind, always)) for k in ("test", "build") if k in cmds]
+        actions.append(("Pomiń", lambda _: setattr(self, "run_changed", False)))
+        text = "Kod się zmienił. Sprawdzić?\n" + "\n".join("%s: %s" % (k, v) for k, v in cmds.items())
+        self.ask.ask(text, actions, "" if self.auto_edits else "Nie pytaj ponownie w tym czacie")
+
+    def _run_check(self, kind, always=False):
+        cmd = self._commands().get(kind)
+        if not cmd or self.busy:
+            return
+        if always and not self.auto_edits:
+            self.auto_check = kind
+        self.run_changed, self.cancel_run = False, False
+        self.checking = (kind, cmd)
+        self.lbl_stats.setText("Uruchamiam: %s" % cmd)
+        self.runner.start(cmd, self._proj_key())
+        self._update_buttons()
+
+    def _check_done(self, code, output):
+        if not self.checking:
+            return
+        kind, cmd = self.checking
+        self.checking = None
+        label = "testy" if kind == "test" else "build"
+        self._update_buttons()
+        self._refresh_tasks()
+        if self.cancel_run:
+            self.lbl_stats.setText("Przerwano: %s" % cmd)
+            return
+        if code == 0:
+            self.lbl_stats.setText("✓ %s: OK (%s)" % (label.capitalize(), cmd))
+            return
+        self.lbl_stats.setText("✗ %s: błąd (kod %d)" % (label.capitalize(), code))
+        if self.fix_rounds >= MAX_FIX_ROUNDS:
+            self.ask.ask("Po %d próbach %s nadal nie przechodzą.\n%s" % (MAX_FIX_ROUNDS, label, output[-600:]),
+                         [("Próbuj dalej", lambda _: self._send_errors(label, cmd, code, output)),
+                          ("Zostaw", lambda _: None)])
+            return
+        self._send_errors(label, cmd, code, output)
+
+    def _send_errors(self, label, cmd, code, output):
+        if self.busy or not self.session:
+            return
+        self.fix_rounds += 1
+        self.session.add_user("The command `%s` failed with exit code %d. End of its output:\n```\n%s\n```\n"
+                              "Find the cause and fix it." % (cmd, code, output.strip() or "(no output)"))
+        self.session.messages[-1]["auto"] = "%s nieudane (kod %d), wyjście przekazane modelowi" % (label, code)
+        self.session.start_assistant()
+        self.steps, self.recent_calls, self.cancel_run = 0, [], False
+        self._save_now()
+        self._begin("chat")
+
+    # ---------- view
+    def _link(self, url):
+        s = url.toString()
+        if s.startswith("think:"):
+            i = int(s[6:])
+            self.think_open ^= {i}
+            self.render()
+
+    def _tick(self):
+        if self.worker:
+            self.render()
+            self.lbl_stats.setText("Generowanie… %d tokenów, %.0f s" %
+                                   (self.chunks, time.monotonic() - self.t_start))
+        self._update_mem()
+
+    def _update_buttons(self):
+        self.btn_send.setEnabled(not self.busy)
+        self.btn_stop.setEnabled(self.busy)
+        self.btn_cont.setEnabled(not self.busy and bool(self.session and self.session.has_partial))
+        self._update_edit_buttons()
+
+    def _call_line(self, tc) -> str:
+        fn = tc["function"]
+        try:
+            args = json.loads(fn["arguments"] or "{}")
+        except ValueError:
+            args = {}
+        if not isinstance(args, dict):
+            args = {}
+        res = self.session.tool_result_for(tc["id"])
+        status = res["ui"] if res else ("czeka na decyzję" if self.awaiting and self.awaiting[0]["id"] == tc["id"] else "…")
+        return '<div class="tool">▸ %s <span class="note">· %s</span></div>' % (
+            html.escape(describe_call(fn["name"], args)), html.escape(status))
+
+    def render(self):
+        bar = self.chat.verticalScrollBar()
+        at_bottom = bar.value() >= bar.maximum() - 4
+        old = bar.value()
+        if not self.session or not self.session.messages:
+            self.chat.clear()
+            self._set_empty(True)
+            hour = time.localtime().tm_hour
+            hello = ("Późno, a Ty z pomysłem?" if hour >= 22 or hour < 5 else
+                     "Dzień dobry, od czego zaczynamy?" if hour < 11 else "W czym mogę pomóc?")
+            self.greeting.setText(hello if not self.project else "Co robimy w projekcie %s?" % self.project.name)
+            return
+        self._set_empty(False)
+        msgs = self.session.messages
+        parts = []
+        for i, m in enumerate(msgs):
+            if m["role"] == "tool":
+                continue
+            if m["role"] == "user":
+                if m.get("auto"):
+                    shown = i in self.think_open
+                    parts.append('<div class="tool">▸ %s · <a href="think:%d">%s</a></div>' %
+                                 (html.escape(m["auto"]), i, "ukryj" if shown else "pokaż"))
+                    if shown:
+                        parts.append('<div class="think">%s</div>' % md_to_html(m["content"]))
+                    continue
+                parts.append('<table width="100%%" cellspacing="0" cellpadding="10"><tr><td width="24%%"></td>'
+                             '<td bgcolor="#2a2a2a">%s</td></tr></table>' % md_to_html(m["content"]))
+                continue
+            last = i == len(msgs) - 1
+            live = last and bool(self.worker)
+            think = ""
+            if m.get("reasoning"):
+                if i in self.think_open:
+                    think = ('<div class="think">%s<br><a href="think:%d">ukryj myślenie</a></div>' %
+                             (html.escape(m["reasoning"][-3000:]).replace("\n", "<br>"), i))
+                else:
+                    think = ('<div class="think">myślenie (%d znaków) · <a href="think:%d">pokaż</a></div>' %
+                             (len(m["reasoning"]), i))
+            body = md_to_html(m.get("content", ""))
+            cursor = " ▍" if live else ""
+            if not m.get("content") and live and not m.get("reasoning"):
+                cursor = '<span class="note"> przetwarzam prompt…</span>'
+            tools = "".join(self._call_line(tc) for tc in m.get("tool_calls") or [])
+            note = ""
+            if m.get("partial") and not live:
+                note = '<br><span class="note">[odpowiedź przerwana]</span>'
+            # one heading per answer, not per tool step
+            prev = next((x for x in reversed(msgs[:i]) if x["role"] != "tool"), None)
+            who = "" if prev and prev["role"] == "assistant" else '<span class="who">Grafit</span><br>'
+            parts.append('<div class="a">%s%s%s%s%s%s</div>' % (who, think, body, cursor, tools, note))
+        self.chat.setHtml("".join(parts))
+        bar.setValue(bar.maximum() if at_bottom else old)
+
+    # ---------- lifecycle
+    def closeEvent(self, e):
+        self.cancel_run = True
+        self.runner.kill()
+        if self.worker:
+            self.worker.stop()
+            self.worker.wait(2000)
+        self._save_now()
+        self.cfg.save()
+        self.gpu.stop()
+        self.render_timer.stop()
+        self.save_timer.stop()
+        self.server.shutdown_blocking(8000)
+        super().closeEvent(e)

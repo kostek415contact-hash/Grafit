@@ -1,0 +1,38 @@
+"""Small line icons drawn with QPainter (no image files needed)."""
+from PyQt6.QtCore import QPointF, QRectF, Qt
+from PyQt6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
+
+_P = {
+    "new": [[(10, 4), (4, 4), (4, 20), (20, 20), (20, 14)], [(9, 15), (10, 11), (18, 3), (21, 6), (13, 14), (9, 15)]],
+    "model": [[(12, 3), (20, 7), (20, 17), (12, 21), (4, 17), (4, 7), (12, 3)], [(4, 7), (12, 11), (20, 7)], [(12, 11), (12, 21)]],
+    "folder": [[(3, 19), (3, 5), (9, 5), (11, 8), (21, 8), (21, 19), (3, 19)]],
+    "logs": [[(4, 6), (10, 12), (4, 18)], [(12, 19), (20, 19)]],
+    "trash": [[(5, 7), (19, 7)], [(9, 7), (9, 4), (15, 4), (15, 7)], [(7, 7), (8, 20), (16, 20), (17, 7)]],
+    "back": [[(11, 5), (4, 12), (11, 19)], [(4, 12), (20, 12)]],
+    "panel": [[(3, 4), (21, 4), (21, 20), (3, 20), (3, 4)], [(15, 4), (15, 20)]],
+}
+
+
+def icon(name: str, color: str = "#d6d6d6", size: int = 18) -> QIcon:
+    pm = QPixmap(size * 2, size * 2)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.scale(size * 2 / 24, size * 2 / 24)
+    p.setPen(QPen(QColor(color), 1.7, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+    if name == "settings":
+        p.drawEllipse(QRectF(9, 9, 6, 6))
+        for i in range(8):
+            p.save()
+            p.translate(12, 12)
+            p.rotate(i * 45)
+            p.drawLine(QPointF(0, -6.5), QPointF(0, -9.5))
+            p.restore()
+        p.drawEllipse(QRectF(5.5, 5.5, 13, 13))
+    for line in _P.get(name, []):
+        path = QPainterPath(QPointF(*line[0]))
+        for pt in line[1:]:
+            path.lineTo(QPointF(*pt))
+        p.drawPath(path)
+    p.end()
+    return QIcon(pm)

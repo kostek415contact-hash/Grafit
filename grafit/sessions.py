@@ -1,0 +1,177 @@
+"""Chat sessions stored as one JSON file each. The assistant message that is
+still being generated is flagged "partial" and flushed to disk as it grows, so
+an interrupted answer can always be continued."""
+import time
+import uuid
+from datetime import datetime
+from pathlib import Path
+
+from .config import atomic_write_json
+from .paths import sessions_dir
+
+
+def _now() -> str:
+    return datetime.now().isoformat(timespec="seconds")
+
+
+class Session:
+    def __init__(self, data: dict):
+        self.data = data
+
+    @classmethod
+    def new(cls, project: str = "") -> "Session":
+        return cls({"id": time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6],
+                    "title": "Nowa sesja", "project": project, "created": _now(),
+                    "updated": _now(), "messages": []})
+
+    @property
+    def id(self) -> str:
+        return self.data["id"]
+
+    @property
+    def title(self) -> str:
+        return self.data.get("title", "")
+
+    @property
+    def messages(self) -> list:
+        return self.data["messages"]
+
+    @property
+    def has_partial(self) -> bool:
+        return bool(self.messages) and bool(self.messages[-1].get("partial"))
+
+    def add_user(self, text: str) -> None:
+        if not any(m["role"] == "user" for m in self.messages):
+            line = text.strip().splitlines()[0] if text.strip() else "Nowa sesja"
+            self.data["title"] = line[:48]
+        self.messages.append({"role": "user", "content": text})
+
+    def start_assistant(self) -> None:
+        self.messages.append({"role": "assistant", "content": "", "partial": True})
+
+    def append_assistant(self, kind: str, text: str) -> None:
+        m = self.messages[-1]
+        key = "reasoning" if kind == "reasoning" else "content"
+        m[key] = m.get(key, "") + text
+
+    def finish(self) -> None:
+        if self.messages and self.messages[-1].get("partial"):
+            self.messages[-1].pop("partial", None)
+
+    def drop_empty_partial(self) -> None:
+        m = self.messages[-1] if self.messages else None
+        if m and m.get("partial") and not m.get("content") and not m.get("reasoning"):
+            self.messages.pop()
+
+    def partial_text(self) -> str:
+        return self.messages[-1].get("content", "") if self.has_partial else ""
+
+    def set_tool_calls(self, calls: list) -> None:
+        """Store the calls with ids that are unique in the whole session (models often reuse ids)."""
+        idx = len(self.messages)
+        fixed = []
+        for k, c in enumerate(calls):
+            c = dict(c)
+            c["id"] = "call_%d_%d" % (idx, k)
+            fixed.append(c)
+        self.messages[-1]["tool_calls"] = fixed
+        self.finish()
+
+    def add_tool_result(self, call_id: str, name: str, content: str, ui: str) -> None:
+        self.messages.append({"role": "tool", "tool_call_id": call_id, "name": name,
+                              "content": content, "ui": ui})
+
+    def tool_result_for(self, call_id: str):
+        for m in self.messages:
+            if m["role"] == "tool" and m.get("tool_call_id") == call_id:
+                return m
+        return None
+
+    def repair(self) -> None:
+        """After a crash the last tool calls may have no results; add stubs so the history stays valid."""
+        for i in range(len(self.messages) - 1, -1, -1):
+            m = self.messages[i]
+            if m["role"] == "assistant" and m.get("tool_calls"):
+                have = {x.get("tool_call_id") for x in self.messages[i + 1:] if x["role"] == "tool"}
+                for c in m["tool_calls"]:
+                    if c["id"] not in have:
+                        self.add_tool_result(c["id"], c["function"]["name"],
+                                             "Error: interrupted, the app was closed before this finished.",
+                                             "przerwano")
+                return
+            if m["role"] == "user":
+                return
+
+    def api_messages(self, max_chars: int = 0) -> list:
+        """Messages for the API, without the unfinished assistant message."""
+        msgs = self.messages[:-1] if self.has_partial else self.messages
+        out = []
+        for m in msgs:
+            d = {"role": m["role"], "content": m.get("content", "")}
+            if m.get("tool_calls"):
+                d["tool_calls"] = m["tool_calls"]
+            if m["role"] == "tool":
+                d["tool_call_id"] = m["tool_call_id"]
+            out.append(d)
+        if max_chars:
+            trim_tool_results(out, max_chars)
+        return out
+
+
+TRIMMED = "[older result removed to save context; call the tool again if you need it]"
+
+
+def trim_tool_results(messages: list, max_chars: int, keep_last: int = 2) -> int:
+    """Blank the oldest tool results until the history fits. The stored session is not changed."""
+    size = sum(len(m.get("content") or "") + len(str(m.get("tool_calls", ""))) for m in messages)
+    tool_idx = [i for i, m in enumerate(messages) if m["role"] == "tool"]
+    removed = 0
+    for i in tool_idx[:max(0, len(tool_idx) - keep_last)]:
+        if size <= max_chars:
+            break
+        old = messages[i]["content"]
+        if len(old) <= len(TRIMMED):
+            continue
+        size -= len(old) - len(TRIMMED)
+        messages[i] = dict(messages[i], content=TRIMMED)
+        removed += 1
+    return removed
+
+
+class SessionStore:
+    def __init__(self, directory: Path | None = None):
+        self.dir = Path(directory) if directory else sessions_dir()
+        self.dir.mkdir(parents=True, exist_ok=True)
+
+    def _path(self, sid: str) -> Path:
+        return self.dir / (sid + ".json")
+
+    def save(self, s: Session) -> None:
+        s.data["updated"] = _now()
+        atomic_write_json(self._path(s.id), s.data)
+
+    def load(self, sid: str) -> Session:
+        import json
+        s = Session(json.loads(self._path(sid).read_text(encoding="utf-8")))
+        s.repair()
+        return s
+
+    def delete(self, sid: str) -> None:
+        try:
+            self._path(sid).unlink()
+        except OSError:
+            pass
+
+    def list_meta(self) -> list:
+        import json
+        out = []
+        for p in self.dir.glob("*.json"):
+            try:
+                d = json.loads(p.read_text(encoding="utf-8"))
+                out.append({"id": d["id"], "title": d.get("title", ""), "project": d.get("project", ""),
+                            "updated": d.get("updated", ""),
+                            "partial": bool(d["messages"] and d["messages"][-1].get("partial"))})
+            except (OSError, ValueError, KeyError):
+                continue
+        out.sort(key=lambda m: m["updated"], reverse=True)
+        return out
