@@ -1,11 +1,12 @@
 """Project documents: instructions, roadmap, design. Read first, created when missing."""
 from pathlib import Path
+from .i18n import tr
 
 INSTRUCTIONS = ("CLAUDE.md", "AGENTS.md")
 ROADMAP = ("ROADMAP.md",)
 DESIGN = ("GAME_DESIGN.md", "DESIGN.md", "PROJECT_DESIGN.md", "PROJECT.md")
 
-CLAUDE_TEMPLATE = """# Zasady projektu
+CLAUDE_TEMPLATE = tr("""# Zasady projektu
 
 Model czyta ten plik jako pierwszy. Uzupełnij go.
 
@@ -17,9 +18,9 @@ Model czyta ten plik jako pierwszy. Uzupełnij go.
 - Zanim przeczytasz cały plik, sprawdź jego symbole w API_SUMMARY.md (narzędzie api_summary).
 - Rób małe, punktowe zmiany.
 - Po skończonym zadaniu zaktualizuj ROADMAP.md.
-"""
+""")
 
-ROADMAP_TEMPLATE = """# Roadmap – {name}
+ROADMAP_TEMPLATE = tr("""# Roadmap – {name}
 
 ## Teraz
 - [ ] (opisz bieżące zadanie)
@@ -27,7 +28,7 @@ ROADMAP_TEMPLATE = """# Roadmap – {name}
 ## Następne
 
 ## Zrobione
-"""
+""")
 
 
 def find(root: Path, names) -> Path | None:

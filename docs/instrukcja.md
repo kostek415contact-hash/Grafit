@@ -1,0 +1,84 @@
+# Grafit – instrukcja
+
+W aplikacji skróconą instrukcję otwiera **F1**. [English version](manual.en.md)
+
+## Co trzeba mieć
+- Fedora, Python 3.10+, `python3-pyqt6`.
+- `llama-server` (llama.cpp) i model w formacie GGUF. Grafit sam szuka obu.
+- Dodatkowo, według potrzeb: `git`, `bubblewrap` (piaskownica), `libsecret` (tokeny), KiCad 8+ (ERC/DRC),
+  ComfyUI (obrazy), Blender (propy), `whisper-cpp` i `pipewire-utils` (dyktowanie).
+
+## Pierwsze kroki
+1. Kliknij **Wybierz model** przy polu czatu i wskaż model. Wczyta się sam.
+2. Kliknij **Wybierz projekt**. Model widzi tylko ten folder.
+3. Napisz, co ma zrobić. Ctrl+Enter wysyła.
+
+Modele pobierzesz w **Centrum modeli**. Koło zębate przy modelu otwiera jego ustawienia i profile.
+Przy 8 GB VRAM zacznij od kontekstu 16 tys.
+
+## Czat
+- **@** dodaje plik z projektu, **/** pokazuje komendy z pluginów.
+- Pliki i obrazy można przeciągnąć albo wkleić (Ctrl+V).
+- **edytuj** pod Twoją wiadomością i **odpowiedz jeszcze raz** pod odpowiedzią. Zmiany w plikach z poprzedniej
+  próby zostają.
+- Ołówek nad listą czatów (lub dwuklik) zmienia nazwę. **Zapisz czat** tworzy plik w Dokumentach.
+
+## Zmiany w plikach
+- **Pytaj o zmiany**: każda zmiana czeka na Twoją zgodę. Obejrzyj ją w panelu z prawej.
+- **Plan**: najpierw model czyta i pisze plan, niczego nie zmienia. Pracę zaczyna dopiero po Twoim kliknięciu.
+- **Więcej → Punkty przywracania**: stan plików sprzed każdego polecenia, także po ponownym uruchomieniu.
+  Przywrócenie też można cofnąć. Kopie leżą w `.grafit/restore` (30 ostatnich).
+- Zablokowane dla modelu: sceny, prefaby, `.meta`, `.asset` Unity, `ProjectSettings`, folder `.git`
+  oraz pliki z reguł projektu.
+
+## Unity
+- Po zmianie skryptu przełącz się na Unity. Grafit odczyta błędy kompilacji i zapyta, czy je przekazać.
+- Błąd w grze (tryb Play)? Kliknij **Błędy z gry** pod polem czatu.
+
+## Git
+Zaznacz pliki, wpisz opis, kliknij **Zapisz commit**. **Pobierz** i **Wyślij** łączą z serwerem.
+**Cofnij zmiany w pliku** zostawia kopię w `.grafit/backups/git`.
+
+## Terminal
+Zwykłe polecenia w folderze projektu. Model nie ma do niego dostępu. **Przekaż wynik modelowi** wstawia wynik
+do pola czatu. Programy, które o coś pytają (np. `sudo`), tu nie zadziałają.
+
+## Dyktowanie
+1. `sudo dnf install whisper-cpp pipewire-utils`
+2. **Więcej → Dyktowanie → Pobierz model mowy** (ok. 500 MB).
+3. Kliknij mikrofon, mów, kliknij ponownie. Sprawdź tekst i wyślij.
+
+Nagranie nie wychodzi z komputera i jest kasowane po zamianie na tekst. Liczy je procesor.
+
+## Pluginy i internet
+Serwery MCP i hooki z pluginu działają dopiero po włączeniu na jego stronie. To obcy kod.
+Internet jest domyślnie wyłączony. Po włączeniu wyszukiwanie i strony wymagają zgody lub listy domen.
+
+## Wygląd, język, aktualizacje
+- **Ustawienia → Wygląd**: motyw, kolory, rozmiar tekstu, język (po ponownym uruchomieniu).
+- O nowej wersji mówi karta w rogu okna. **Więcej → Co nowego** pokazuje listę zmian.
+- Przy instalacji z RPM aplikacja pobiera paczkę i pokazuje komendę do instalacji.
+
+## Skróty
+| Klawisze | Działanie |
+|---|---|
+| Ctrl+Enter | wyślij |
+| Ctrl+N | nowy czat |
+| Ctrl+F | szukaj w czatach |
+| Ctrl+. | stop |
+| Ctrl+R | odpowiedz jeszcze raz |
+| Ctrl+Shift+A / R | zatwierdź / odrzuć zmianę |
+| F1 | instrukcja |
+
+## Gdzie są dane
+| Co | Gdzie |
+|---|---|
+| ustawienia i profile | `~/.config/grafit` |
+| czaty, model mowy | `~/.local/share/grafit` |
+| kopie zapasowe | `Dokumenty/Grafit/Kopie` |
+| kopie i punkty przywracania | `.grafit/` w projekcie |
+
+## Gdy coś nie działa
+- **Model się nie wczytuje:** **Więcej → Logi**. Najczęściej brakuje pamięci: zmniejsz kontekst.
+- **Model źle używa narzędzi:** spróbuj większego modelu albo trybu **Plan**.
+- **Dyktowanie:** strona **Dyktowanie** mówi, czego brakuje.

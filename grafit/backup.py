@@ -9,6 +9,7 @@ import zipfile
 from pathlib import Path
 
 from .config import atomic_write_json
+from .i18n import tr
 
 SKIP = ("plugin_env", "plugin_run", "mcp_tools")
 MAX_FILE = 20_000_000
@@ -54,10 +55,10 @@ def restore(cfg, store, path: Path) -> int:
         infos = [i for i in z.infolist() if i.file_size <= MAX_FILE]
         by_name = {i.filename: i for i in infos}
         if "config.json" not in by_name:
-            raise ValueError("to nie jest kopia Grafit")
+            raise ValueError(tr("to nie jest kopia Grafit"))
         saved = json.loads(z.read(by_name["config.json"]).decode("utf-8"))
         if not isinstance(saved, dict) or not isinstance(saved.get("profiles"), list):
-            raise ValueError("uszkodzona kopia")
+            raise ValueError(tr("uszkodzona kopia"))
         for name, info in by_name.items():
             m = CHAT.match(name)
             if not m or (store.dir / (m.group(1) + ".json")).exists():

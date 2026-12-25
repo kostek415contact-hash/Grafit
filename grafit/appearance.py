@@ -7,11 +7,12 @@ from PyQt6.QtWidgets import QAbstractButton, QHBoxLayout, QLabel, QLineEdit, QSl
 
 from . import theme
 from .rows import Combo, Form, Switch
+from .i18n import tr
 
 SWATCHES = {"accent": ("#6f8fb0", "#4f97d8", "#7fa86b", "#e0313f", "#d9822b", "#a583c6", "#4fb6a8"),
             "bg": ("#1a1a1a", "#000000", "#0e141d", "#0c1a12", "#18121d", "#20252b", "#f7f7f5"),
             "fg": ("#e4e4e4", "#ffffff", "#f5efe2", "#cfd6de", "#e2e8de", "#1e2022", "#3a3f45")}
-STEPS = (("auto", "Zwijaj długie"), ("open", "Zawsze rozwinięte"), ("closed", "Zawsze zwinięte"))
+STEPS = (("auto", tr("Zwijaj długie")), ("open", tr("Zawsze rozwinięte")), ("closed", tr("Zawsze zwinięte")))
 
 
 class Swatch(QAbstractButton):
@@ -78,37 +79,48 @@ class AppearancePanel(QWidget):
         f = Form(self)
         f.setContentsMargins(0, 0, 0, 0)
 
-        f.addRow(QLabel("Motyw", objectName="group"))
+        f.addRow(QLabel(tr("Motyw"), objectName="group"))
         self.name = Combo()
-        self.name.addItems(list(theme.PRESETS) + [theme.CUSTOM])
-        self.name.setCurrentText(now["name"])
-        f.addRow("Motyw", self.name, "Gotowy zestaw kolorów albo własny.")
+        for name in list(theme.PRESETS) + [theme.CUSTOM]:
+            self.name.addItem(tr(name), name)
+        self.name.setCurrentIndex(max(0, self.name.findData(now["name"])))
+        f.addRow(tr("Motyw"), self.name, tr("Gotowy zestaw kolorów albo własny."))
         self.colors = {}
-        for key, label, desc in (("accent", "Akcent", "Przyciski, przełączniki i odnośniki."),
-                                 ("bg", "Tło", "Kolor okna. Jasne tło daje jasny motyw."),
-                                 ("fg", "Tekst", "Kolor liter i ikon.")):
+        for key, label, desc in (("accent", tr("Akcent"), tr("Przyciski, przełączniki i odnośniki.")),
+                                 ("bg", tr("Tło"), tr("Kolor okna. Jasne tło daje jasny motyw.")),
+                                 ("fg", tr("Tekst"), tr("Kolor liter i ikon."))):
             row = self.colors[key] = ColorRow(key, self._own_color)
             row.show_value(now[key])
             f.addRow(label, row, desc)
         self.contrast = self._slider(0, 100, int(now["contrast"]))
-        f.addRow("Kontrast", self.contrast, "Jak mocno karty i ramki odcinają się od tła.")
+        f.addRow(tr("Kontrast"), self.contrast, tr("Jak mocno karty i ramki odcinają się od tła."))
         self.font = self._slider(12, 19, int(now["font"]))
-        f.addRow("Wielkość liter", self.font, "Tekst w całej aplikacji.")
+        f.addRow(tr("Wielkość liter"), self.font, tr("Tekst w całej aplikacji."))
 
-        f.addRow(QLabel("Czat", objectName="group"))
+        f.addRow(QLabel(tr("Czat"), objectName="group"))
+        self.language = Combo()
+        self.language.addItem("Polski", "pl")
+        self.language.addItem("English", "en")
+        self.language.setCurrentIndex(max(0, self.language.findData(cfg.data.get("language", "pl"))))
+        self.language.currentIndexChanged.connect(self._language)
+        f.addRow("Język / Language", self.language, "Po ponownym uruchomieniu / after restart")
         self.steps = Combo()
         for value, label in STEPS:
             self.steps.addItem(label, value)
         self.steps.setCurrentIndex(max(0, self.steps.findData(chat.get("steps", "auto"))))
-        f.addRow("Kroki pracy", self.steps, "Czytane pliki, wyszukiwania i pluginy. Strzałka zwija i rozwija.")
+        f.addRow(tr("Kroki pracy"), self.steps, tr("Czytane pliki, wyszukiwania i pluginy. Strzałka zwija i rozwija."))
         self.thinking = Switch()
         self.thinking.setChecked(bool(chat.get("thinking", False)))
-        f.addRow("Pokazuj całe myślenie", self.thinking,
-                 "Wyłączone: myślenie widać w czasie pracy, potem zwija się do jednego wiersza.")
+        f.addRow(tr("Pokazuj całe myślenie"), self.thinking,
+                 tr("Wyłączone: myślenie widać w czasie pracy, potem zwija się do jednego wiersza."))
 
-        self.name.currentTextChanged.connect(self._preset)
+        self.name.currentIndexChanged.connect(lambda _i: self._preset(self.name.currentData()))
         self.steps.currentIndexChanged.connect(self.apply)
         self.thinking.toggled.connect(self.apply)
+
+    def _language(self, _i):
+        self.cfg.data["language"] = self.language.currentData()
+        self.cfg.save()
 
     def _slider(self, low: int, high: int, value: int) -> QSlider:
         s = QSlider(Qt.Orientation.Horizontal)
@@ -126,13 +138,13 @@ class AppearancePanel(QWidget):
 
     def _own_color(self):
         self.name.blockSignals(True)
-        self.name.setCurrentText(theme.CUSTOM)
+        self.name.setCurrentIndex(self.name.findData(theme.CUSTOM))
         self.name.blockSignals(False)
         self.apply()
 
     def apply(self, *_):
         """Put the choice into the settings and show it."""
-        data = {"name": self.name.currentText(), "contrast": self.contrast.value(), "font": self.font.value()}
+        data = {"name": self.name.currentData(), "contrast": self.contrast.value(), "font": self.font.value()}
         if data["name"] == theme.CUSTOM:
             data.update({key: row.value() for key, row in self.colors.items()})
         self.cfg.data["theme"] = data

@@ -12,7 +12,9 @@ from pathlib import Path
 
 from . import tasks
 from .apisummary import Summarizer
+from .codeindex import CodeIndex
 from .project import Project, ToolError, glob_to_regex
+from .i18n import tr
 
 MAX_OUT = 10000
 DEFAULT_LINES = 200
@@ -67,25 +69,27 @@ def describe_call(name: str, args: dict) -> str:
         rng = ""
         if args.get("start_line"):
             rng = " %s–%s" % (args.get("start_line"), args.get("end_line", "…"))
-        return "czytam %s%s" % (p, rng)
+        return tr("czytam %s%s") % (p, rng)
     if name == "search":
-        return "szukam „%s”%s" % (args.get("pattern", ""), " w " + p if p and p != "." else "")
+        return tr("szukam „%s”%s") % (args.get("pattern", ""), tr(" w ") + p if p and p != "." else "")
     if name == "list_dir":
-        return "lista %s" % (p or ".")
+        return tr("lista %s") % (p or ".")
     if name == "edit_file":
-        return "edycja %s" % p
+        return tr("edycja %s") % p
     if name == "create_file":
-        return "nowy plik %s" % p
+        return tr("nowy plik %s") % p
+    if name == "find_code":
+        return tr("szukam w kodzie „%s”") % args.get("query", "")
     if name == "api_summary":
-        return "symbole %s" % (p or "projektu")
+        return tr("symbole %s") % (p or tr("projektu"))
     if name == "update_tasks":
-        return "lista zadań"
+        return tr("lista zadań")
     if name == "run_agent":
-        return "pomocnik %s" % args.get("name", "")
+        return tr("pomocnik %s") % args.get("name", "")
     if name == "kicad_check":
-        return "sprawdzam w KiCad (ERC/DRC)"
+        return tr("sprawdzam w KiCad (ERC/DRC)")
     if name == "read_log":
-        return "czytam log projektu"
+        return tr("czytam log projektu")
     return name
 
 
@@ -128,6 +132,13 @@ SCHEMAS = [
             "add": {"type": "array", "items": {"type": "string"}},
             "done": {"type": "array", "items": {"type": "string"}, "description": "Exact task titles"}}}}},
     {"type": "function", "function": {
+        "name": "find_code",
+        "description": "Find the places in the project most related to some words (class, method, topic). "
+                       "Returns file and line ranges to read. Use it before reading whole files.",
+        "parameters": {"type": "object", "properties": {
+            "query": {"type": "string", "description": "Words or identifiers, e.g. 'player jump ground check'"}},
+            "required": ["query"]}}},
+    {"type": "function", "function": {
         "name": "read_log",
         "description": "Read the end of the log file configured for this project, optionally filtered by regex.",
         "parameters": {"type": "object", "properties": {
@@ -141,6 +152,7 @@ class ToolBox:
         self.project = project
         self.session_id = "session"
         self.summary = Summarizer(project)
+        self.index = CodeIndex()
 
     def schemas(self) -> list:
         out = list(SCHEMAS)
@@ -210,7 +222,22 @@ class ToolBox:
         rec(base, 1, "")
         more = "\n[list truncated]" if len(lines) >= cap else ""
         rel = self.project.rel(base)
-        return ToolResult("%s:\n%s%s" % (rel, "\n".join(lines) or "(empty)", more), "%d pozycji" % len(lines))
+        return ToolResult("%s:\n%s%s" % (rel, "\n".join(lines) or "(empty)", more), tr("%d pozycji") % len(lines))
+
+    def _t_find_code(self, a):
+        query = _str(a, "query")
+
+        def readable():
+            for f in self._walk(self.project.root):
+                try:
+                    real = self.project.resolve(str(f))
+                except ToolError:
+                    continue
+                yield self.project.rel(real), real
+        self.index.update(readable())
+        found = self.index.search(query)
+        text = "\n".join("%s:%d-%d  %s" % row for row in found) or "Nothing found. Try other words or use search."
+        return ToolResult(text, tr("miejsc: %d") % len(found))
 
     def _t_api_summary(self, a):
         base = self.project.resolve(a.get("path") or ".")
@@ -218,8 +245,8 @@ class ToolBox:
             raise ToolError("No such file or folder: %s" % a.get("path"))
         text = self.summary.text(base, MAX_OUT)
         if not text:
-            return ToolResult("No symbols found (unsupported file type or empty).", "brak symboli")
-        return ToolResult(text, "%d plików" % text.count("### "))
+            return ToolResult("No symbols found (unsupported file type or empty).", tr("brak symboli"))
+        return ToolResult(text, tr("%d plików") % text.count("### "))
 
     def roadmap_edit(self, change) -> PendingEdit:
         p = self.project.resolve("ROADMAP.md")
@@ -260,7 +287,7 @@ class ToolBox:
         elif end < total:
             note = "\n[file continues, %d more lines]" % (total - end)
         head = "%s lines %d-%d of %d" % (self.project.rel(p), start, end, total)
-        return ToolResult(head + "\n" + body + note, "wiersze %d–%d z %d" % (start, end, total))
+        return ToolResult(head + "\n" + body + note, tr("wiersze %d–%d z %d") % (start, end, total))
 
     def _t_search(self, a):
         pat = _str(a, "pattern")
@@ -294,9 +321,9 @@ class ToolBox:
             if len(res) >= cap:
                 break
         if not res:
-            return ToolResult("No matches.", "brak trafień")
+            return ToolResult("No matches.", tr("brak trafień"))
         more = "\n[limit of %d results reached, narrow the search]" % cap if len(res) >= cap else ""
-        return ToolResult("\n".join(res) + more, "%d trafień" % len(res))
+        return ToolResult("\n".join(res) + more, tr("%d trafień") % len(res))
 
     def _t_read_log(self, a):
         log = self.project.rules.get("log_path") or ""
@@ -320,7 +347,7 @@ class ToolBox:
         out = "\n".join(lines) or "(no matching lines)"
         if len(out) > MAX_OUT:
             out = out[-MAX_OUT:]
-        return ToolResult(out, "%d wierszy logu" % len(lines))
+        return ToolResult(out, tr("%d wierszy logu") % len(lines))
 
     # ---- proposals
     def _diff(self, rel, old: str, new: str) -> str:
@@ -393,7 +420,7 @@ class ToolBox:
             raise ToolError("This edit is not applied.")
         cur = e.abs.read_bytes() if e.abs.exists() else None
         if cur is None or _sha(cur) != e.new_sha:
-            raise ToolError("Plik zmienił się od czasu zatwierdzenia, nie można bezpiecznie cofnąć.")
+            raise ToolError(tr("Plik zmienił się od czasu zatwierdzenia, nie można bezpiecznie cofnąć."))
         if e.backup is not None:
             self._atomic_write(e.abs, e.backup.read_bytes(), e.abs)
         else:

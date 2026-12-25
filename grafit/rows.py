@@ -9,6 +9,7 @@ from PyQt6.QtWidgets import (QAbstractSpinBox, QCheckBox, QComboBox, QFrame, QHB
 
 from . import theme
 from .icons import icon
+from .i18n import tr
 
 CONTROL_WIDTH = 260
 LABEL_WIDTH = 210
@@ -99,7 +100,7 @@ class SettingRow(QWidget):
             head.addWidget(self.info)
             head.addStretch(1)
         self.reset = QPushButton("↩", objectName="info")
-        self.reset.setToolTip("Przywróć wartość domyślną")
+        self.reset.setToolTip(tr("Przywróć wartość domyślną"))
         self.reset.setAutoDefault(False)
         self.reset.hide()
         head.addWidget(self.reset)
@@ -157,8 +158,8 @@ class SettingsNav(QWidget):
         side.setFixedWidth(230)
         v = QVBoxLayout(side)
         v.setContentsMargins(12, 16, 12, 12)
-        v.addWidget(QLabel("Ustawienia", objectName="hubtitle"))
-        self.search = QLineEdit(placeholderText="Szukaj")
+        v.addWidget(QLabel(tr("Ustawienia"), objectName="hubtitle"))
+        self.search = QLineEdit(placeholderText=tr("Szukaj"))
         self.search.textChanged.connect(self._filter)
         v.addWidget(self.search)
         self.menu = QListWidget(objectName="setlist")

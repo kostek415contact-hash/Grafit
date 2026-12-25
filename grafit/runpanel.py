@@ -5,6 +5,7 @@ from PyQt6.QtWidgets import QFrame, QLineEdit, QVBoxLayout, QWidget
 from . import ext, keyring
 from .hubparts import background, button, label, scroller
 from .rows import Switch
+from .i18n import tr
 
 
 class RunPanel(QWidget):
@@ -33,20 +34,20 @@ class RunPanel(QWidget):
         v = QVBoxLayout(card)
         v.setContentsMargins(14, 11, 14, 12)
         v.setSpacing(5)
-        v.addWidget(label("Programy tego pluginu", "modelname"))
-        v.addWidget(label("To obcy kod. Włączaj tylko, gdy ufasz autorowi. Programy na komputerze działają w "
-                          "piaskownicy: nie widzą Twojego folderu domowego, projekt mogą tylko czytać.", "muted", True))
+        v.addWidget(label(tr("Programy tego pluginu"), "modelname"))
+        v.addWidget(label(tr("To obcy kod. Włączaj tylko, gdy ufasz autorowi. Programy na komputerze działają w "
+                          "piaskownicy: nie widzą Twojego folderu domowego, projekt mogą tylko czytać."), "muted", True))
         if not safe:
-            v.addWidget(label("Brak piaskownicy, więc programy lokalne są wyłączone. Zainstaluj: "
-                              "sudo dnf install bubblewrap", "muted", True))
+            v.addWidget(label(tr("Brak piaskownicy, więc programy lokalne są wyłączone. Zainstaluj: "
+                              "sudo dnf install bubblewrap"), "muted", True))
         for name, spec in info["servers"].items():
             local = not spec.get("url")
-            s = self.switches[name] = Switch("Serwer MCP „%s”" % name)
+            s = self.switches[name] = Switch(tr("Serwer MCP „%s”") % name)
             s.setChecked(name in may["mcp"])
             s.setEnabled(safe or not local)
             s.toggled.connect(lambda on, n=name: self._allow(server=n, on=on))
             v.addWidget(s)
-            v.addWidget(label(("Uruchamia: %s (ma internet)" if local else "Wysyła dane na %s") % (
+            v.addWidget(label((tr("Uruchamia: %s (ma internet)") if local else tr("Wysyła dane na %s")) % (
                 ext.command_line(spec) if local else spec.get("url")), "muted", True))
             if name in may["mcp"]:
                 self._tool_rows(v, name)
@@ -57,27 +58,27 @@ class RunPanel(QWidget):
                 keyring.save(self.win.cfg, pid, var, stored)          # move an older plain value to the wallet
                 self.win.cfg.save()
                 stored = self.win.cfg.data["plugin_env"][pid][var]
-            where = ("zapisany w portfelu systemowym" if stored == keyring.MARK else
-                     "zapisze się w portfelu systemowym" if keyring.available() else
-                     "zapisywany w pliku ustawień bez szyfrowania, brak secret-tool")
+            where = (tr("zapisany w portfelu systemowym") if stored == keyring.MARK else
+                     tr("zapisze się w portfelu systemowym") if keyring.available() else
+                     tr("zapisywany w pliku ustawień bez szyfrowania, brak secret-tool"))
             v.addWidget(label("%s (%s)" % (var, where), "muted", True))
             field = self.fields[var] = QLineEdit("" if stored == keyring.MARK else stored)
             if stored == keyring.MARK:
-                field.setPlaceholderText("•••••• (wpisz nową wartość, żeby zmienić)")
+                field.setPlaceholderText(tr("•••••• (wpisz nową wartość, żeby zmienić)"))
             field.setEchoMode(QLineEdit.EchoMode.Password)
             field.returnPressed.connect(lambda k=var, f=field: self._set(k, f.text().strip()))
             v.addWidget(field)
-            v.addWidget(button("Zapisz", lambda k=var, f=field: self._set(k, f.text().strip())))
+            v.addWidget(button(tr("Zapisz"), lambda k=var, f=field: self._set(k, f.text().strip())))
         if info["hooks"]:
             rows = [(event, command) for event, found in info["hooks"].items() for _m, command, _t in found]
-            s = self.switches[""] = Switch("Hooki (%d): uruchamiają się same podczas pracy modelu" % len(rows))
+            s = self.switches[""] = Switch(tr("Hooki (%d): uruchamiają się same podczas pracy modelu") % len(rows))
             s.setChecked(may["hooks"])
             s.setEnabled(safe)
             s.toggled.connect(lambda on: self._allow(hooks=on))
             v.addWidget(s)
             v.addWidget(label("\n".join("%s: %s" % row for row in rows[:8])
-                              + ("\n… i %d więcej" % (len(rows) - 8) if len(rows) > 8 else "")
-                              + "\nBez internetu. Nie mogą zmieniać plików projektu.", "muted", True))
+                              + (tr("\n… i %d więcej") % (len(rows) - 8) if len(rows) > 8 else "")
+                              + tr("\nBez internetu. Nie mogą zmieniać plików projektu."), "muted", True))
         if self.note:
             v.addWidget(label(self.note, "muted", True))
         self.area.setWidget(card)
@@ -89,14 +90,14 @@ class RunPanel(QWidget):
         listed = data.get("mcp_tools", {}).get(self.pid, {}).get(server, [])
         off = data.get("mcp_off", {}).get(self.pid, {}).get(server, [])
         on = [tokens for name, tokens, _about in listed if name not in off]
-        return "Narzędzia włączone: %d z %d, zajmują ok. %d tokenów kontekstu" % (len(on), len(listed), sum(on))
+        return tr("Narzędzia włączone: %d z %d, zajmują ok. %d tokenów kontekstu") % (len(on), len(listed), sum(on))
 
     def _tool_rows(self, v, server: str):
         """The server's tools with their size; each can be switched off to save context."""
         data = self.win.cfg.data
         listed = data.get("mcp_tools", {}).get(self.pid, {}).get(server)
         if listed is None:
-            v.addWidget(button("Pobierz listę narzędzi", lambda: self.fetch_tools(server)))
+            v.addWidget(button(tr("Pobierz listę narzędzi"), lambda: self.fetch_tools(server)))
             return
         off = data.get("mcp_off", {}).get(self.pid, {}).get(server, [])
         total = label(self._total(server), "muted")
@@ -132,13 +133,13 @@ class RunPanel(QWidget):
                 link.close()
 
         def done(result, error):
-            self.note = "Nie udało się pobrać listy: %s" % error if error else ""
+            self.note = tr("Nie udało się pobrać listy: %s") % error if error else ""
             if not error:
                 win.cfg.data["mcp_tools"].setdefault(pid, {})[server] = result
                 win.cfg.save()
             if self.pid == pid:
                 self.show_for(pid)
-        self.note = "Łączę z serwerem…"
+        self.note = tr("Łączę z serwerem…")
         self.show_for(pid)
         background(self, done, connect)
 

@@ -11,10 +11,11 @@ from . import diagnostics
 from . import theme
 from .monitor import ACCENT, Bar, _card, _label
 from .rows import SettingRow, Switch
+from .i18n import tr
 
-TILES = (("answers", "Odpowiedzi", 1), ("tokens", "Tokeny wygenerowane", 1), ("seconds", "Minuty generowania", 60),
-         ("edits_ok", "Zmiany zatwierdzone", 1), ("edits_no", "Zmiany odrzucone", 1),
-         ("checks_ok", "Testy udane", 1), ("checks_fail", "Testy nieudane", 1), ("hibernations", "Hibernacje", 1))
+TILES = (("answers", tr("Odpowiedzi"), 1), ("tokens", tr("Tokeny wygenerowane"), 1), ("seconds", tr("Minuty generowania"), 60),
+         ("edits_ok", tr("Zmiany zatwierdzone"), 1), ("edits_no", tr("Zmiany odrzucone"), 1),
+         ("checks_ok", tr("Testy udane"), 1), ("checks_fail", tr("Testy nieudane"), 1), ("hibernations", tr("Hibernacje"), 1))
 CHART_DAYS = 14
 
 
@@ -71,10 +72,10 @@ class DiagnosticsPage(QDialog):
         v.setSpacing(10)
 
         head = QHBoxLayout()
-        head.addWidget(_label("Karta graficzna, hibernacja, pomiar profilu i statystyki."))
+        head.addWidget(_label(tr("Karta graficzna, hibernacja, pomiar profilu i statystyki.")))
         head.addStretch(1)
         self.btn_monitor = QPushButton("Monitor")
-        self.btn_monitor.setToolTip("Wykresy na żywo: model, procesor, pamięć, karta, dysk i sieć")
+        self.btn_monitor.setToolTip(tr("Wykresy na żywo: model, procesor, pamięć, karta, dysk i sieć"))
         self.btn_monitor.clicked.connect(lambda _=False: win.open_monitor())
         head.addWidget(self.btn_monitor)
         v.addLayout(head)
@@ -109,8 +110,8 @@ class DiagnosticsPage(QDialog):
 
     # ---------- programs on the card
     def _programs(self):
-        box, b, self.procs_head = _card("Programy na karcie")
-        self.procs = QLabel("Odczytuję…")
+        box, b, self.procs_head = _card(tr("Programy na karcie"))
+        self.procs = QLabel(tr("Odczytuję…"))
         self.procs.setTextFormat(Qt.TextFormat.RichText)
         self.procs.setWordWrap(True)
         b.addWidget(self.procs)
@@ -149,17 +150,17 @@ class DiagnosticsPage(QDialog):
         rows = "".join("<tr><td>%s</td><td align=right>%d MiB</td></tr>" % (html.escape(p["name"]), p["mib"])
                        for p in procs[:10])
         self.procs.setText('<table width="100%%" cellpadding="3">%s</table>' % rows if rows
-                           else "Brak programów albo brak odczytu (nvidia-smi).")
+                           else tr("Brak programów albo brak odczytu (nvidia-smi)."))
         self.procs_head.setText("%d" % len(procs) if procs else "")
         used, total = sum(p["mib"] for p in procs) / 1024, _card_memory(xml) / 1024
-        self.vram.setText("Zajęte przez programy: %.2f z %.2f GiB" % (used, total) if total else "")
+        self.vram.setText(tr("Zajęte przez programy: %.2f z %.2f GiB") % (used, total) if total else "")
         self.vram.setVisible(bool(total))
         self.vram_bar.setVisible(bool(total))
         self.vram_bar.set((used / total if total else 0, ACCENT))
 
     # ---------- automatic hibernation
     def _hibernation(self):
-        box, b, _ = _card("Automatyczna hibernacja")
+        box, b, _ = _card(tr("Automatyczna hibernacja"))
         cfg = self.win.cfg.data
         self.watch = QLineEdit(cfg.get("watch_programs", ""))
         self.watch.setPlaceholderText("Unity, blender")
@@ -167,10 +168,10 @@ class DiagnosticsPage(QDialog):
         self.auto_sleep.setChecked(bool(cfg.get("auto_hibernate")))
         self.auto_wake = Switch()
         self.auto_wake.setChecked(bool(cfg.get("auto_wake")))
-        b.addWidget(SettingRow("Obserwowane programy", self.watch_box(),
-                               "Nazwy plików po przecinku, jak na liście obok."))
-        b.addWidget(SettingRow("Hibernuj przy ich starcie", self.auto_sleep, "Model zwalnia VRAM dla programu."))
-        b.addWidget(SettingRow("Wybudź po zamknięciu", self.auto_wake, "Gdy wszystkie się zamkną."))
+        b.addWidget(SettingRow(tr("Obserwowane programy"), self.watch_box(),
+                               tr("Nazwy plików po przecinku, jak na liście obok.")))
+        b.addWidget(SettingRow(tr("Hibernuj przy ich starcie"), self.auto_sleep, tr("Model zwalnia VRAM dla programu.")))
+        b.addWidget(SettingRow(tr("Wybudź po zamknięciu"), self.auto_wake, tr("Gdy wszystkie się zamkną.")))
         b.addStretch(1)
         self.watch.editingFinished.connect(self._save_watch)
         self.auto_sleep.toggled.connect(self._save_watch)
@@ -195,11 +196,11 @@ class DiagnosticsPage(QDialog):
 
     # ---------- speed test
     def _bench(self):
-        box, b, _ = _card("Pomiar profilu")
+        box, b, _ = _card(tr("Pomiar profilu"))
         line = QHBoxLayout()
-        line.addWidget(_label("Krótki test na załadowanym modelu: ok. 500 tokenów promptu i 128 tokenów odpowiedzi.",
+        line.addWidget(_label(tr("Krótki test na załadowanym modelu: ok. 500 tokenów promptu i 128 tokenów odpowiedzi."),
                               wrap=True), 1)
-        self.bench_btn = QPushButton("Zmierz profil", objectName="primary")
+        self.bench_btn = QPushButton(tr("Zmierz profil"), objectName="primary")
         self.bench_btn.clicked.connect(self.win.run_benchmark)
         line.addWidget(self.bench_btn)
         b.addLayout(line)
@@ -215,9 +216,9 @@ class DiagnosticsPage(QDialog):
     def show_benchmarks(self):
         rows = self.win.cfg.data.get("benchmarks", [])
         if not rows:
-            self.bench_table.setText("Brak pomiarów.")
+            self.bench_table.setText(tr("Brak pomiarów."))
             return
-        heads = ("Profil", "Kontekst", "Prompt tok/s", "Odpowiedź tok/s", "Pierwszy token", "VRAM GB", "Data")
+        heads = (tr("Profil"), tr("Kontekst"), "Prompt tok/s", tr("Odpowiedź tok/s"), tr("Pierwszy token"), "VRAM GB", tr("Data"))
         head = "".join("<td style='color:%s'>%s</td>" % (theme.c("#8f8f8f"), h) for h in heads)
         body = "".join("<tr>%s</tr>" % "".join("<td>%s</td>" % c for c in (
             html.escape(str(r["profile"])[:30]), r["ctx"] or "auto", "%.1f" % r["prompt_tps"], "%.1f" % r["gen_tps"],
@@ -229,11 +230,11 @@ class DiagnosticsPage(QDialog):
     def _stats(self):
         box, b, _ = _card()
         line = QHBoxLayout()
-        line.addWidget(_label("Statystyki", "rowtitle"))
+        line.addWidget(_label(tr("Statystyki"), "rowtitle"))
         line.addStretch(1)
         self.periods = []
         for days in (7, 30):
-            btn = QPushButton("%d dni" % days, objectName="view", checkable=True)
+            btn = QPushButton(tr("%d dni") % days, objectName="view", checkable=True)
             btn.clicked.connect(lambda _=False, d=days: self.set_period(d))
             line.addWidget(btn)
             self.periods.append((days, btn))
@@ -251,7 +252,7 @@ class DiagnosticsPage(QDialog):
             grid.setColumnStretch(i, 1)
         b.addLayout(grid)
         b.addSpacing(8)
-        b.addWidget(_label("Tokeny, ostatnie %d dni" % CHART_DAYS))
+        b.addWidget(_label(tr("Tokeny, ostatnie %d dni") % CHART_DAYS))
         b.addWidget(Days(self.win.stats.series("tokens", CHART_DAYS)))
         self.set_period(7)
         return box

@@ -4,6 +4,7 @@ from PyQt6.QtWidgets import (QAbstractSpinBox, QDoubleSpinBox, QFrame, QGridLayo
                              QVBoxLayout, QWidget)
 
 from . import estimate
+from .i18n import tr
 
 GIB = 1024 ** 3
 
@@ -81,7 +82,7 @@ class MemoryPanel(QFrame):
     def __init__(self):
         super().__init__(objectName="card")
         v = QVBoxLayout(self)
-        self.head = QLabel("Zużycie pamięci (szacunek)")
+        self.head = QLabel(tr("Zużycie pamięci (szacunek)"))
         v.addWidget(self.head)
         self.grid = QGridLayout()
         self.grid.setColumnStretch(0, 1)
@@ -90,9 +91,9 @@ class MemoryPanel(QFrame):
         self.note.setWordWrap(True)
         v.addWidget(self.note)
         self.values = {}
-        for row, (key, label) in enumerate((("gpu", "GPU"), ("all", "GPU + RAM"), ("weights", "Wagi"),
-                                            ("kv", "Cache KV"), ("tables", "Tabele wyszukiwania"),
-                                            ("real", "Zmierzone po ostatnim starcie"))):
+        for row, (key, label) in enumerate((("gpu", "GPU"), ("all", "GPU + RAM"), ("weights", tr("Wagi")),
+                                            ("kv", tr("Cache KV")), ("tables", tr("Tabele wyszukiwania")),
+                                            ("real", tr("Zmierzone po ostatnim starcie")))):
             name, val = QLabel(label), QLabel("")
             val.setAlignment(Qt.AlignmentFlag.AlignRight)
             self.grid.addWidget(name, row, 0)
@@ -117,19 +118,19 @@ class MemoryPanel(QFrame):
         if not r:
             for k in ("gpu", "all", "weights", "kv", "tables"):
                 self._set(k, "")
-            self.note.setText("Wybierz plik modelu, żeby zobaczyć szacunek.")
+            self.note.setText(tr("Wybierz plik modelu, żeby zobaczyć szacunek."))
             return
         weights, kv = r["gpu"] + r["cpu"], r["kv_gpu"] + r["kv_cpu"]
         on_gpu = r["gpu"] + r["kv_gpu"]
         self._set("gpu", "" if auto else "%.2f GiB" % (on_gpu / GIB))
         self._set("all", "%.2f GiB" % ((weights + kv) / GIB))
         self._set("weights", "%.2f GiB" % (weights / GIB) +
-                  ("" if auto else " · %d z %d warstw na GPU" % (r["layers_gpu"], r["layers_total"])))
+                  ("" if auto else tr(" · %d z %d warstw na GPU") % (r["layers_gpu"], r["layers_total"])))
         self._set("kv", "%.2f GiB" % (kv / GIB))
-        self._set("tables", "%.2f GiB (na dysku)" % (r["tables"] / GIB) if r["tables"] else "")
-        note = "Bez buforów obliczeniowych (zwykle ok. 1 GiB więcej)."
+        self._set("tables", tr("%.2f GiB (na dysku)") % (r["tables"] / GIB) if r["tables"] else "")
+        note = tr("Bez buforów obliczeniowych (zwykle ok. 1 GiB więcej).")
         if auto:
-            note = "Podział między GPU i RAM dobierze llama-server przy starcie. " + note
+            note = tr("Podział między GPU i RAM dobierze llama-server przy starcie. ") + note
         elif gpu and on_gpu > gpu[1] * 1024 * 1024 - GIB / 2:
-            note = "Obecnie mało pamięci VRAM jest wolnej (%.1f GiB). " % (gpu[1] / 1024) + note
+            note = tr("Obecnie mało pamięci VRAM jest wolnej (%.1f GiB). ") % (gpu[1] / 1024) + note
         self.note.setText(note)

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .config import atomic_write_json
 from .paths import sessions_dir
+from .i18n import tr
 
 
 def _now() -> str:
@@ -22,7 +23,7 @@ class Session:
     @classmethod
     def new(cls, project: str = "") -> "Session":
         return cls({"id": time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6],
-                    "title": "Nowa sesja", "project": project, "created": _now(),
+                    "title": tr("Nowa sesja"), "project": project, "created": _now(),
                     "updated": _now(), "messages": []})
 
     @property
@@ -43,7 +44,7 @@ class Session:
 
     def add_user(self, text: str, full: str | None = None, files: list | None = None) -> None:
         if not self.data.get("named") and not any(m["role"] == "user" for m in self.messages):
-            line = text.strip().splitlines()[0] if text.strip() else "Nowa sesja"
+            line = text.strip().splitlines()[0] if text.strip() else tr("Nowa sesja")
             self.data["title"] = line[:48]
         m = {"role": "user", "content": full if full is not None else text}
         if files:
@@ -112,7 +113,7 @@ class Session:
                     if c["id"] not in have:
                         self.add_tool_result(c["id"], c["function"]["name"],
                                              "Error: interrupted, the app was closed before this finished.",
-                                             "przerwano")
+                                             tr("przerwano"))
                 return
             if m["role"] == "user":
                 return
@@ -264,7 +265,7 @@ class SessionStore:
 
 def markdown(session: "Session") -> str:
     """The chat as a readable file: what you wrote, what the model answered, which tools it used."""
-    out = ["# %s" % (session.title or "Czat"), ""]
+    out = ["# %s" % (session.title or tr("Czat")), ""]
     for m in session.messages:
         role = m.get("role")
         text = str(m.get("display", m.get("content", "")) or "").strip()
@@ -273,7 +274,7 @@ def markdown(session: "Session") -> str:
         elif role == "assistant" and text:
             out += ["## Model", "", text, ""]
         elif role == "tool":
-            out += ["- narzędzie %s: %s" % (m.get("name", ""), m.get("ui", "")), ""]
+            out += [tr("- narzędzie %s: %s") % (m.get("name", ""), m.get("ui", "")), ""]
         elif role == "note" and text:
             out += [text, ""]
     return "\n".join(out)

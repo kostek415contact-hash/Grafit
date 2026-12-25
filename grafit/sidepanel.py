@@ -7,8 +7,9 @@ from PyQt6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QListWidget, QListWidg
                              QStackedWidget, QTextBrowser, QVBoxLayout, QWidget)
 
 from . import comfy
+from .i18n import tr
 
-TABS = ("Roadmapa", "Zmiany", "Podglądy")
+TABS = (tr("Roadmapa"), tr("Zmiany"), tr("Podglądy"))
 ROADMAP, CHANGES, PREVIEWS = range(3)
 PICTURES = (".png", ".jpg", ".jpeg", ".webp")
 
@@ -44,7 +45,7 @@ class Preview(QLabel):
 
     def _scale(self):
         if self.picture.isNull():
-            self.setText("Brak podglądu")
+            self.setText(tr("Brak podglądu"))
         else:
             self.setPixmap(self.picture.scaled(self.width(), self.height(), Qt.AspectRatioMode.KeepAspectRatio,
                                                Qt.TransformationMode.SmoothTransformation))
@@ -92,7 +93,7 @@ class SidePanel(QFrame):
         o.addWidget(self.files)
         self.preview = Preview()
         o.addWidget(self.preview, 1)
-        self.btn_open = QPushButton("Otwórz plik")
+        self.btn_open = QPushButton(tr("Otwórz plik"))
         self.btn_open.clicked.connect(self._open)
         o.addWidget(self.btn_open)
         self.stack.addWidget(out)
@@ -125,7 +126,7 @@ class SidePanel(QFrame):
             text = text.replace("![", "[")             # never load pictures named by a project file
             self.roadmap.setMarkdown(text)
         else:
-            self.roadmap.setPlainText("Brak pliku ROADMAP.md." if self.root else "Wybierz projekt.")
+            self.roadmap.setPlainText(tr("Brak pliku ROADMAP.md.") if self.root else tr("Wybierz projekt."))
 
     def refresh_files(self):
         current = self.files.currentItem().data(Qt.ItemDataRole.UserRole) if self.files.currentItem() else ""

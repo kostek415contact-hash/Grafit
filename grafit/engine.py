@@ -4,6 +4,7 @@ import json
 import time
 
 from PyQt6.QtCore import QThread, pyqtSignal
+from .i18n import tr
 
 SLOT_FILE = "grafit-hibernate.bin"
 
@@ -32,7 +33,7 @@ class SlotWorker(QThread):
         try:
             r = post(self.host, self.port, "/slots/0?action=" + self.action, {"filename": SLOT_FILE}, 180)
             n = r.get("n_saved", r.get("n_restored", 0))
-            self.done.emit(True, "%s tokenów" % n)
+            self.done.emit(True, tr("%s tokenów") % n)
         except Exception as e:  # noqa: BLE001
             self.done.emit(False, str(e))
 
@@ -60,7 +61,7 @@ class SummaryWorker(QThread):
             except RuntimeError:              # a template that cannot switch thinking off
                 r = post(self.host, self.port, "/v1/chat/completions", body, 900)
             text = (r["choices"][0]["message"].get("content") or "").strip()
-            self.done.emit(text, "" if text else "model nie zwrócił streszczenia")
+            self.done.emit(text, "" if text else tr("model nie zwrócił streszczenia"))
         except Exception as e:  # noqa: BLE001
             self.done.emit("", str(e))
 

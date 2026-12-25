@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import time
 from pathlib import Path
+from .i18n import tr
 
 MAX_DIFF = 200_000
 
@@ -14,7 +15,7 @@ class GitError(Exception):
 
 def run(root, *args, hooks: bool = False, timeout: int = 60, ok=(0,)) -> str:
     if not shutil.which("git"):
-        raise GitError("nie znaleziono programu git (sudo dnf install git)")
+        raise GitError(tr("nie znaleziono programu git (sudo dnf install git)"))
     cmd = ["git", "-C", str(root), "-c", "core.quotepath=false", "-c", "core.fsmonitor=false"]
     if not hooks:                      # a hook may be a project file, which the model can edit
         cmd += ["-c", "core.hooksPath=/dev/null"]
@@ -23,9 +24,9 @@ def run(root, *args, hooks: bool = False, timeout: int = 60, ok=(0,)) -> str:
         done = subprocess.run(cmd + list(args), capture_output=True, timeout=timeout, env=env,
                               stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
-        raise GitError("git nie odpowiada (limit %d s)" % timeout) from None
+        raise GitError(tr("git nie odpowiada (limit %d s)") % timeout) from None
     if done.returncode not in ok:
-        raise GitError(done.stderr.decode("utf-8", "replace").strip()[-400:] or "git: błąd %d" % done.returncode)
+        raise GitError(done.stderr.decode("utf-8", "replace").strip()[-400:] or tr("git: błąd %d") % done.returncode)
     return done.stdout.decode("utf-8", "replace")
 
 
@@ -37,7 +38,7 @@ def is_repo(root) -> bool:
 
 
 def branch(root) -> str:
-    return run(root, "branch", "--show-current").strip() or "(bez gałęzi)"
+    return run(root, "branch", "--show-current").strip() or tr("(bez gałęzi)")
 
 
 def changes(root) -> list:
@@ -58,8 +59,8 @@ def changes(root) -> list:
         rel = path[len(prefix):]
         if rel.startswith(".grafit/"):
             continue
-        state = ("nowy" if code == "??" or "A" in code else "usunięty" if "D" in code
-                 else "przeniesiony" if "R" in code else "zmieniony")
+        state = (tr("nowy") if code == "??" or "A" in code else tr("usunięty") if "D" in code
+                 else tr("przeniesiony") if "R" in code else tr("zmieniony"))
         out.append((state, rel))
     return out
 
@@ -77,16 +78,16 @@ def diff(root, rel: str) -> str:
             return ""
         data = path.read_bytes()[:MAX_DIFF]
         if b"\0" in data[:8192]:
-            return "(plik binarny)"
+            return tr("(plik binarny)")
         text = "\n".join("+" + line for line in data.decode("utf-8", "replace").splitlines())
     return text[:MAX_DIFF]
 
 
 def commit(root, paths: list, message: str, hooks: bool = False) -> str:
     if not message.strip():
-        raise GitError("wpisz opis commita")
+        raise GitError(tr("wpisz opis commita"))
     if not paths:
-        raise GitError("zaznacz przynajmniej jeden plik")
+        raise GitError(tr("zaznacz przynajmniej jeden plik"))
     run(root, "add", "-A", "--", *paths)
     run(root, "commit", "-m", message.strip(), "--", *paths, hooks=hooks)
     return run(root, "log", "-1", "--format=%h %s").strip()
@@ -134,7 +135,7 @@ def switch(root, name: str, create: bool = False, hooks: bool = False) -> str:
     """Git itself refuses when switching would overwrite your uncommitted changes."""
     name = name.strip()
     if not name or name.startswith("-"):
-        raise GitError("zła nazwa gałęzi")
+        raise GitError(tr("zła nazwa gałęzi"))
     run(root, "check-ref-format", "--branch", name)
     run(root, "switch", *(["-c"] if create else []), name, hooks=hooks)
     return name
@@ -143,9 +144,9 @@ def switch(root, name: str, create: bool = False, hooks: bool = False) -> str:
 def pull(root, hooks: bool = False) -> str:
     """Only a plain fast-forward: never a merge you did not ask for."""
     out = run(root, "pull", "--ff-only", hooks=hooks, timeout=120)
-    return "nic nowego" if "up to date" in out else "pobrano zmiany"
+    return tr("nic nowego") if "up to date" in out else tr("pobrano zmiany")
 
 
 def push(root, hooks: bool = False) -> str:
     run(root, "push", hooks=hooks, timeout=120)
-    return "wysłano"
+    return tr("wysłano")

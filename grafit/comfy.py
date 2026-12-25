@@ -11,6 +11,7 @@ from pathlib import Path
 from PyQt6.QtCore import QObject, QProcess, QThread, pyqtSignal
 
 from .project import find_unity_root
+from .i18n import tr
 
 URL = "http://127.0.0.1:8188"
 _opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -88,7 +89,7 @@ def custom_workflow(path: str, p: dict) -> dict:
         return v
     data = json.loads(Path(os.path.expanduser(path)).read_text(encoding="utf-8"))
     if not isinstance(data, dict) or "nodes" in data:
-        raise ValueError("to nie jest workflow w formacie API (w ComfyUI: Export (API))")
+        raise ValueError(tr("to nie jest workflow w formacie API (w ComfyUI: Export (API))"))
     return fill(data)
 
 
@@ -122,21 +123,21 @@ class GenerateWorker(QThread):
             try:
                 r = json.loads(request(self.base + "/prompt", {"prompt": self.workflow, "client_id": uuid.uuid4().hex}))
             except urllib.error.HTTPError as e:
-                raise RuntimeError("ComfyUI odrzuciło workflow: " + e.read().decode("utf-8", "replace")[:300])
+                raise RuntimeError(tr("ComfyUI odrzuciło workflow: ") + e.read().decode("utf-8", "replace")[:300])
             pid = r["prompt_id"]
             start = time.monotonic()
             while True:
                 if self.cancelled:
                     request(self.base + "/interrupt", {})
-                    raise RuntimeError("przerwano")
+                    raise RuntimeError(tr("przerwano"))
                 if time.monotonic() - start > 1800:
-                    raise RuntimeError("przekroczono 30 minut")
+                    raise RuntimeError(tr("przekroczono 30 minut"))
                 entry = json.loads(request(self.base + "/history/" + pid)).get(pid)
                 if entry:
                     break
                 self.msleep(700)
             if (entry.get("status") or {}).get("status_str") == "error":
-                raise RuntimeError("błąd w ComfyUI: " + json.dumps(entry["status"].get("messages", []))[-400:])
+                raise RuntimeError(tr("błąd w ComfyUI: ") + json.dumps(entry["status"].get("messages", []))[-400:])
             saved = []
             self.target.mkdir(parents=True, exist_ok=True)
             for node in entry.get("outputs", {}).values():
@@ -148,7 +149,7 @@ class GenerateWorker(QThread):
                     with open(path, "xb") as f:
                         f.write(data)
                     saved.append(str(path))
-            self.done.emit(saved, "" if saved else "ComfyUI nie zwróciło obrazu")
+            self.done.emit(saved, "" if saved else tr("ComfyUI nie zwróciło obrazu"))
         except Exception as e:  # noqa: BLE001
             self.done.emit([], str(e))
         finally:

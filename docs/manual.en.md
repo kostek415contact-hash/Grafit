@@ -1,0 +1,44 @@
+# Grafit – manual
+
+**F1** opens a short manual inside the app. [Wersja polska](instrukcja.md)
+The language is chosen in **Settings → Appearance** and applies after a restart.
+
+## Requirements
+- Fedora, Python 3.10+, `python3-pyqt6`.
+- `llama-server` (llama.cpp) and a GGUF model. Grafit looks for both.
+- Optional: `git`, `bubblewrap` (sandbox), `libsecret` (tokens), KiCad 8+ (ERC/DRC), ComfyUI (images),
+  Blender (props), `whisper-cpp` and `pipewire-utils` (dictation).
+
+## First steps
+1. Click **Choose model** by the chat box. The model loads by itself.
+2. Choose a project. The model sees only that folder.
+3. Say what to do. Ctrl+Enter sends.
+
+Models are downloaded in the **Model hub**. The gear next to a model opens its settings and profiles.
+
+## Chat
+- **@** adds a project file, **/** lists plugin commands. Drop or paste files and pictures.
+- **edit** under your message, **answer again** under a reply. Earlier file changes stay.
+
+## File changes
+- Each change waits for your approval unless you switch that off for the session.
+- **Plan**: the model only reads and writes a plan; it starts work after you confirm.
+- **More → Restore points**: the files as they were before each request. Kept in `.grafit/restore` (last 30).
+- The model can never change Unity scenes, prefabs, `.meta`, `.asset`, `ProjectSettings`, `.git`
+  or files protected by the project rules.
+
+## Unity, Git, Terminal
+- Compile errors are read from `Editor.log` after a script change; **Game errors** sends Play mode errors.
+- The Git page stages, commits, pulls and pushes, only when you click.
+- The Terminal page is yours; the model has no access to it. Programs that ask questions do not work there.
+
+## Dictation
+`sudo dnf install whisper-cpp pipewire-utils`, then **More → Dictation** and download the speech model.
+Recordings stay on your computer and are deleted after transcription.
+
+## Shortcuts
+Ctrl+Enter send · Ctrl+N new chat · Ctrl+F search chats · Ctrl+. stop · Ctrl+R answer again ·
+Ctrl+Shift+A approve · Ctrl+Shift+R reject · F1 manual
+
+## Data
+Settings `~/.config/grafit`, chats `~/.local/share/grafit`, project copies `.grafit/` inside the project.

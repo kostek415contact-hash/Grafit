@@ -46,13 +46,19 @@ from . import theme
 from .chatview import ChatView
 from .tools import PendingEdit, ToolBox
 from .git_page import GitPage
-from . import playlog, unitycheck
+from . import news, playlog, restore, unitycheck
+from .restore_page import RestorePage
+from .hubparts import background
+from .terminal import Shell, TerminalPage
+from . import voice
+from .voice_page import VoicePage
 from .backup_page import BackupPage
 from .help_page import HelpPage
 from .highlight import diff_line, lang_of
+from .i18n import tr
 
-STATE_TEXT = {srv.STOPPED: "Zatrzymany", srv.LOADING: "Ładowanie modelu…", srv.READY: "Gotowy",
-              srv.STOPPING: "Zatrzymywanie…", srv.ERROR: "Błąd"}
+STATE_TEXT = {srv.STOPPED: tr("Zatrzymany"), srv.LOADING: tr("Ładowanie modelu…"), srv.READY: tr("Gotowy"),
+              srv.STOPPING: tr("Zatrzymywanie…"), srv.ERROR: tr("Błąd")}
 MAX_STEPS = 25
 MAX_FIX_ROUNDS = 3
 TOOLS_PROMPT = (
@@ -63,8 +69,13 @@ TOOLS_PROMPT = (
     "Every edit needs the user's approval. Do not guess file contents. When finished, summarize briefly. "
     "If a tool says a file is BLOCKED, do not work around it; tell the user."
 )
-EDIT_STATUS = {"pending": "⏳ oczekuje", "applied": "✓ zastosowano", "rejected": "✗ odrzucono",
-               "undone": "↶ cofnięto", "failed": "! błąd"}
+EDIT_STATUS = {"pending": tr("⏳ oczekuje"), "applied": tr("✓ zastosowano"), "rejected": tr("✗ odrzucono"),
+               "undone": tr("↶ cofnięto"), "failed": tr("! błąd")}
+
+
+PLAN_TOOLS = ("list_dir", "api_summary", "read_file", "search", "find_code", "read_log", "use_skill")
+PLAN_PROMPT = ("PLAN MODE. Do not change any file. Read what you need, then answer with a short numbered plan: "
+               "which files change and how, and what could go wrong. Then stop and wait.")
 
 
 class InputBox(QPlainTextEdit):
@@ -190,6 +201,13 @@ class MainWindow(QMainWindow):
         self.save_timer = QTimer(self, interval=1000)
         self.save_timer.timeout.connect(self._autosave)
         self.save_timer.start()
+        self.news_card = None
+        self.shell = Shell(self)
+        self.recording, self.transcribing = None, False
+        self.record_timer = QTimer(self, singleShot=True)
+        self.record_timer.timeout.connect(self.toggle_dictation)
+        self.planning = False                # the current request may only read and answer with a plan
+        self.restore_id = restore.new_id()
         self.editing = None                  # (session id, index) of a message being rewritten
         self.play_seen = 0                   # how far Editor.log was read for Play mode errors
         self.unity_project = False
@@ -224,11 +242,11 @@ class MainWindow(QMainWindow):
             if found:
                 self.cfg.data["server_binary"] = found[0]
                 self.cfg.save()
-                hints.append("Wykryto llama-server: %s (w Ustawieniach sprawdź, czy widzi GPU)." % found[0])
+                hints.append(tr("Wykryto llama-server: %s (w Ustawieniach sprawdź, czy widzi GPU).") % found[0])
             else:
-                hints.append("Nie znaleziono llama-server. Ustawienia → Aplikacja → Wykryj automatycznie.")
+                hints.append(tr("Nie znaleziono llama-server. Ustawienia → Aplikacja → Wykryj automatycznie."))
         if not self.profile().get("model_path"):
-            hints.append("Wybierz model na dole pola wpisywania.")
+            hints.append(tr("Wybierz model na dole pola wpisywania."))
         if hints:
             self.lbl_stats.setText("  ".join(hints))
 
@@ -255,13 +273,13 @@ class MainWindow(QMainWindow):
         top.addWidget(self.pill)
         top.addWidget(self.lbl_mem)
         top.addStretch(1)
-        self.btn_sleep = QPushButton("Hibernuj", objectName="chip")
-        self.btn_sleep.setToolTip("Zapisz cache, zwolnij VRAM i RAM; wróć bez liczenia kontekstu od nowa")
+        self.btn_sleep = QPushButton(tr("Hibernuj"), objectName="chip")
+        self.btn_sleep.setToolTip(tr("Zapisz cache, zwolnij VRAM i RAM; wróć bez liczenia kontekstu od nowa"))
         self.btn_sleep.clicked.connect(self.toggle_hibernation)
         self.btn_sleep.hide()
         top.addWidget(self.btn_sleep)
-        for name, tip, slot in (("panel", "Roadmapa, zmiany i podglądy", self.toggle_panel),
-                                ("settings", "Ustawienia", self.open_settings)):
+        for name, tip, slot in (("panel", tr("Roadmapa, zmiany i podglądy"), self.toggle_panel),
+                                ("settings", tr("Ustawienia"), self.open_settings)):
             btn = QPushButton("", objectName="iconbtn")
             btn.setIcon(icon(name))
             btn.setToolTip(tip)
@@ -294,7 +312,7 @@ class MainWindow(QMainWindow):
         b = QVBoxLayout(card)
         b.setContentsMargins(14, 10, 14, 10)
         self.input = InputBox(objectName="prompt")
-        self.input.setPlaceholderText("Zapytaj o cokolwiek  (@ dodaje plik)")
+        self.input.setPlaceholderText(tr("Zapytaj o cokolwiek  (@ dodaje plik)"))
         self.input.setFixedHeight(56)
         self.input.submitted.connect(self.send)
         self.input.attached.connect(self.attach_files)
@@ -305,51 +323,58 @@ class MainWindow(QMainWindow):
         row = QHBoxLayout()
         row.setSpacing(2)
         self.btn_add = QPushButton("+", objectName="chip")
-        self.btn_add.setToolTip("Dodaj plik z projektu (@)")
+        self.btn_add.setToolTip(tr("Dodaj plik z projektu (@)"))
         self.btn_add.clicked.connect(self.add_file)
         row.addWidget(self.btn_add)
         self.mode_box = QComboBox(objectName="chip")
-        self.mode_box.addItems(["Pytaj o zmiany", "Automatycznie"])
-        self.mode_box.setToolTip("Czy zmiany w plikach czekają na Twoją zgodę (w tej sesji)")
+        self.mode_box.addItems([tr("Pytaj o zmiany"), tr("Automatycznie")])
+        self.mode_box.setToolTip(tr("Czy zmiany w plikach czekają na Twoją zgodę (w tej sesji)"))
         row.addWidget(self.mode_box)
-        self.btn_search = QPushButton("  Szukaj", objectName="toggle", checkable=True)
-        self.btn_search.setToolTip("Internet dla modelu (o każde wejście pyta, chyba że ustawisz inaczej)")
+        self.btn_plan = QPushButton("Plan", objectName="toggle", checkable=True)
+        self.btn_plan.setToolTip(tr("Tryb planu: model najpierw opisuje, co zrobi, i nie zmienia plików"))
+        row.addWidget(self.btn_plan)
+        self.btn_search = QPushButton(tr("  Szukaj"), objectName="toggle", checkable=True)
+        self.btn_search.setToolTip(tr("Internet dla modelu (o każde wejście pyta, chyba że ustawisz inaczej)"))
         self.btn_search.clicked.connect(self.toggle_search)
         row.addWidget(self.btn_search)
-        self.btn_tools = QPushButton("‹› Narzędzia", objectName="toggle", checkable=True)
-        self.btn_tools.setToolTip("Narzędzia: czytanie, szukanie i zmiany plików w projekcie")
+        self.btn_tools = QPushButton(tr("‹› Narzędzia"), objectName="toggle", checkable=True)
+        self.btn_tools.setToolTip(tr("Narzędzia: czytanie, szukanie i zmiany plików w projekcie"))
         self.btn_tools.setChecked(bool(self.cfg.data.get("tools_on", True)))
         self.btn_tools.clicked.connect(self.toggle_tools)
         row.addWidget(self.btn_tools)
         self.kind_box = QComboBox(objectName="chip")
-        self.kind_box.setToolTip("Rodzaj pracy: kod, prop 3D, interfejs (UI) albo płytka PCB")
-        self.kind_box.addItems(["Kod", "Prop 3D", "UI", "PCB"])
+        self.kind_box.setToolTip(tr("Rodzaj pracy: kod, prop 3D, interfejs (UI) albo płytka PCB"))
+        self.kind_box.addItems([tr("Kod"), tr("Prop 3D"), "UI", "PCB"])
         row.addWidget(self.kind_box)
         self.kind_box.currentIndexChanged.connect(lambda _: self._update_buttons())
         row.addStretch(1)
         self.where_box = QComboBox(objectName="chip")
-        self.where_box.addItems(["Lokalny", "Sieciowy"])
+        self.where_box.addItems([tr("Lokalny"), tr("Sieciowy")])
         self.where_box.activated.connect(self._where_picked)
         self.profile_box = QComboBox(objectName="chip")
         self.profile_box.currentIndexChanged.connect(self._profile_changed)
-        self.btn_model = QPushButton("Wybierz model  ▾", objectName="chip")
+        self.btn_model = QPushButton(tr("Wybierz model  ▾"), objectName="chip")
         self.btn_model.clicked.connect(self.show_model_menu)
+        self.btn_mic = QPushButton("", objectName="chip")
+        self.btn_mic.setIcon(icon("mic"))
+        self.btn_mic.setToolTip(tr("Dyktuj (kliknij, mów, kliknij jeszcze raz)"))
+        self.btn_mic.clicked.connect(self.toggle_dictation)
         self.btn_send = QPushButton("↑", objectName="send")
-        self.btn_send.setToolTip("Wyślij (Ctrl+Enter)")
+        self.btn_send.setToolTip(tr("Wyślij (Ctrl+Enter)"))
         self.btn_send.clicked.connect(self.send)
         self.btn_stop = QPushButton("■ Stop", objectName="chip")
         self.btn_stop.clicked.connect(self.stop_generation)
-        self.btn_cont = QPushButton("Kontynuuj", objectName="chip")
+        self.btn_cont = QPushButton(tr("Kontynuuj"), objectName="chip")
         self.btn_cont.clicked.connect(self.continue_generation)
-        for w in (self.where_box, self.profile_box, self.btn_model, self.btn_stop, self.btn_cont, self.btn_send):
+        for w in (self.where_box, self.profile_box, self.btn_model, self.btn_stop, self.btn_cont, self.btn_mic, self.btn_send):
             row.addWidget(w)
         b.addLayout(row)
         col.addWidget(card)
         chips = QHBoxLayout()
         host = QLabel("  %s" % socket.gethostname().split(".")[0], objectName="muted")
-        host.setToolTip("Model i pliki są na tym komputerze")
+        host.setToolTip(tr("Model i pliki są na tym komputerze"))
         chips.addWidget(host)
-        self.btn_project = QPushButton("  Wybierz projekt", objectName="chip")
+        self.btn_project = QPushButton(tr("  Wybierz projekt"), objectName="chip")
         self.btn_project.setIcon(icon("folder", "#9a9a9a"))
         self.btn_project.clicked.connect(self.open_project_dialog)
         chips.addWidget(self.btn_project)
@@ -366,23 +391,23 @@ class MainWindow(QMainWindow):
         self.lbl_ctx = QLabel("", objectName="muted")
         foot.addWidget(self.lbl_stats, 1)
         foot.addWidget(self.lbl_ctx)
-        self.btn_compact = QPushButton("Streść", objectName="chip")
-        self.btn_compact.setToolTip("Zastąp starszą część czatu streszczeniem (dla modelu)")
+        self.btn_compact = QPushButton(tr("Streść"), objectName="chip")
+        self.btn_compact.setToolTip(tr("Zastąp starszą część czatu streszczeniem (dla modelu)"))
         self.btn_compact.clicked.connect(lambda: self.compact())
         self.btn_compact.hide()
         foot.addWidget(self.btn_compact)
-        self.btn_export = QPushButton("Zapisz czat", objectName="chip")
-        self.btn_export.setToolTip("Zapisz ten czat jako plik tekstowy (.md) w Dokumentach")
+        self.btn_export = QPushButton(tr("Zapisz czat"), objectName="chip")
+        self.btn_export.setToolTip(tr("Zapisz ten czat jako plik tekstowy (.md) w Dokumentach"))
         self.btn_export.clicked.connect(lambda: self.export_chat())
         self.btn_export.hide()
         foot.addWidget(self.btn_export)
-        self.btn_play = QPushButton("Błędy z gry", objectName="chip")
-        self.btn_play.setToolTip("Pokaż błędy z trybu Play (Editor.log) i przekaż je modelowi")
+        self.btn_play = QPushButton(tr("Błędy z gry"), objectName="chip")
+        self.btn_play.setToolTip(tr("Pokaż błędy z trybu Play (Editor.log) i przekaż je modelowi"))
         self.btn_play.clicked.connect(lambda: self.play_errors())
         self.btn_play.hide()
         foot.addWidget(self.btn_play)
-        self.btn_kicad = QPushButton("Sprawdź w KiCad", objectName="chip")
-        self.btn_kicad.setToolTip("ERC schematów i DRC płytek z projektu (KiCad 8 lub nowszy)")
+        self.btn_kicad = QPushButton(tr("Sprawdź w KiCad"), objectName="chip")
+        self.btn_kicad.setToolTip(tr("ERC schematów i DRC płytek z projektu (KiCad 8 lub nowszy)"))
         self.btn_kicad.clicked.connect(lambda: self.check_kicad())
         self.btn_kicad.hide()
         foot.addWidget(self.btn_kicad)
@@ -402,16 +427,16 @@ class MainWindow(QMainWindow):
         self.diff = QTextBrowser()
         ch.addWidget(self.diff, 1)
         erow = QHBoxLayout()
-        self.btn_ok = QPushButton("Zatwierdź", objectName="primary")
+        self.btn_ok = QPushButton(tr("Zatwierdź"), objectName="primary")
         self.btn_ok.clicked.connect(self.approve_edit)
-        self.btn_no = QPushButton("Odrzuć")
+        self.btn_no = QPushButton(tr("Odrzuć"))
         self.btn_no.clicked.connect(self.reject_edit)
-        self.btn_undo = QPushButton("Cofnij")
+        self.btn_undo = QPushButton(tr("Cofnij"))
         self.btn_undo.clicked.connect(self.undo_edit)
         for w in (self.btn_ok, self.btn_no, self.btn_undo):
             erow.addWidget(w)
         ch.addLayout(erow)
-        self.btn_undo_task = QPushButton("Cofnij całe zadanie")
+        self.btn_undo_task = QPushButton(tr("Cofnij całe zadanie"))
         self.btn_undo_task.clicked.connect(self.undo_task)
         ch.addWidget(self.btn_undo_task)
         self.changes = SidePanel(self.tasks, edits_page)
@@ -447,43 +472,47 @@ class MainWindow(QMainWindow):
         brand.addStretch(1)
         find = QPushButton("", objectName="iconbtn")
         find.setIcon(icon("search"))
-        find.setToolTip("Szukaj w czatach")
+        find.setToolTip(tr("Szukaj w czatach"))
         find.clicked.connect(self.toggle_chat_search)
         brand.addWidget(find)
         s.addLayout(brand)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Szukaj w czatach…")
+        self.search.setPlaceholderText(tr("Szukaj w czatach…"))
         self.search.textChanged.connect(self._filter_sessions)
         self.search.hide()
         s.addWidget(self.search)
-        s.addWidget(self._nav("Nowy czat", "new", self.new_session))
-        s.addWidget(self._nav("Centrum modeli", "model", self.open_library))
-        s.addWidget(self._nav("Pluginy", "plugin", self.open_plugins))
-        s.addWidget(self._nav("Obrazy", "image", self.open_images))
+        s.addWidget(self._nav(tr("Nowy czat"), "new", self.new_session))
+        s.addWidget(self._nav(tr("Centrum modeli"), "model", self.open_library))
+        s.addWidget(self._nav(tr("Pluginy"), "plugin", self.open_plugins))
+        s.addWidget(self._nav(tr("Obrazy"), "image", self.open_images))
         s.addWidget(self._nav("Git", "git", self.open_git))
+        s.addWidget(self._nav("Terminal", "terminal", self.open_terminal))
         s.addWidget(self._nav("Monitor", "chart", self.open_monitor))
-        more = self._nav("Więcej", "more", lambda: self.more_box.setVisible(self.more_box.isHidden()))
+        more = self._nav(tr("Więcej"), "more", lambda: self.more_box.setVisible(self.more_box.isHidden()))
         s.addWidget(more)
         self.more_box = QWidget()
         m = QVBoxLayout(self.more_box)
         m.setContentsMargins(12, 0, 0, 0)
         m.setSpacing(2)
-        m.addWidget(self._nav("Logi", "logs", self.open_logs))
-        m.addWidget(self._nav("Diagnostyka", "chart", self.open_diagnostics))
-        m.addWidget(self._nav("Kopia zapasowa", "logs", self.open_backup))
-        m.addWidget(self._nav("Instrukcja  (F1)", "logs", self.open_help))
+        m.addWidget(self._nav(tr("Logi"), "logs", self.open_logs))
+        m.addWidget(self._nav(tr("Diagnostyka"), "chart", self.open_diagnostics))
+        m.addWidget(self._nav(tr("Punkty przywracania"), "logs", self.open_restore))
+        m.addWidget(self._nav(tr("Co nowego"), "logs", self.open_news))
+        m.addWidget(self._nav(tr("Dyktowanie"), "mic", self.open_voice))
+        m.addWidget(self._nav(tr("Kopia zapasowa"), "logs", self.open_backup))
+        m.addWidget(self._nav(tr("Instrukcja  (F1)"), "logs", self.open_help))
         self.more_box.hide()
         s.addWidget(self.more_box)
         s.addSpacing(14)
         head = QHBoxLayout()
-        head.addWidget(QLabel("Projekty", objectName="muted"))
+        head.addWidget(QLabel(tr("Projekty"), objectName="muted"))
         head.addStretch(1)
         add = QPushButton("+", objectName="iconbtn")
-        add.setToolTip("Otwórz folder projektu")
+        add.setToolTip(tr("Otwórz folder projektu"))
         add.clicked.connect(lambda _=False: self.open_project_dialog())
         head.addWidget(add)
         s.addLayout(head)
-        self.no_projects = QLabel("  Brak projektów", objectName="muted")
+        self.no_projects = QLabel(tr("  Brak projektów"), objectName="muted")
         s.addWidget(self.no_projects)
         self.projects = QListWidget()
         self.projects.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -492,14 +521,14 @@ class MainWindow(QMainWindow):
         s.addWidget(self.projects)
         s.addSpacing(10)
         head = QHBoxLayout()
-        head.addWidget(QLabel("Ostatnie", objectName="muted"))
+        head.addWidget(QLabel(tr("Ostatnie"), objectName="muted"))
         head.addStretch(1)
         trash = QPushButton("", objectName="iconbtn")
         trash.setIcon(icon("trash", "#9a9a9a", 14))
-        trash.setToolTip("Usuń ten czat")
+        trash.setToolTip(tr("Usuń ten czat"))
         trash.clicked.connect(lambda _=False: self.delete_session())
         pencil = QPushButton("✎", objectName="iconbtn")
-        pencil.setToolTip("Zmień nazwę czatu (dwuklik)")
+        pencil.setToolTip(tr("Zmień nazwę czatu (dwuklik)"))
         pencil.clicked.connect(lambda _=False: self.rename_session())
         head.addWidget(pencil)
         head.addWidget(trash)
@@ -525,7 +554,7 @@ class MainWindow(QMainWindow):
         foot.addWidget(QLabel("%s\nGrafit %s" % (user, __version__), objectName="muted"), 1)
         gear = QPushButton("", objectName="iconbtn")
         gear.setIcon(icon("settings"))
-        gear.setToolTip("Ustawienia")
+        gear.setToolTip(tr("Ustawienia"))
         gear.clicked.connect(lambda _=False: self.open_settings())
         foot.addWidget(gear)
         s.addLayout(foot)
@@ -593,7 +622,7 @@ class MainWindow(QMainWindow):
         if eff.get("vision"):
             eff["mmproj_path"] = eff.get("mmproj") or discovery.find_mmproj(eff.get("model_path") or "")
             if not eff["mmproj_path"]:
-                notes.append("Wizja włączona, ale nie ma pliku mmproj obok modelu.")
+                notes.append(tr("Wizja włączona, ale nie ma pliku mmproj obok modelu."))
         if eff.get("chat_template"):
             template = data_dir() / "chat_template.jinja"
             template.write_text(eff["chat_template"], encoding="utf-8")
@@ -622,7 +651,7 @@ class MainWindow(QMainWindow):
             self.pending = None
             tail = "\n".join(list(self.server.lines)[-60:]).lower()
             if "out of memory" in tail or "failed to allocate" in tail or "fit" in tail and "failed" in tail:
-                detail += " Wygląda na brak pamięci: zmniejsz kontekst lub limit VRAM albo zamknij inne programy na GPU."
+                detail += tr(" Wygląda na brak pamięci: zmniejsz kontekst lub limit VRAM albo zamknij inne programy na GPU.")
             self.lbl_stats.setText(detail)
         if state == srv.STOPPED and self.worker:
             self.worker.stop()
@@ -647,7 +676,7 @@ class MainWindow(QMainWindow):
         head = QHBoxLayout()
         back = QPushButton("", objectName="iconbtn")
         back.setIcon(icon("back"))
-        back.setToolTip("Wróć do czatu (Esc)")
+        back.setToolTip(tr("Wróć do czatu (Esc)"))
         back.clicked.connect(self.close_page)
         head.addWidget(back)
         head.addWidget(QLabel(title, objectName="title"))
@@ -688,7 +717,7 @@ class MainWindow(QMainWindow):
 
     # ---------- images (ComfyUI); the language model sleeps meanwhile to free VRAM
     def open_images(self):
-        self.show_page("Obrazy", ImagesPage(self))
+        self.show_page(tr("Obrazy"), ImagesPage(self))
 
     def _image_note(self, text):
         self.image_status = text
@@ -698,7 +727,7 @@ class MainWindow(QMainWindow):
 
     def generate_image(self, params: dict):
         if self.busy or self.server.state in (srv.LOADING, srv.STOPPING):
-            self._image_note("Poczekaj, aż model skończy pracę.")
+            self._image_note(tr("Poczekaj, aż model skończy pracę."))
             return
         if params["seed"] < 0:
             params["seed"] = comfy.random_seed()
@@ -710,10 +739,10 @@ class MainWindow(QMainWindow):
             self.image_job = params
             if self.hibernated is None:
                 self.image_job = None
-                self._image_note("Nie udało się uśpić modelu, przerwano.")
+                self._image_note(tr("Nie udało się uśpić modelu, przerwano."))
                 return
             self.wake_after_image = True
-            self._image_note("Usypiam model, żeby zwolnić VRAM…")
+            self._image_note(tr("Usypiam model, żeby zwolnić VRAM…"))
         else:
             self._image_start_comfy()
         self._update_buttons()
@@ -726,12 +755,12 @@ class MainWindow(QMainWindow):
             return
         folder = comfy.find_comfy(self.cfg.data.get("comfy_dir", ""))
         if not folder:
-            self._image_finish([], "nie znaleziono ComfyUI (Ustawienia → Narzędzia)")
+            self._image_finish([], tr("nie znaleziono ComfyUI (Ustawienia → Narzędzia)"))
             return
         self.comfy.start(folder)
         self.image_waited = time.monotonic()
         self.image_timer.start()
-        self._image_note("Uruchamiam ComfyUI…")
+        self._image_note(tr("Uruchamiam ComfyUI…"))
 
     def _image_wait_comfy(self):
         if comfy.alive(self.comfy_url):
@@ -739,7 +768,7 @@ class MainWindow(QMainWindow):
             self._image_run()
         elif self.comfy.proc is None or time.monotonic() - self.image_waited > 240:
             self.image_timer.stop()
-            self._image_finish([], "ComfyUI się nie uruchomiło: " + " | ".join(self.comfy.lines[-4:]))
+            self._image_finish([], tr("ComfyUI się nie uruchomiło: ") + " | ".join(self.comfy.lines[-4:]))
 
     def _image_run(self):
         p = self.image_job
@@ -752,7 +781,7 @@ class MainWindow(QMainWindow):
                     if isinstance(self.page_widget, ImagesPage):
                         self.page_widget.load_checkpoints()
                     if not names:
-                        raise ValueError("brak modelu obrazów. Pobierz SD 1.5:\n" + comfy.CHECKPOINT_COMMAND)
+                        raise ValueError(tr("brak modelu obrazów. Pobierz SD 1.5:\n") + comfy.CHECKPOINT_COMMAND)
                     p["checkpoint"] = names[0]
                 flow = comfy.build_workflow(p)
             target = comfy.output_dir(self.project.root if self.project else None)
@@ -765,7 +794,7 @@ class MainWindow(QMainWindow):
         w.done.connect(self._image_finish)
         self.image_worker = w
         w.start()
-        self._image_note("Generuję obraz (ziarno %d)…" % p["seed"])
+        self._image_note(tr("Generuję obraz (ziarno %d)…") % p["seed"])
 
     def _image_finish(self, paths, error):
         w, self.image_worker = self.image_worker, None
@@ -776,10 +805,10 @@ class MainWindow(QMainWindow):
         self.image_job = None
         if paths:
             self.last_image = paths[0]
-            self._image_note("Zapisano: %s" % paths[0])
-            self._notify("Obraz gotowy.")
+            self._image_note(tr("Zapisano: %s") % paths[0])
+            self._notify(tr("Obraz gotowy."))
         else:
-            self._image_note("Nie wygenerowano: %s" % error)
+            self._image_note(tr("Nie wygenerowano: %s") % error)
         if self.wake_after_image and self.hibernated is not None and self.server.state in (srv.STOPPED, srv.ERROR):
             self.wake_after_image = False
             self._start_server()
@@ -789,23 +818,23 @@ class MainWindow(QMainWindow):
         if self.image_worker:
             self.image_worker.cancel()
         elif self.image_job:
-            self._image_finish([], "przerwano")
+            self._image_finish([], tr("przerwano"))
 
     def open_monitor(self):
         self.show_page("Monitor", MonitorPage(self))
 
     def open_diagnostics(self):
-        self.show_page("Diagnostyka", DiagnosticsPage(self))
+        self.show_page(tr("Diagnostyka"), DiagnosticsPage(self))
 
     # ---------- hibernation
     def _update_sleep_button(self):
         st = self.server.state
         asleep = self.hibernated is not None and st in (srv.STOPPED, srv.ERROR)
-        self.btn_sleep.setText("Wybudź" if asleep else "Hibernuj")
+        self.btn_sleep.setText(tr("Wybudź") if asleep else tr("Hibernuj"))
         self.btn_sleep.setVisible(asleep or st == srv.READY)
         self.btn_sleep.setEnabled(not self.busy)
         if asleep:
-            self.pill.setText("Uśpiony")
+            self.pill.setText(tr("Uśpiony"))
 
     def toggle_hibernation(self):
         if self.hibernated is not None and self.server.state in (srv.STOPPED, srv.ERROR):
@@ -818,7 +847,7 @@ class MainWindow(QMainWindow):
             return
         p = self.launched
         self.hibernated = {"model": p.get("model_path"), "saved": False, "auto": auto}
-        self.lbl_stats.setText("Hibernacja: zapisuję cache…")
+        self.lbl_stats.setText(tr("Hibernacja: zapisuję cache…"))
         self._slot(p, "save", self._saved)
 
     def _slot(self, p, action, done):
@@ -841,9 +870,9 @@ class MainWindow(QMainWindow):
             return
         self.hibernated["saved"] = ok
         self.stats.add(hibernations=1)
-        self.lbl_stats.setText("Model uśpiony, pamięć zwolniona. " +
-                               ("Cache zapisany (%s)." % detail if ok else
-                                "Cache się nie zapisał (%s), po wybudzeniu kontekst policzy się od nowa." % detail[:80]))
+        self.lbl_stats.setText(tr("Model uśpiony, pamięć zwolniona. ") +
+                               (tr("Cache zapisany (%s).") % detail if ok else
+                                tr("Cache się nie zapisał (%s), po wybudzeniu kontekst policzy się od nowa.") % detail[:80]))
         self.server.stop()
 
     def _restore_cache(self) -> bool:
@@ -854,14 +883,14 @@ class MainWindow(QMainWindow):
         self.hibernated = None
         if not h["saved"] or not self.launched or self.launched.get("model_path") != h["model"]:
             return False
-        self.lbl_stats.setText("Wybudzanie: wczytuję cache…")
+        self.lbl_stats.setText(tr("Wybudzanie: wczytuję cache…"))
         self._slot(self.launched, "restore", self._restored)
         return True
 
     def _restored(self, ok, detail):
         self._end_slot()
-        self.lbl_stats.setText("Wybudzono, cache wczytany (%s)." % detail if ok else
-                               "Wybudzono bez cache: %s" % detail[:100])
+        self.lbl_stats.setText(tr("Wybudzono, cache wczytany (%s).") % detail if ok else
+                               tr("Wybudzono bez cache: %s") % detail[:100])
         try:
             (data_dir() / "slots" / engine.SLOT_FILE).unlink()
         except OSError:
@@ -890,7 +919,7 @@ class MainWindow(QMainWindow):
         started = now - self.watch_seen
         asleep_auto = bool(self.hibernated and self.hibernated["auto"])
         if started and self.server.state == srv.READY and not self.busy:
-            self.lbl_stats.setText("Uruchomiono %s, usypiam model." % ", ".join(sorted(started)))
+            self.lbl_stats.setText(tr("Uruchomiono %s, usypiam model.") % ", ".join(sorted(started)))
             self.hibernate(auto=True)
         elif started and self.server.state == srv.READY:
             return                               # busy: look again on the next tick
@@ -903,7 +932,7 @@ class MainWindow(QMainWindow):
         page = self.page_widget if isinstance(self.page_widget, DiagnosticsPage) else None
         if self.busy or self.server.state != srv.READY or not self.launched:
             if page:
-                page.bench_status.setText("Najpierw uruchom model i poczekaj, aż skończy pracę.")
+                page.bench_status.setText(tr("Najpierw uruchom model i poczekaj, aż skończy pracę."))
             return
         p = self.launched
         w = engine.BenchWorker(p["host"], p["port"], self)
@@ -911,7 +940,7 @@ class MainWindow(QMainWindow):
         self.bench_worker = w
         w.start()
         if page:
-            page.bench_status.setText("Mierzę…")
+            page.bench_status.setText(tr("Mierzę…"))
         self._update_buttons()
 
     def _bench_done(self, result, error):
@@ -926,7 +955,7 @@ class MainWindow(QMainWindow):
             self.cfg.data["benchmarks"] = (self.cfg.data.get("benchmarks", []) + [result])[-12:]
             self.cfg.save()
         if isinstance(self.page_widget, DiagnosticsPage):
-            self.page_widget.bench_status.setText("Błąd pomiaru: %s" % error if error else "Gotowe.")
+            self.page_widget.bench_status.setText(tr("Błąd pomiaru: %s") % error if error else tr("Gotowe."))
             self.page_widget.show_benchmarks()
         self._update_buttons()
 
@@ -941,8 +970,8 @@ class MainWindow(QMainWindow):
                 return
             self.cfg.data["server_binary"] = d.binary_path()
             self.cfg.save()
-            self.lbl_stats.setText("Zapisano ustawienia.")
-        self.show_page("Ustawienia", d, done, bare=True)
+            self.lbl_stats.setText(tr("Zapisano ustawienia."))
+        self.show_page(tr("Ustawienia"), d, done, bare=True)
         d.sections.open(section)
 
     def open_model_settings(self, path=None):
@@ -964,7 +993,7 @@ class MainWindow(QMainWindow):
         def applied(mode):
             self.apply_model_settings(d, mode)
             if mode == "load":
-                d.status.setText("Wczytuję model…")
+                d.status.setText(tr("Wczytuję model…"))
         d.applied.connect(applied)
         hub.show_settings(d)
 
@@ -979,8 +1008,8 @@ class MainWindow(QMainWindow):
         d._refresh_profile_list()
         running = self.server.state in (srv.LOADING, srv.READY) and self.launched \
             and self.launched.get("model_path") == path
-        self.lbl_stats.setText("Zapisano ustawienia modelu."
-                               + (" Zadziałają po ponownym wczytaniu." if running and mode == "save" else ""))
+        self.lbl_stats.setText(tr("Zapisano ustawienia modelu.")
+                               + (tr(" Zadziałają po ponownym wczytaniu.") if running and mode == "save" else ""))
         if mode == "load":
             self.model_panel.close_panel()
             self.use_profile(path, drafts[chosen]["name"])
@@ -988,7 +1017,7 @@ class MainWindow(QMainWindow):
     def use_profile(self, path: str, name: str):
         """Load the model with this profile of it (again, when it runs with other settings)."""
         if self.busy:
-            self.lbl_stats.setText("Poczekaj, aż model skończy pracę, albo kliknij Stop.")
+            self.lbl_stats.setText(tr("Poczekaj, aż model skończy pracę, albo kliknij Stop."))
             return
         self.cfg.data["model_profile"][path] = name
         if self.profile().get("model_path") == path:
@@ -1003,7 +1032,7 @@ class MainWindow(QMainWindow):
         self.load_model(path, reload=bool(running and not same))
 
     def open_logs(self):
-        self.show_page("Logi llama-server", LogsDialog(self.server, self))
+        self.show_page(tr("Logi llama-server"), LogsDialog(self.server, self))
 
     def _refresh_profiles(self):
         self.profile_box.blockSignals(True)
@@ -1027,14 +1056,14 @@ class MainWindow(QMainWindow):
 
     def _where_picked(self, index):
         if index != 1:
-            self.lbl_stats.setText("Model lokalny.")
+            self.lbl_stats.setText(tr("Model lokalny."))
             return
         self.where_box.setCurrentIndex(0)
 
         def yes(_):
             self.remote_ok = True
             self.where_box.setCurrentIndex(1)
-            self.lbl_stats.setText("Model sieciowy: czat i czytane pliki idą na zewnętrzny serwer.")
+            self.lbl_stats.setText(tr("Model sieciowy: czat i czytane pliki idą na zewnętrzny serwer."))
         try:
             e = remote.endpoint(self.cfg.data["remote"])
         except ValueError as ex:
@@ -1043,8 +1072,8 @@ class MainWindow(QMainWindow):
         if self.remote_ok:
             yes(False)
         else:
-            self.ask.ask("Wysyłać czat i treść czytanych plików na %s (model %s)?" % (e["host"], e["model"]),
-                         [("Tak, użyj sieciowego", yes), ("Zostań przy lokalnym", lambda _: None)])
+            self.ask.ask(tr("Wysyłać czat i treść czytanych plików na %s (model %s)?") % (e["host"], e["model"]),
+                         [(tr("Tak, użyj sieciowego"), yes), (tr("Zostań przy lokalnym"), lambda _: None)])
 
     def _update_model_chip(self):
         path = self.profile().get("model_path", "")
@@ -1053,16 +1082,16 @@ class MainWindow(QMainWindow):
         name = Path(path).stem.split("-00001-of-")[0] if path else ""
         name = name if len(name) <= 34 else name[:33] + "…"
         if st == srv.LOADING:
-            text = "Ładowanie: " + name
+            text = tr("Ładowanie: ") + name
         elif st == srv.READY:
             text = name
         elif asleep:
-            text = "Uśpiony: " + name
+            text = tr("Uśpiony: ") + name
         else:
-            text = "Wybierz model"
+            text = tr("Wybierz model")
         short = text if len(text) <= 22 else text[:21] + "…"
         self.btn_model.setText(short + "  ▾")
-        self.btn_model.setToolTip(("Ostatnio wybrany: " if text == "Wybierz model" and path else "") + path)
+        self.btn_model.setToolTip((tr("Ostatnio wybrany: ") if text == tr("Wybierz model") and path else "") + path)
 
     def model_files(self) -> list:
         """Models on this computer, plus the selected file when it lives somewhere else."""
@@ -1083,7 +1112,7 @@ class MainWindow(QMainWindow):
 
     def load_model(self, path: str, reload: bool = False):
         if self.busy:
-            self.lbl_stats.setText("Poczekaj, aż model skończy pracę, albo kliknij Stop.")
+            self.lbl_stats.setText(tr("Poczekaj, aż model skończy pracę, albo kliknij Stop."))
             return
         msg = ""
         if self.profile().get("model_path") != path:
@@ -1124,7 +1153,7 @@ class MainWindow(QMainWindow):
             self.lbl_ctx.setText("")
             return
         pct = 100 * self.ctx_used / n_ctx
-        self.lbl_ctx.setText("kontekst %.1fk / %.1fk (%d%%)" % (self.ctx_used / 1000, n_ctx / 1000, pct))
+        self.lbl_ctx.setText(tr("kontekst %.1fk / %.1fk (%d%%)") % (self.ctx_used / 1000, n_ctx / 1000, pct))
         self.lbl_ctx.setStyleSheet("color:" + theme.c("#e3c58a") if pct >= 80 else "")
 
     def open_library(self):
@@ -1135,7 +1164,7 @@ class MainWindow(QMainWindow):
         dlg = ModelHub(model_rows(self.cfg), self.cfg, self.profile().get("model_path", ""), self,
                        download=DownloadPanel(self),
                        resources=["%.0f GB VRAM" % self.gpu_total if self.gpu_total else "VRAM —",
-                                  "%.0f GB RAM" % ram[1] if ram else "RAM —", "%d wątków CPU" % cores])
+                                  "%.0f GB RAM" % ram[1] if ram else "RAM —", tr("%d wątków CPU") % cores])
 
         dlg.on_settings = self.settings_in_hub
 
@@ -1146,22 +1175,22 @@ class MainWindow(QMainWindow):
                 self.load_model(dlg.selected)
                 return
             self.open_model_settings(dlg.selected)
-        self.show_page("Centrum modeli", dlg, done)
+        self.show_page(tr("Centrum modeli"), dlg, done)
 
     def open_plugins(self):
-        self.show_page("Pluginy", PluginPage(self))
+        self.show_page(tr("Pluginy"), PluginPage(self))
 
     # ---------- restart after an update
     def request_restart(self, version: str):
         self.close_page()
-        later = "Zainstalowano %s. Nowa wersja ruszy przy następnym uruchomieniu." % version
+        later = tr("Zainstalowano %s. Nowa wersja ruszy przy następnym uruchomieniu.") % version
         if self.busy or self.image_job or self.input.toPlainText().strip():
-            self.ask.ask("Zainstalowano %s. Uruchomić Grafit ponownie? Trwająca praca zostanie przerwana, "
-                         "a niewysłany tekst zniknie." % version,
-                         [("Uruchom ponownie", lambda _: self.restart()),
-                          ("Później", lambda _: self.lbl_stats.setText(later))])
+            self.ask.ask(tr("Zainstalowano %s. Uruchomić Grafit ponownie? Trwająca praca zostanie przerwana, "
+                         "a niewysłany tekst zniknie.") % version,
+                         [(tr("Uruchom ponownie"), lambda _: self.restart()),
+                          (tr("Później"), lambda _: self.lbl_stats.setText(later))])
             return
-        self.lbl_stats.setText("Zainstalowano %s. Uruchamiam ponownie…" % version)
+        self.lbl_stats.setText(tr("Zainstalowano %s. Uruchamiam ponownie…") % version)
         QTimer.singleShot(1500, self.restart)
 
     def restart(self):
@@ -1179,9 +1208,10 @@ class MainWindow(QMainWindow):
         w.checked.connect(self._update_found)
         updater.start_worker(w)
 
-    def _update_found(self, latest, error):
+    def _update_found(self, latest, error, changelog=""):
         if not error and updater.newer(latest, __version__):
-            self.lbl_stats.setText("Dostępna aktualizacja %s: Ustawienia → Aktualizacje." % latest)
+            self.lbl_stats.setText(tr("Dostępna aktualizacja %s: Ustawienia → Aktualizacje.") % latest)
+            self.show_new_version(latest, changelog)
 
     def _on_gpu(self, val):
         if val:
@@ -1275,7 +1305,7 @@ class MainWindow(QMainWindow):
             if result and d.root:
                 self.cfg.save()
                 self.open_project(d.root, d.rules)
-        self.show_page("Projekt", d, done)
+        self.show_page(tr("Projekt"), d, done)
 
     def open_project(self, root, rules=None):
         if self.busy:
@@ -1283,7 +1313,7 @@ class MainWindow(QMainWindow):
         try:
             proj = Project(root, rules)
         except (OSError, ValueError) as e:
-            self.lbl_stats.setText("Projekt: %s" % e)
+            self.lbl_stats.setText(tr("Projekt: %s") % e)
             return
         if rules is not None:
             proj.save_rules()
@@ -1313,7 +1343,7 @@ class MainWindow(QMainWindow):
             if self._update_summary() and not existed:
                 made.append("API_SUMMARY.md")
             if made:
-                self.lbl_stats.setText("Utworzono w projekcie: " + ", ".join(made))
+                self.lbl_stats.setText(tr("Utworzono w projekcie: ") + ", ".join(made))
         self._refresh_tasks()
         self.changes.show_tab(sidepanel.ROADMAP)
         self._refresh_projects()
@@ -1326,7 +1356,7 @@ class MainWindow(QMainWindow):
             self.toolbox.summary.write_file()
             return True
         except (OSError, UnicodeError, ToolError) as e:
-            self.lbl_stats.setText("Nie zaktualizowano API_SUMMARY.md: %s" % e)
+            self.lbl_stats.setText(tr("Nie zaktualizowano API_SUMMARY.md: %s") % e)
             return False
 
     def _clear_edits(self):
@@ -1343,7 +1373,7 @@ class MainWindow(QMainWindow):
         for m in self.store.list_meta():
             if m.get("project", "") != self._proj_key():
                 continue
-            it = QListWidgetItem(("↻ " if m["partial"] else "") + (m["title"] or "Sesja"))
+            it = QListWidgetItem(("↻ " if m["partial"] else "") + (m["title"] or tr("Sesja")))
             it.setData(Qt.ItemDataRole.UserRole, m["id"])
             self.list.addItem(it)
             if m["id"] == select_id:
@@ -1355,7 +1385,7 @@ class MainWindow(QMainWindow):
             return
         folder = next((Path.home() / n for n in ("Dokumenty", "Documents") if (Path.home() / n).is_dir()),
                       Path.home() / "Documents") / "Grafit"
-        name = re.sub(r"[^\w ._-]", "", self.session.title or "czat").strip(" .")[:60] or "czat"
+        name = re.sub(r"[^\w ._-]", "", self.session.title or tr("czat")).strip(" .")[:60] or tr("czat")
         try:
             folder.mkdir(parents=True, exist_ok=True)
             target, i = folder / (name + ".md"), 1
@@ -1364,9 +1394,9 @@ class MainWindow(QMainWindow):
                 target = folder / ("%s %d.md" % (name, i))
             target.write_text(markdown(self.session), encoding="utf-8")
         except OSError as e:
-            self.lbl_stats.setText("Nie zapisano czatu: %s" % e)
+            self.lbl_stats.setText(tr("Nie zapisano czatu: %s") % e)
             return
-        self.lbl_stats.setText("Czat zapisany: %s" % target)
+        self.lbl_stats.setText(tr("Czat zapisany: %s") % target)
 
     # ---------- files dropped or pasted into the message
     def _attach_dir(self) -> Path:
@@ -1386,43 +1416,43 @@ class MainWindow(QMainWindow):
 
     def attach_files(self, paths: list):
         if not self.project:
-            self.lbl_stats.setText("Żeby dodać plik do czatu, najpierw otwórz projekt.")
+            self.lbl_stats.setText(tr("Żeby dodać plik do czatu, najpierw otwórz projekt."))
             return
         for path in paths[:10]:
             source = Path(path)
             try:
                 if not source.is_file():
-                    raise OSError("to nie jest plik")
+                    raise OSError(tr("to nie jest plik"))
                 real = source.resolve()
                 if real.is_relative_to(self.project.root):
                     target = real                     # already in the project
                 else:                                 # you dropped it, so a copy goes in
                     if source.stat().st_size > attach.MAX_IMAGE:
-                        raise OSError("plik większy niż 8 MB")
+                        raise OSError(tr("plik większy niż 8 MB"))
                     target = self._attach_dir() / re.sub(r'[^\w ._-]', "_", source.name)
                     shutil.copyfile(source, target)
                 self._mention(self.project.rel(target))
                 self._picture_hint(target)
             except (OSError, ToolError) as e:
-                self.lbl_stats.setText("Nie dodano %s: %s" % (source.name, e))
+                self.lbl_stats.setText(tr("Nie dodano %s: %s") % (source.name, e))
 
     def attach_image(self, image):
         if not self.project:
-            self.lbl_stats.setText("Żeby wkleić obraz, najpierw otwórz projekt.")
+            self.lbl_stats.setText(tr("Żeby wkleić obraz, najpierw otwórz projekt."))
             return
         try:
             target = self._attach_dir() / ("wklejone-%d.png" % int(time.time() * 1000))
             if not image.save(str(target), "PNG"):
-                raise OSError("nie udało się zapisać")
+                raise OSError(tr("nie udało się zapisać"))
         except (OSError, ToolError, AttributeError) as e:
-            self.lbl_stats.setText("Nie dodano obrazu: %s" % e)
+            self.lbl_stats.setText(tr("Nie dodano obrazu: %s") % e)
             return
         self._mention(self.project.rel(target))
         self._picture_hint(target)
 
     def _picture_hint(self, path: Path):
         if path.suffix.lower() in attach.IMAGE_TYPES and not self.use_remote and not self.launched_vision:
-            self.lbl_stats.setText("Obraz dodany, ale model jest wczytany bez wizji: włącz ją w ustawieniach modelu.")
+            self.lbl_stats.setText(tr("Obraz dodany, ale model jest wczytany bez wizji: włącz ją w ustawieniach modelu."))
 
     # ---------- git
     def open_git(self):
@@ -1442,7 +1472,7 @@ class MainWindow(QMainWindow):
             return
         self.unity_since = time.monotonic()
         self.unity_timer.start()
-        self.lbl_stats.setText("Przełącz się na Unity, żeby skompilował. Grafit czyta Editor.log.")
+        self.lbl_stats.setText(tr("Przełącz się na Unity, żeby skompilował. Grafit czyta Editor.log."))
 
     def _unity_poll(self):
         if self.unity_mark is None or not self.project or time.monotonic() - self.unity_since > 900:
@@ -1457,19 +1487,19 @@ class MainWindow(QMainWindow):
         self.unity_timer.stop()
         self.unity_mark = None
         if state == "success":
-            self.lbl_stats.setText("✓ Unity skompilował bez błędów")
+            self.lbl_stats.setText(tr("✓ Unity skompilował bez błędów"))
             return
         if not errors:
-            self.lbl_stats.setText("✗ Unity nie skompilował projektu. Zajrzyj do konsoli Unity.")
+            self.lbl_stats.setText(tr("✗ Unity nie skompilował projektu. Zajrzyj do konsoli Unity."))
             return
         text = "\n".join(errors)
-        self.lbl_stats.setText("✗ Unity: błędy kompilacji: %d" % len(errors))
+        self.lbl_stats.setText(tr("✗ Unity: błędy kompilacji: %d") % len(errors))
 
         def send(_):
-            self._send_errors("kompilacja Unity", "Unity script compilation", 1, text)
-        self.ask.ask("Unity zgłosił błędy kompilacji (%d):\n%s" % (len(errors), text[:500]),
-                     [("Przekaż modelowi", send), ("Zostaw", lambda _: None)])
-        self._notify("Unity zgłosił błędy kompilacji.")
+            self._send_errors(tr("kompilacja Unity"), "Unity script compilation", 1, text)
+        self.ask.ask(tr("Unity zgłosił błędy kompilacji (%d):\n%s") % (len(errors), text[:500]),
+                     [(tr("Przekaż modelowi"), send), (tr("Zostaw"), lambda _: None)])
+        self._notify(tr("Unity zgłosił błędy kompilacji."))
 
     def _select_first_session(self):
         if self.list.count():
@@ -1491,7 +1521,7 @@ class MainWindow(QMainWindow):
         self._update_ctx()
         self._bind_session()
         if self.session.has_partial:
-            self.lbl_stats.setText("Ta sesja ma przerwaną odpowiedź. Kliknij „Kontynuuj”.")
+            self.lbl_stats.setText(tr("Ta sesja ma przerwaną odpowiedź. Kliknij „Kontynuuj”."))
         self.render()
         self._update_buttons()
 
@@ -1536,7 +1566,7 @@ class MainWindow(QMainWindow):
             self.session = None
             self._refresh_sessions()
             self._select_first_session()
-        self.ask.ask("Usunąć czat „%s” bezpowrotnie?" % self.session.title, [("Usuń", yes), ("Anuluj", lambda _: None)])
+        self.ask.ask(tr("Usunąć czat „%s” bezpowrotnie?") % self.session.title, [(tr("Usuń"), yes), (tr("Anuluj"), lambda _: None)])
 
     def _save_now(self):
         if self.session and self.session.messages:
@@ -1564,7 +1594,7 @@ class MainWindow(QMainWindow):
         prompt, command = plugins.expand(text, plugins.commands(self._proj_key() or None))
         full, files = attach.expand(prompt, self.project)
         if command:
-            files = ["komenda /%s" % command] + files
+            files = [tr("komenda /%s") % command] + files
         self.session.add_user(text, full, files)
         compact_first = self._needs_compaction()
         self.input.clear()
@@ -1574,6 +1604,8 @@ class MainWindow(QMainWindow):
     def _new_answer(self):
         """Reset what belongs to one request and open an empty answer."""
         self.task_no += 1
+        self.restore_id = restore.new_id()
+        self.planning = self.btn_plan.isChecked()
         self.session.start_assistant()
         self.ask.close_bar()
         self.steps, self.recent_calls, self.cancel_run = 0, [], False
@@ -1601,8 +1633,8 @@ class MainWindow(QMainWindow):
         def cancel(_):
             self.editing = None
             self.input.clear()
-        self.ask.ask("Edytujesz wiadomość. Wysłanie zastąpi ją i wszystko po niej. Zmiany w plikach zostają.",
-                     [("Anuluj edycję", cancel)])
+        self.ask.ask(tr("Edytujesz wiadomość. Wysłanie zastąpi ją i wszystko po niej. Zmiany w plikach zostają."),
+                     [(tr("Anuluj edycję"), cancel)])
 
     def regenerate(self):
         if self.busy or not self.session or self.awaiting:
@@ -1614,8 +1646,26 @@ class MainWindow(QMainWindow):
         self.session.truncate(users[-1] + 1)
         compact_first = self._needs_compaction()
         self._new_answer()
-        self.lbl_stats.setText("Odpowiadam jeszcze raz. Zmiany w plikach z poprzedniej próby zostały.")
+        self.lbl_stats.setText(tr("Odpowiadam jeszcze raz. Zmiany w plikach z poprzedniej próby zostały."))
         self.compact(then="chat") if compact_first else self._begin("chat")
+
+    # ---------- plan mode
+    def _offer_plan(self):
+        sid = self.session.id
+
+        def run(_):
+            if self.busy or not self.session or self.session.id != sid:
+                return
+            self.btn_plan.setChecked(False)
+            self.session.add_user("The plan is accepted. Carry it out now, step by step.")
+            self.session.messages[-1]["auto"] = tr("Plan zatwierdzony")
+            self._new_answer()
+            self._begin("chat")
+
+        def change(_):
+            self.input.setFocus()
+            self.lbl_stats.setText(tr("Napisz, co zmienić w planie, i wyślij. Tryb planu jest nadal włączony."))
+        self.ask.ask(tr("Wykonać ten plan?"), [(tr("Wykonaj"), run), (tr("Popraw"), change)])
 
     # ---------- names of chats
     def rename_session(self, item=None):
@@ -1647,7 +1697,7 @@ class MainWindow(QMainWindow):
             return
         found, size = playlog.errors(self._unity_log(), self.play_seen)
         if not found:
-            self.lbl_stats.setText("W Editor.log nie ma nowych błędów z gry.")
+            self.lbl_stats.setText(tr("W Editor.log nie ma nowych błędów z gry."))
             return
         text = playlog.text(found)
 
@@ -1661,18 +1711,114 @@ class MainWindow(QMainWindow):
             self.session.repair()
             self.session.add_user("The running game (Unity Play mode) logged these errors:\n```\n%s\n```\n"
                                   "Find the cause and fix it." % text)
-            self.session.messages[-1]["auto"] = "Błędy z gry (%d) przekazane modelowi" % len(found)
+            self.session.messages[-1]["auto"] = tr("Błędy z gry (%d) przekazane modelowi") % len(found)
             self._new_answer()
             self._begin("chat")
-        self.ask.ask("Błędy z gry (%d):\n%s" % (len(found), text[:700]),
-                     [("Przekaż modelowi", send), ("Zostaw", lambda _: None)])
+        self.ask.ask(tr("Błędy z gry (%d):\n%s") % (len(found), text[:700]),
+                     [(tr("Przekaż modelowi"), send), (tr("Zostaw"), lambda _: None)])
 
     # ---------- manual, backup, shortcuts
+    def open_restore(self):
+        self.show_page(tr("Punkty przywracania"), RestorePage(self))
+
+    def open_news(self, text: str = ""):
+        self.show_page(tr("Co nowego"), news.NewsPage(text or news.local(), self))
+
+    def _show_card(self, *args):
+        if self.news_card is not None and not sip.isdeleted(self.news_card):
+            self.news_card.dismiss()
+        self.news_card = news.NewsCard(self.centralWidget(), *args)
+
+    def show_whats_new(self):
+        """After an update, once: what is new since the version used last time."""
+        seen = self.cfg.data.get("seen_version", "")
+        if seen == __version__:
+            return
+        used = bool(seen) or bool(self.store.list_meta())     # nothing to announce on the very first run
+        self.cfg.data["seen_version"] = __version__
+        self.cfg.save()
+        changes = news.between(news.local(), seen, __version__) if used else []
+        if not seen:
+            changes = news.parse(news.local())[0][1] if changes else []
+        if changes:
+            def more(card):
+                card.dismiss()
+                self.open_news()
+            self._show_card(tr("Co nowego w Grafit"), tr("wersja %s") % __version__, changes,
+                            [(tr("Pokaż wszystko"), more), (tr("Rozumiem"), lambda card: card.dismiss())])
+
+    def show_new_version(self, latest: str, changelog: str):
+        changes = news.between(changelog, __version__, latest) or [tr("Lista zmian nie jest dostępna.")]
+
+        def info(card):
+            card.dismiss()
+            self.open_news(changelog)
+
+        def later(card):
+            card.dismiss()
+            self.lbl_stats.setText(tr("Aktualizacja %s czeka w Ustawienia → Aktualizacje.") % latest)
+
+        def update(card):
+            card.dismiss()
+            self.open_settings(tr("Aktualizacje"))
+            panel = self.page_widget.findChild(updater.UpdatePanel) if self.page_widget else None
+            if panel:
+                panel._checked(latest, "")
+                panel.run_install()                        # your click on "Aktualizuj"
+        self._show_card(tr("Nowa wersja Grafit"), "%s → %s" % (__version__, latest), changes,
+                        [(tr("Informacje o wersji"), info), (tr("Później"), later), (tr("Aktualizuj"), update)])
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        card = getattr(self, "news_card", None)
+        if card is not None and not sip.isdeleted(card):
+            card.place()
+
+    def open_terminal(self):
+        self.show_page("Terminal", TerminalPage(self))
+
+    def open_voice(self):
+        self.show_page(tr("Dyktowanie"), VoicePage(self))
+
+    def toggle_dictation(self):
+        if self.transcribing:
+            return
+        if self.recording is None:
+            if voice.missing(self.cfg.data["voice"].get("model", "")):
+                self.open_voice()
+                return
+            try:
+                self.recording = voice.Recording()
+            except OSError as e:
+                self.lbl_stats.setText(tr("Nie można nagrywać: %s") % e)
+                return
+            self.btn_mic.setText(tr("■ nagrywam"))
+            self.record_timer.start(voice.MAX_SECONDS * 1000)
+            return
+        self.record_timer.stop()
+        path, self.recording = self.recording.stop(), None
+        self.transcribing = True
+        self.btn_mic.setText("…")
+        conf = self.cfg.data["voice"]
+
+        def done(text, error):
+            self.transcribing = False
+            self.btn_mic.setText("")
+            if error:
+                self.lbl_stats.setText(tr("Dyktowanie: %s") % error)
+            elif text:
+                before = self.input.toPlainText()
+                self.input.setPlainText((before.rstrip() + " " if before.strip() else "") + text)
+                self.input.moveCursor(self.input.textCursor().MoveOperation.End)
+                self.input.setFocus()
+                self.lbl_stats.setText(tr("Sprawdź tekst i wyślij."))
+        background(self, done, voice.transcribe, path, voice.model(conf.get("model", "")), conf.get("language", "pl"))
+
     def open_help(self):
-        self.show_page("Instrukcja", HelpPage(self))
+        self.show_page(tr("Instrukcja"), HelpPage(self))
 
     def open_backup(self):
-        self.show_page("Kopia zapasowa", BackupPage(self))
+        self.show_page(tr("Kopia zapasowa"), BackupPage(self))
 
     def _shortcuts(self):
         for keys, slot in (("Ctrl+N", self.new_session), ("Ctrl+F", self.toggle_chat_search),
@@ -1757,7 +1903,7 @@ class MainWindow(QMainWindow):
             if then:
                 self._begin(then)
             else:
-                self.lbl_stats.setText("Nie ma jeszcze czego streszczać albo model nie jest uruchomiony.")
+                self.lbl_stats.setText(tr("Nie ma jeszcze czego streszczać albo model nie jest uruchomiony."))
             return
         p = self.profile()
         chars = int((self._ctx_size() or 8192) * 0.5 * 3)
@@ -1765,7 +1911,7 @@ class MainWindow(QMainWindow):
         sid = self.session.id
         w.done.connect(lambda text, error: self._summarized(text, error, sid, upto))
         self.summary_worker, self.after_summary, self.cancel_run = w, then, False
-        self.lbl_stats.setText("Streszczam starszą część czatu…")
+        self.lbl_stats.setText(tr("Streszczam starszą część czatu…"))
         w.start()
         self._update_buttons()
 
@@ -1781,9 +1927,9 @@ class MainWindow(QMainWindow):
             self.ctx_used = 0
             self._update_ctx()
             self._save_now()
-            self.lbl_stats.setText("Starsza część czatu streszczona.")
+            self.lbl_stats.setText(tr("Starsza część czatu streszczona."))
         elif error:
-            self.lbl_stats.setText("Nie udało się streścić: %s" % error[:120])
+            self.lbl_stats.setText(tr("Nie udało się streścić: %s") % error[:120])
         if same and then:
             if self.cancel_run:
                 self.session.drop_empty_partial()
@@ -1815,7 +1961,7 @@ class MainWindow(QMainWindow):
             if self.server.state == srv.ERROR:
                 self.pending = None
                 self.session.drop_empty_partial()
-        self.lbl_stats.setText("Czekam na załadowanie modelu…")
+        self.lbl_stats.setText(tr("Czekam na załadowanie modelu…"))
         self.render()
         self._update_buttons()
 
@@ -1880,6 +2026,12 @@ class MainWindow(QMainWindow):
                 tools.append(agents.schema(found))
             if self.toolbox and self.kind_box.currentIndex() == 3 and kicad.find_cli():
                 tools.append(kicad.SCHEMA)
+        if self.planning:
+            tools = [t for t in tools if t["function"]["name"] in PLAN_TOOLS]
+            if msgs and msgs[0]["role"] == "system":
+                msgs[0] = dict(msgs[0], content=msgs[0]["content"] + "\n\n" + PLAN_PROMPT)
+            else:
+                msgs = [{"role": "system", "content": PLAN_PROMPT}] + msgs
         tools = tools or None
         self.chunks, self.t_start = 0, time.monotonic()
         w = StreamWorker(p["host"], p["port"], mode, msgs, partial, copy.deepcopy(p), self, tools, far)
@@ -1908,7 +2060,7 @@ class MainWindow(QMainWindow):
         tm = info.get("timings") or {}
         first = next((m.get("content", "") for m in self.session.messages if m["role"] == "user"), "")
         self.requests.append({
-            "t": time.time(), "title": " ".join(str(first).split()) or "Czat", "ctx": getattr(self, "request_ctx", 0),
+            "t": time.time(), "title": " ".join(str(first).split()) or tr("Czat"), "ctx": getattr(self, "request_ctx", 0),
             "prompt_n": int(tm.get("prompt_n") or 0), "cache_n": int(tm.get("cache_n") or 0),
             "predicted_n": int(tm.get("predicted_n") or info.get("tokens") or 0),
             "prompt_tps": float(tm.get("prompt_per_second") or 0),
@@ -1944,22 +2096,24 @@ class MainWindow(QMainWindow):
         self._save_now()
         self._refresh_sessions(self.session.id)
         if info["stopped"]:
-            msg = "Przerwano. Możesz kliknąć „Kontynuuj”."
+            msg = tr("Przerwano. Możesz kliknąć „Kontynuuj”.")
         elif info["finish"] == "length":
-            msg = "Odpowiedź ucięta limitem. Możesz kliknąć „Kontynuuj”."
+            msg = tr("Odpowiedź ucięta limitem. Możesz kliknąć „Kontynuuj”.")
         else:
             msg = ""
         tps = "  ·  %.1f tok/s" % info["tps"] if info["tps"] else ""
-        self.lbl_stats.setText("%s%d tokenów%s" % (msg + "  ·  " if msg else "", info["tokens"], tps))
+        self.lbl_stats.setText(tr("%s%d tokenów%s") % (msg + "  ·  " if msg else "", info["tokens"], tps))
         self.render()
         self._update_buttons()
         self._refresh_tasks()
         if not info["stopped"] and time.monotonic() - self.t_start > 20:
-            self._notify("Odpowiedź gotowa.")
+            self._notify(tr("Odpowiedź gotowa."))
         if not info["stopped"]:
             self._unity_wait()
         if not info["stopped"] and info["finish"] != "length" and not self._stop_hooks():
-            if self.design:
+            if self.planning:
+                self._offer_plan()
+            elif self.design:
                 self._offer_design()
             elif self.prop_script:
                 self._offer_prop()
@@ -1972,8 +2126,8 @@ class MainWindow(QMainWindow):
         self.session.drop_empty_partial()
         self._save_now()
         if "context" in err.lower() and ("exceed" in err.lower() or "larger" in err.lower()):
-            err = "Kontekst jest pełny. Zacznij nową sesję albo zwiększ kontekst w Ustawieniach. (%s)" % err[:120]
-        self.lbl_stats.setText("Błąd: " + err)
+            err = tr("Kontekst jest pełny. Zacznij nową sesję albo zwiększ kontekst w Ustawieniach. (%s)") % err[:120]
+        self.lbl_stats.setText(tr("Błąd: ") + err)
         self.render()
         self._update_buttons()
 
@@ -1990,12 +2144,12 @@ class MainWindow(QMainWindow):
         if self.runner.running:
             self.runner.kill()
         for call in self.tool_queue:
-            self._tool_result(call, "Cancelled by the user.", "anulowano")
+            self._tool_result(call, "Cancelled by the user.", tr("anulowano"))
         self.tool_queue.clear()
         if self.awaiting:
-            self._decide(False, "Interrupted by the user.", "przerwano")
+            self._decide(False, "Interrupted by the user.", tr("przerwano"))
         if self.web_call:
-            self._web_finish("Error: cancelled by the user.", "anulowano")
+            self._web_finish("Error: cancelled by the user.", tr("anulowano"))
         if self.worker:
             self.worker.stop()
         elif self.session:
@@ -2023,24 +2177,28 @@ class MainWindow(QMainWindow):
             except ValueError:
                 self.recent_calls.append((name, "broken arguments"))
                 if self.recent_calls[-6:].count((name, "broken arguments")) >= 5:
-                    self._tool_result(call, "Error: repeated broken call.", "pętla")
+                    self._tool_result(call, "Error: repeated broken call.", tr("pętla"))
                     self.cancel_run = True
-                    self.lbl_stats.setText("Model 5 razy podał błędne argumenty narzędzia. Zatrzymano.")
+                    self.lbl_stats.setText(tr("Model 5 razy podał błędne argumenty narzędzia. Zatrzymano."))
                     continue
                 self._tool_result(call, "Error: the arguments were not a valid JSON object. "
-                                        "Call the tool again with valid JSON.", "błąd argumentów")
+                                        "Call the tool again with valid JSON.", tr("błąd argumentów"))
                 continue
             key = (name, json.dumps(args, sort_keys=True))
             self.recent_calls.append(key)
             repeats = self.recent_calls[-6:].count(key)
             if repeats >= 5:
-                self._tool_result(call, "Error: repeated call.", "pętla")
+                self._tool_result(call, "Error: repeated call.", tr("pętla"))
                 self.cancel_run = True
-                self.lbl_stats.setText("Wykryto pętlę (to samo wywołanie 5 razy). Zatrzymano.")
+                self.lbl_stats.setText(tr("Wykryto pętlę (to samo wywołanie 5 razy). Zatrzymano."))
                 continue
             if self.recent_calls[-3:].count(key) == 3:
                 self._tool_result(call, "Error: you already made this exact call. Change your approach "
-                                        "or answer with what you know.", "powtórzone wywołanie")
+                                        "or answer with what you know.", tr("powtórzone wywołanie"))
+                continue
+            if self.planning and name not in PLAN_TOOLS:
+                self._tool_result(call, "Error: plan mode is on, nothing may be changed yet. Answer with the plan.",
+                                  tr("odmówiono: tryb planu"))
                 continue
             if call["id"] not in self.pre_passed and self._pre_hooks(call, name, args):
                 return
@@ -2062,7 +2220,7 @@ class MainWindow(QMainWindow):
             if name == "use_skill":
                 found = plugins.skills(self._proj_key() or None).get(str(args.get("name", "")))
                 self._tool_result(call, found["body"][:8000] if found else "Error: no such skill.",
-                                  "wczytano" if found else "błąd")
+                                  tr("wczytano") if found else tr("błąd"))
                 continue
             try:
                 if self.toolbox is None:
@@ -2071,10 +2229,10 @@ class MainWindow(QMainWindow):
             except ToolError as e:
                 blocked = str(e).startswith("BLOCKED") or "protected file" in str(e) or "read-only" in str(e)
                 self._tool_result(call, "Error: %s" % e,
-                                  "ZABLOKOWANE (plik chroniony)" if blocked else "błąd: %s" % str(e)[:60])
+                                  tr("ZABLOKOWANE (plik chroniony)") if blocked else tr("błąd: %s") % str(e)[:60])
                 continue
             except Exception as e:  # noqa: BLE001 - never let a tool crash the app
-                self._tool_result(call, "Error: tool failed (%s)." % e, "błąd narzędzia")
+                self._tool_result(call, "Error: tool failed (%s)." % e, tr("błąd narzędzia"))
                 continue
             if isinstance(res, PendingEdit):
                 res.call_id = call["id"]
@@ -2085,8 +2243,8 @@ class MainWindow(QMainWindow):
                     return
                 else:
                     self.awaiting = (call, res)
-                    self.lbl_stats.setText("Czeka na Twoją decyzję: zmiana w prawym panelu.")
-                    self._notify("Zmiana w pliku czeka na Twoją decyzję.")
+                    self.lbl_stats.setText(tr("Czeka na Twoją decyzję: zmiana w prawym panelu."))
+                    self._notify(tr("Zmiana w pliku czeka na Twoją decyzję."))
                     self._update_edit_buttons()
                     self.render()
                     return
@@ -2117,13 +2275,13 @@ class MainWindow(QMainWindow):
         self.ext_job = 0
         if self.kicad_call:
             if not self.session.tool_result_for(self.kicad_call["id"]):
-                self._tool_result(self.kicad_call, "Cancelled by the user.", "anulowano")
+                self._tool_result(self.kicad_call, "Cancelled by the user.", tr("anulowano"))
             self.kicad_call = None
         if self.mcp_call:
             call = self.mcp_call[0]
             self.mcp_call = None
             self.ask.close_bar()
-            self._tool_result(call, "Cancelled by the user.", "anulowano")
+            self._tool_result(call, "Cancelled by the user.", tr("anulowano"))
         self.mcp_reset()                               # one may be stuck: start afresh later
 
     def _project_dir(self) -> str:
@@ -2166,7 +2324,7 @@ class MainWindow(QMainWindow):
                 key = (server.pid, server.name)
                 if problem:
                     self.mcp_failed[key] = problem
-                    self._add_note("Serwer MCP „%s” nie działa: %s" % (server.name, problem))
+                    self._add_note(tr("Serwer MCP „%s” nie działa: %s") % (server.name, problem))
                 else:
                     self.mcp_servers[key] = server
                     self.cfg.data["mcp_tools"].setdefault(server.pid, {})[server.name] = ext.tool_list(server)
@@ -2174,7 +2332,7 @@ class MainWindow(QMainWindow):
             if error:
                 self.mcp_failed.update({k: error for k in missing})
             then()
-        self._ext_run("Łączę z serwerem MCP (pierwszy raz może potrwać)…", connect, connected)
+        self._ext_run(tr("Łączę z serwerem MCP (pierwszy raz może potrwać)…"), connect, connected)
         return True
 
     def mcp_reset(self):
@@ -2187,7 +2345,7 @@ class MainWindow(QMainWindow):
         """True if the loop has to wait; False if the call was already answered."""
         found = self.mcp_table.get(name)
         if not found or not self.cfg.data.get("tools_on", True):
-            self._tool_result(call, "Error: unknown tool.", "błąd")
+            self._tool_result(call, "Error: unknown tool.", tr("błąd"))
             return False
         server, tool = found
         self.mcp_call = (call, server, tool, args)
@@ -2196,16 +2354,16 @@ class MainWindow(QMainWindow):
             self._mcp_go()
             return True
         shown = json.dumps(args, ensure_ascii=False)
-        actions = [("Zezwól raz", lambda _: self._mcp_go())]
+        actions = [(tr("Zezwól raz"), lambda _: self._mcp_go())]
         if not self.web_tainted:
             def always(_):
                 self.mcp_always.add(key)
                 self._mcp_go()
-            actions.append(("Zawsze w tym czacie", always))
-        actions.append(("Odmów", lambda _: self._mcp_finish("Error: the user refused this call.", "odmówiono")))
-        self.ask.ask("Plugin chce użyć narzędzia „%s” (serwer %s).\n%s" % (
+            actions.append((tr("Zawsze w tym czacie"), always))
+        actions.append((tr("Odmów"), lambda _: self._mcp_finish("Error: the user refused this call.", tr("odmówiono"))))
+        self.ask.ask(tr("Plugin chce użyć narzędzia „%s” (serwer %s).\n%s") % (
             tool, server.name, shown[:600] + ("…" if len(shown) > 600 else "")), actions)
-        self._notify("Model czeka na zgodę na użycie narzędzia pluginu.")
+        self._notify(tr("Model czeka na zgodę na użycie narzędzia pluginu."))
         self.render()
         self._update_buttons()
         return True
@@ -2219,8 +2377,8 @@ class MainWindow(QMainWindow):
             if not error:
                 self.session.data["web"] = True        # outside text is in the chat: nothing auto-approved
             self._mcp_finish("Error: %s" % error if error else result,
-                             "błąd: %s" % error[:60] if error else "serwer %s" % server.name)
-        self._ext_run("Narzędzie pluginu: %s…" % tool, lambda: server.call(tool, args), done)
+                             tr("błąd: %s") % error[:60] if error else tr("serwer %s") % server.name)
+        self._ext_run(tr("Narzędzie pluginu: %s…") % tool, lambda: server.call(tool, args), done)
 
     def _mcp_finish(self, text, status):
         if not self.mcp_call:
@@ -2257,17 +2415,17 @@ class MainWindow(QMainWindow):
             context = "\n".join(c for _b, c, _p in result or [] if c)
             if block:
                 self.session.drop_empty_partial()
-                self._add_note("Plugin zatrzymał to polecenie: %s" % block)
+                self._add_note(tr("Plugin zatrzymał to polecenie: %s") % block)
                 return
             user = next((m for m in reversed(self.session.messages) if m["role"] == "user"), None)
             if context and user is not None:
                 user.setdefault("display", user["content"])
                 user.setdefault("files", [])
-                user["files"] = user["files"] + ["hooki pluginów"]
+                user["files"] = user["files"] + [tr("hooki pluginów")]
                 user["content"] += "\n\n[Added by a plugin hook]\n" + context[:6000]
             then()
             self._hook_notes([x for _b, _c, p in result or [] for x in p] + ([error] if error else []))
-        self._ext_run("Hooki pluginów…", run, done)
+        self._ext_run(tr("Hooki pluginów…"), run, done)
 
     def _pre_hooks(self, call, name, args) -> bool:
         hooks = ext.active(self.cfg)[1]
@@ -2279,14 +2437,14 @@ class MainWindow(QMainWindow):
         def done(result, error):
             block, context, problems = result or ("", "", [error])
             if block:
-                self._tool_result(call, "Error: blocked by a plugin hook: %s" % block, "zablokował plugin")
+                self._tool_result(call, "Error: blocked by a plugin hook: %s" % block, tr("zablokował plugin"))
             else:
                 self.pre_passed.add(call["id"])
                 self.tool_queue.insert(0, call)
                 self.recent_calls = self.recent_calls[:-1]      # it is counted again
             self._hook_notes([p for p in problems if p])
             self._next_tool()
-        self._ext_run("Hooki pluginów…", lambda: ext.run_hooks(hooks, "PreToolUse", payload, project), done)
+        self._ext_run(tr("Hooki pluginów…"), lambda: ext.run_hooks(hooks, "PreToolUse", payload, project), done)
         return True
 
     def _post_hooks(self) -> bool:
@@ -2319,7 +2477,7 @@ class MainWindow(QMainWindow):
                 problems += trouble
             self._finish_tools()
             self._hook_notes(problems)
-        self._ext_run("Hooki pluginów…", run, done)
+        self._ext_run(tr("Hooki pluginów…"), run, done)
         return True
 
     def _stop_hooks(self) -> bool:
@@ -2335,7 +2493,7 @@ class MainWindow(QMainWindow):
             self._hook_notes([p for p in problems if p])
             if block:
                 self.session.add_user("A plugin hook asks you to continue: %s" % block[:4000])
-                self.session.messages[-1]["auto"] = "hook pluginu prosi o dokończenie"
+                self.session.messages[-1]["auto"] = tr("hook pluginu prosi o dokończenie")
                 self.session.start_assistant()
                 self.steps, self.recent_calls, self.cancel_run = 0, [], False
                 self._save_now()
@@ -2346,7 +2504,7 @@ class MainWindow(QMainWindow):
                 self._offer_prop()
             else:
                 self._offer_check()
-        self._ext_run("Hooki pluginów…", lambda: ext.run_hooks(hooks, "Stop", payload, project), done)
+        self._ext_run(tr("Hooki pluginów…"), lambda: ext.run_hooks(hooks, "Stop", payload, project), done)
         return True
 
     # ---------- plugin agents: a read-only helper with its own context
@@ -2354,7 +2512,7 @@ class MainWindow(QMainWindow):
         found = agents.agents(self._proj_key() or None).get(str(args.get("name", "")))
         task = str(args.get("task", "")).strip()
         if not found or not task or not self.toolbox:
-            self._tool_result(call, "Error: no such helper, or the task is empty.", "błąd")
+            self._tool_result(call, "Error: no such helper, or the task is empty.", tr("błąd"))
             return False
         profile = copy.deepcopy(self.profile())
         far = None
@@ -2362,12 +2520,12 @@ class MainWindow(QMainWindow):
             try:
                 far = remote.endpoint(self.cfg.data["remote"])
             except ValueError as e:
-                self._tool_result(call, "Error: %s" % e, "błąd")
+                self._tool_result(call, "Error: %s" % e, tr("błąd"))
                 return False
         w = agents.AgentWorker(profile["host"], profile["port"], far, profile, found["body"], task, self.toolbox,
                                ext.active(self.cfg)[1], self)
         name = str(args.get("name", ""))
-        w.step.connect(lambda what: self.lbl_stats.setText("Pomocnik %s: %s" % (name, what)))
+        w.step.connect(lambda what: self.lbl_stats.setText(tr("Pomocnik %s: %s") % (name, what)))
 
         def done(report, error):
             if sip.isdeleted(self) or self.agent is None or self.agent[1] is not w:
@@ -2376,14 +2534,14 @@ class MainWindow(QMainWindow):
             w.wait(3000)
             w.deleteLater()
             self._tool_result(call, "Error: %s" % error if error else report,
-                              "błąd: %s" % error[:60] if error else "pomocnik %s, użył narzędzi: %d" % (name, w.used))
+                              tr("błąd: %s") % error[:60] if error else tr("pomocnik %s, użył narzędzi: %d") % (name, w.used))
             self._save_now()
             self._next_tool()
             self._update_buttons()
         w.done.connect(done)
         self.agent = (call, w)
         w.start()
-        self.lbl_stats.setText("Pomocnik %s pracuje…" % name)
+        self.lbl_stats.setText(tr("Pomocnik %s pracuje…") % name)
         self.render()
         self._update_buttons()
         return True
@@ -2393,7 +2551,7 @@ class MainWindow(QMainWindow):
         self.agent = None
         w.stop()
         w.wait(3000)
-        self._tool_result(call, "Cancelled by the user.", "anulowano")
+        self._tool_result(call, "Cancelled by the user.", tr("anulowano"))
 
     # ---------- KiCad ERC / DRC (only reads the project, so it runs without asking)
     def _kicad_tool(self, call):
@@ -2401,12 +2559,12 @@ class MainWindow(QMainWindow):
 
         def done(result, error):
             self._tool_result(call, "Error: %s" % error if error else result["text"],
-                              "błąd: %s" % error[:60] if error else
-                              "błędy: %d, ostrzeżenia: %d" % (result["errors"], result["warnings"]))
+                              tr("błąd: %s") % error[:60] if error else
+                              tr("błędy: %d, ostrzeżenia: %d") % (result["errors"], result["warnings"]))
             self._save_now()
             self._next_tool()
         self.kicad_call = call
-        self._ext_run("KiCad sprawdza projekt…", lambda: kicad.check(root), done)
+        self._ext_run(tr("KiCad sprawdza projekt…"), lambda: kicad.check(root), done)
 
     def check_kicad(self):
         """The button: run the checks and offer to hand the errors to the model."""
@@ -2421,17 +2579,17 @@ class MainWindow(QMainWindow):
             if error:
                 self.lbl_stats.setText("KiCad: %s" % error)
                 return
-            summary = "błędy: %d, ostrzeżenia: %d" % (result["errors"], result["warnings"])
+            summary = tr("błędy: %d, ostrzeżenia: %d") % (result["errors"], result["warnings"])
             self.lbl_stats.setText("%s KiCad: %s" % ("✗" if result["errors"] else "✓", summary))
             self._add_note("**KiCad (%s):** %s\n```\n%s\n```" % (", ".join(result["files"]), summary,
                                                                  result["text"]))
             if result["errors"] or result["warnings"]:
                 def fix(_):
-                    self.input.setPlainText("Popraw problemy z KiCada:\n" + result["text"][:6000])
+                    self.input.setPlainText(tr("Popraw problemy z KiCada:\n") + result["text"][:6000])
                     self.send()
-                self.ask.ask("KiCad znalazł problemy (%s). Przekazać je modelowi?" % summary,
-                             [("Popraw", fix), ("Zostaw", lambda _: None)])
-        self._ext_run("KiCad sprawdza projekt…", lambda: kicad.check(root), done)
+                self.ask.ask(tr("KiCad znalazł problemy (%s). Przekazać je modelowi?") % summary,
+                             [(tr("Popraw"), fix), (tr("Zostaw"), lambda _: None)])
+        self._ext_run(tr("KiCad sprawdza projekt…"), lambda: kicad.check(root), done)
 
     # ---------- internet (permission first)
     def _web_start(self, call, name, args) -> bool:
@@ -2446,7 +2604,7 @@ class MainWindow(QMainWindow):
                 raise ToolError("Too many web requests for one task; answer with what you have.")
             url, host = web.target(name, args, cfg.get("searx", ""))
         except ToolError as e:
-            self._tool_result(call, "Error: %s" % e, "odmowa")
+            self._tool_result(call, "Error: %s" % e, tr("odmowa"))
             return False
         self.web_call = (call, args)
         listed = web.host_allowed(host, cfg.get("allowed", []))
@@ -2455,7 +2613,7 @@ class MainWindow(QMainWindow):
                 self._web_run()
                 return True
             self.web_call = None
-            self._tool_result(call, "Error: %s is not on the user's list of allowed domains." % host, "domena zabroniona")
+            self._tool_result(call, "Error: %s is not on the user's list of allowed domains." % host, tr("domena zabroniona"))
             return False
         if listed:
             self._web_run()
@@ -2466,11 +2624,11 @@ class MainWindow(QMainWindow):
                 cfg["allowed"].append(host)
                 self.cfg.save()
             self._web_run()
-        what = "Wyszukać: „%s”" % args.get("query") if name == "web_search" else "Otworzyć stronę:\n%s" % url
-        self.ask.ask("Model prosi o dostęp do internetu (%s).\n%s" % (host, what),
-                     [("Zezwól raz", lambda _: self._web_run()), ("Zawsze dla tej domeny", always),
-                      ("Odmów", lambda _: self._web_finish("Error: the user refused this request.", "odmówiono"))])
-        self._notify("Model czeka na zgodę na dostęp do internetu.")
+        what = tr("Wyszukać: „%s”") % args.get("query") if name == "web_search" else tr("Otworzyć stronę:\n%s") % url
+        self.ask.ask(tr("Model prosi o dostęp do internetu (%s).\n%s") % (host, what),
+                     [(tr("Zezwól raz"), lambda _: self._web_run()), (tr("Zawsze dla tej domeny"), always),
+                      (tr("Odmów"), lambda _: self._web_finish("Error: the user refused this request.", tr("odmówiono")))])
+        self._notify(tr("Model czeka na zgodę na dostęp do internetu."))
         self.render()
         self._update_buttons()
         return True
@@ -2483,7 +2641,7 @@ class MainWindow(QMainWindow):
         w.done.connect(self._web_done)
         self.web_worker = w
         w.start()
-        self.lbl_stats.setText("Internet: pobieram…")
+        self.lbl_stats.setText(tr("Internet: pobieram…"))
         self._update_buttons()
 
     def _web_done(self, text, status, ok):
@@ -2515,7 +2673,7 @@ class MainWindow(QMainWindow):
             self._update_buttons()
             return
         if self.steps >= MAX_STEPS:
-            self.lbl_stats.setText("Limit %d kroków agenta. Napisz „kontynuuj”, żeby pracować dalej." % MAX_STEPS)
+            self.lbl_stats.setText(tr("Limit %d kroków agenta. Napisz „kontynuuj”, żeby pracować dalej.") % MAX_STEPS)
             self._save_now()
             self._update_buttons()
             return
@@ -2528,6 +2686,11 @@ class MainWindow(QMainWindow):
         if approve:
             try:
                 self.toolbox.apply_edit(edit)
+                try:
+                    restore.record(self.project, self.restore_id, self.session.title, edit.rel,
+                                   edit.old_raw, edit.new_raw)
+                except OSError as e:
+                    self.lbl_stats.setText(tr("Nie zapisano punktu przywracania: %s") % e)
                 self._update_summary()
                 if not edit.auto:
                     self.stats.add(edits_ok=1)
@@ -2539,17 +2702,17 @@ class MainWindow(QMainWindow):
                 elif not edit.rel.lower().endswith(".md") and edit.rel != props.UNITY_SCRIPT:
                     self.run_changed = True
                     self._unity_changed(edit.rel)
-                self._tool_result(call, "Edit applied to %s." % edit.rel, "zapisano" if edit.auto else "zatwierdzono")
+                self._tool_result(call, "Edit applied to %s." % edit.rel, tr("zapisano") if edit.auto else tr("zatwierdzono"))
                 self._refresh_tasks()
             except (ToolError, OSError) as e:
                 edit.status = "failed"
                 edit.note = str(e)
-                self._tool_result(call, "Error: %s" % e, "błąd: %s" % str(e)[:60])
+                self._tool_result(call, "Error: %s" % e, tr("błąd: %s") % str(e)[:60])
         else:
             edit.status = "rejected"
             if not self.cancel_run:
                 self.stats.add(edits_no=1)
-            self._tool_result(call, "The user rejected this edit. %s" % note, ui or "odrzucono")
+            self._tool_result(call, "The user rejected this edit. %s" % note, ui or tr("odrzucono"))
         self.awaiting = None
         self._refresh_edit_list()
         self._save_now()
@@ -2628,8 +2791,8 @@ class MainWindow(QMainWindow):
         self._refresh_tasks()
         self.run_changed = False
         self.ask.close_bar()
-        self.lbl_stats.setText("Cofnięto zadanie (%d zmian)." % len(edits) if not failed else
-                               "Cofnięto częściowo, pominięte (zmienione później): %s" % ", ".join(sorted(set(failed))))
+        self.lbl_stats.setText(tr("Cofnięto zadanie (%d zmian).") % len(edits) if not failed else
+                               tr("Cofnięto częściowo, pominięte (zmienione później): %s") % ", ".join(sorted(set(failed))))
         self._refresh_edit_list()
 
     def undo_edit(self):
@@ -2640,7 +2803,7 @@ class MainWindow(QMainWindow):
             self.toolbox.undo_edit(e)
             self._update_summary()
             self._refresh_tasks()
-            self.lbl_stats.setText("Cofnięto zmianę w %s." % e.rel)
+            self.lbl_stats.setText(tr("Cofnięto zmianę w %s.") % e.rel)
         except (ToolError, OSError) as ex:
             e.note = str(ex)
             self.lbl_stats.setText(str(ex))
@@ -2664,7 +2827,7 @@ class MainWindow(QMainWindow):
             try:
                 self.toolbox.apply_edit(self.toolbox.roadmap_edit(lambda t: tasks.set_done(t, line, done)))
             except (ToolError, OSError, UnicodeError) as e:
-                self.lbl_stats.setText("Nie zapisano zadania: %s" % e)
+                self.lbl_stats.setText(tr("Nie zapisano zadania: %s") % e)
         QTimer.singleShot(0, self._refresh_tasks)     # not while the list is emitting
 
     # ---------- tests and build (only with the user's consent)
@@ -2679,11 +2842,11 @@ class MainWindow(QMainWindow):
         if self.auto_check in cmds and self.may_run_unasked:
             self._run_check(self.auto_check)
             return
-        names = {"test": "Uruchom testy", "build": "Uruchom build"}
+        names = {"test": tr("Uruchom testy"), "build": tr("Uruchom build")}
         actions = [(names[k], lambda always, kind=k: self._run_check(kind, always)) for k in ("test", "build") if k in cmds]
-        actions.append(("Pomiń", lambda _: setattr(self, "run_changed", False)))
-        text = "Kod się zmienił. Sprawdzić?\n" + "\n".join("%s: %s" % (k, v) for k, v in cmds.items())
-        self.ask.ask(text, actions, "Nie pytaj ponownie w tym czacie" if self.may_run_unasked else "")
+        actions.append((tr("Pomiń"), lambda _: setattr(self, "run_changed", False)))
+        text = tr("Kod się zmienił. Sprawdzić?\n") + "\n".join("%s: %s" % (k, v) for k, v in cmds.items())
+        self.ask.ask(text, actions, tr("Nie pytaj ponownie w tym czacie") if self.may_run_unasked else "")
 
     def _run_check(self, kind, always=False):
         cmd = self._commands().get(kind)
@@ -2693,7 +2856,7 @@ class MainWindow(QMainWindow):
             self.auto_check = kind
         self.run_changed, self.cancel_run = False, False
         self.checking = (kind, cmd)
-        self.lbl_stats.setText("Uruchamiam: %s" % cmd)
+        self.lbl_stats.setText(tr("Uruchamiam: %s") % cmd)
         self.runner.start(cmd, self._proj_key())
         self._update_buttons()
 
@@ -2704,20 +2867,20 @@ class MainWindow(QMainWindow):
             return
         blender = props.find_blender(self.cfg.data.get("blender", ""))
         if not blender:
-            self.lbl_stats.setText("Skrypt zapisany, ale nie znaleziono Blendera: Ustawienia → Narzędzia.")
+            self.lbl_stats.setText(tr("Skrypt zapisany, ale nie znaleziono Blendera: Ustawienia → Narzędzia."))
             return
         sandbox = props.sandbox_works()
         fbx, _png = props.outputs(self.project.root, script)
         if blender == props.FLATPAK:
-            safety = "Blender z Flatpaka: bez sieci, ale ma dostęp do Twoich plików. Przeczytaj skrypt."
+            safety = tr("Blender z Flatpaka: bez sieci, ale ma dostęp do Twoich plików. Przeczytaj skrypt.")
         elif sandbox:
-            safety = "W piaskownicy: bez sieci, zapis tylko do folderu propów i podglądu."
+            safety = tr("W piaskownicy: bez sieci, zapis tylko do folderu propów i podglądu.")
         else:
-            safety = "UWAGA: brak piaskownicy (bwrap). Skrypt ma pełny dostęp do plików, przeczytaj go przed uruchomieniem."
-        text = "Wygenerować prop w Blenderze?\nskrypt: %s\nwynik: %s%s\n%s" % (
-            script, self.project.rel(fbx), " (nadpisze istniejący, kopia w .grafit)" if fbx.exists() else "", safety)
-        self.ask.ask(text, [("Generuj", lambda _: self._run_prop(script, blender, sandbox)),
-                            ("Pomiń", lambda _: setattr(self, "prop_script", ""))])
+            safety = tr("UWAGA: brak piaskownicy (bwrap). Skrypt ma pełny dostęp do plików, przeczytaj go przed uruchomieniem.")
+        text = tr("Wygenerować prop w Blenderze?\nskrypt: %s\nwynik: %s%s\n%s") % (
+            script, self.project.rel(fbx), tr(" (nadpisze istniejący, kopia w .grafit)") if fbx.exists() else "", safety)
+        self.ask.ask(text, [(tr("Generuj"), lambda _: self._run_prop(script, blender, sandbox)),
+                            (tr("Pomiń"), lambda _: setattr(self, "prop_script", ""))])
 
     def _run_prop(self, script, blender, sandbox):
         if self.busy or not self.project:
@@ -2736,11 +2899,11 @@ class MainWindow(QMainWindow):
                 shutil.copy2(fbx, keep)
             png.unlink(missing_ok=True)
         except (ToolError, OSError) as e:
-            self.lbl_stats.setText("Nie można wygenerować propa: %s" % e)
+            self.lbl_stats.setText(tr("Nie można wygenerować propa: %s") % e)
             return
         self.cancel_run = False
         self.checking = ("prop", script)
-        self.lbl_stats.setText("Blender generuje %s…" % fbx.name)
+        self.lbl_stats.setText(tr("Blender generuje %s…") % fbx.name)
         self.runner.start(props.command(blender, source, fbx, png, sandbox), self._proj_key())
         self._update_buttons()
 
@@ -2748,26 +2911,26 @@ class MainWindow(QMainWindow):
         fbx, png = props.outputs(self.project.root, script)
         report = props.report(output)
         if self.cancel_run:
-            self.lbl_stats.setText("Przerwano generowanie propa.")
+            self.lbl_stats.setText(tr("Przerwano generowanie propa."))
             return
         if code != 0 or not report or not fbx.exists():
-            self.lbl_stats.setText("✗ Blender: błąd (kod %d)" % code)
+            self.lbl_stats.setText(tr("✗ Blender: błąd (kod %d)") % code)
             if self.fix_rounds < MAX_FIX_ROUNDS:
                 self._send_errors("Blender", "blender " + script, code, output)
             else:
-                self.ask.ask("Skrypt nadal nie działa.\n" + output[-600:], [("Zamknij", lambda _: None)])
+                self.ask.ask(tr("Skrypt nadal nie działa.\n") + output[-600:], [(tr("Zamknij"), lambda _: None)])
             return
-        self.session.messages.append({"role": "note", "content": "Prop gotowy: %s\n%s" % (self.project.rel(fbx), report),
+        self.session.messages.append({"role": "note", "content": tr("Prop gotowy: %s\n%s") % (self.project.rel(fbx), report),
                                       "image": str(png) if png.exists() else ""})
         self._save_now()
-        self.lbl_stats.setText("✓ Prop zapisany: %s" % self.project.rel(fbx))
+        self.lbl_stats.setText(tr("✓ Prop zapisany: %s") % self.project.rel(fbx))
         self.render()
         if is_unity(self.project.root) and fbx.parent.parent.name == "Assets":
             if (self.project.root / props.UNITY_SCRIPT).exists():
                 self.lbl_stats.setText(self.lbl_stats.text() + "  ·  Unity: Tools → Grafit → Build prefabs")
             else:
-                self.ask.ask("Dodać do projektu skrypt edytora Unity, który z FBX robi prefaby?\n" + props.UNITY_SCRIPT,
-                             [("Dodaj skrypt", lambda _: self._add_unity_builder()), ("Nie", lambda _: None)])
+                self.ask.ask(tr("Dodać do projektu skrypt edytora Unity, który z FBX robi prefaby?\n") + props.UNITY_SCRIPT,
+                             [(tr("Dodaj skrypt"), lambda _: self._add_unity_builder()), (tr("Nie"), lambda _: None)])
 
     def _add_unity_builder(self):
         if self.busy or not self.project:
@@ -2776,7 +2939,7 @@ class MainWindow(QMainWindow):
             edit = self.toolbox.execute("create_file", {"path": props.UNITY_SCRIPT, "content": props.UNITY_BUILDER})
             self.toolbox.apply_edit(edit)
         except (ToolError, OSError) as e:
-            self.lbl_stats.setText("Nie dodano skryptu: %s" % e)
+            self.lbl_stats.setText(tr("Nie dodano skryptu: %s") % e)
             return
         self._add_edit(edit)
         self._update_summary()
@@ -2802,16 +2965,16 @@ class MainWindow(QMainWindow):
             self._build_pcb(rel, source)
             return
         if not uimode.engine_available():
-            self.lbl_stats.setText("Makieta zapisana. Podgląd wymaga: " + uimode.INSTALL_HINT)
+            self.lbl_stats.setText(tr("Makieta zapisana. Podgląd wymaga: ") + uimode.INSTALL_HINT)
             return
         png = self.project.root / ".grafit" / "previews" / (source.stem + ".png")
         sandbox = props.sandbox_works()
         if sandbox:                     # no scripts, no network, read-only disk: safe to show at once
             self._run_ui(rel, source, png, True)
         else:
-            self.ask.ask("Wyrenderować podgląd makiety %s?\nBrak piaskownicy (bwrap); JavaScript i treści z sieci "
-                         "są wyłączone." % rel,
-                         [("Pokaż", lambda _: self._run_ui(rel, source, png, False)), ("Nie", lambda _: None)])
+            self.ask.ask(tr("Wyrenderować podgląd makiety %s?\nBrak piaskownicy (bwrap); JavaScript i treści z sieci "
+                         "są wyłączone.") % rel,
+                         [(tr("Pokaż"), lambda _: self._run_ui(rel, source, png, False)), (tr("Nie"), lambda _: None)])
 
     def _build_pcb(self, rel, source):
         """Only parses data, so it runs without asking."""
@@ -2823,19 +2986,19 @@ class MainWindow(QMainWindow):
             self.lbl_stats.setText("PCB: %s" % e)
             return
         if errors:
-            self.lbl_stats.setText("✗ PCB: %d błędów w projekcie" % len(errors))
+            self.lbl_stats.setText(tr("✗ PCB: %d błędów w projekcie") % len(errors))
             if self.fix_rounds < MAX_FIX_ROUNDS:
                 self._send_errors("PCB", "PCB check of " + rel, 1, "\n".join(errors[:30]))
             else:
-                self._add_note("**Projekt PCB nadal ma błędy:**\n" + "\n".join("- " + e for e in errors[:15]))
+                self._add_note(tr("**Projekt PCB nadal ma błędy:**\n") + "\n".join("- " + e for e in errors[:15]))
             return
-        note = "**Netlista gotowa:** %s\n%s" % (self.project.rel(out),
+        note = tr("**Netlista gotowa:** %s\n%s") % (self.project.rel(out),
                                                  ", ".join(f.name for f in files))
         if warnings:
-            note += "\n**Ostrzeżenia:**\n" + "\n".join("- " + w for w in warnings[:15])
-        note += "\nW KiCad (edytor PCB): File → Import → Netlist. Sprawdź numery pinów z notami katalogowymi."
+            note += tr("\n**Ostrzeżenia:**\n") + "\n".join("- " + w for w in warnings[:15])
+        note += tr("\nW KiCad (edytor PCB): File → Import → Netlist. Sprawdź numery pinów z notami katalogowymi.")
         self._add_note(note)
-        self.lbl_stats.setText("✓ PCB sprawdzone, pliki w %s" % self.project.rel(out))
+        self.lbl_stats.setText(tr("✓ PCB sprawdzone, pliki w %s") % self.project.rel(out))
 
     def _run_ui(self, rel, source, png, sandbox):
         if self.busy:
@@ -2845,11 +3008,11 @@ class MainWindow(QMainWindow):
             png.parent.mkdir(parents=True, exist_ok=True)
             png.unlink(missing_ok=True)
         except (ToolError, OSError) as e:
-            self.lbl_stats.setText("Podgląd: %s" % e)
+            self.lbl_stats.setText(tr("Podgląd: %s") % e)
             return
         self.cancel_run = False
         self.checking = ("ui", rel)
-        self.lbl_stats.setText("Renderuję podgląd…")
+        self.lbl_stats.setText(tr("Renderuję podgląd…"))
         self.runner.start(uimode.command(source, png, sandbox), self._proj_key())
         self._update_buttons()
 
@@ -2858,10 +3021,10 @@ class MainWindow(QMainWindow):
         if self.cancel_run:
             return
         if code == 0 and png.is_file():
-            self._add_note("Podgląd: %s" % rel, str(png))
-            self.lbl_stats.setText("✓ Podgląd makiety gotowy")
+            self._add_note(tr("Podgląd: %s") % rel, str(png))
+            self.lbl_stats.setText(tr("✓ Podgląd makiety gotowy"))
         else:
-            self.lbl_stats.setText("Nie udało się wyrenderować podglądu: %s" % output.strip()[-200:])
+            self.lbl_stats.setText(tr("Nie udało się wyrenderować podglądu: %s") % output.strip()[-200:])
 
     def _check_done(self, code, output):
         if not self.checking:
@@ -2876,21 +3039,21 @@ class MainWindow(QMainWindow):
             self._update_buttons()
             self._prop_done(cmd, code, output)
             return
-        label = "testy" if kind == "test" else "build"
+        label = tr("testy") if kind == "test" else "build"
         self._update_buttons()
         self._refresh_tasks()
         if self.cancel_run:
-            self.lbl_stats.setText("Przerwano: %s" % cmd)
+            self.lbl_stats.setText(tr("Przerwano: %s") % cmd)
             return
         self.stats.add(**{"checks_ok" if code == 0 else "checks_fail": 1})
         if code == 0:
-            self.lbl_stats.setText("✓ %s: OK (%s)" % (label.capitalize(), cmd))
+            self.lbl_stats.setText(tr("✓ %s: OK (%s)") % (label.capitalize(), cmd))
             return
-        self.lbl_stats.setText("✗ %s: błąd (kod %d)" % (label.capitalize(), code))
+        self.lbl_stats.setText(tr("✗ %s: błąd (kod %d)") % (label.capitalize(), code))
         if self.fix_rounds >= MAX_FIX_ROUNDS:
-            self.ask.ask("Po %d próbach %s nadal nie przechodzą.\n%s" % (MAX_FIX_ROUNDS, label, output[-600:]),
-                         [("Próbuj dalej", lambda _: self._send_errors(label, cmd, code, output)),
-                          ("Zostaw", lambda _: None)])
+            self.ask.ask(tr("Po %d próbach %s nadal nie przechodzą.\n%s") % (MAX_FIX_ROUNDS, label, output[-600:]),
+                         [(tr("Próbuj dalej"), lambda _: self._send_errors(label, cmd, code, output)),
+                          (tr("Zostaw"), lambda _: None)])
             return
         self._send_errors(label, cmd, code, output)
 
@@ -2900,7 +3063,7 @@ class MainWindow(QMainWindow):
         self.fix_rounds += 1
         self.session.add_user("The command `%s` failed with exit code %d. End of its output:\n```\n%s\n```\n"
                               "Find the cause and fix it." % (cmd, code, output.strip() or "(no output)"))
-        self.session.messages[-1]["auto"] = "%s nieudane (kod %d), wyjście przekazane modelowi" % (label, code)
+        self.session.messages[-1]["auto"] = tr("%s nieudane (kod %d), wyjście przekazane modelowi") % (label, code)
         self.session.start_assistant()
         self.steps, self.recent_calls, self.cancel_run = 0, [], False
         self._save_now()
@@ -2940,12 +3103,12 @@ class MainWindow(QMainWindow):
             if e:
                 self._refresh_edit_list(select=e)
             else:
-                self.lbl_stats.setText("Ta zmiana jest z wcześniejszego uruchomienia; różnicę widać w czacie.")
+                self.lbl_stats.setText(tr("Ta zmiana jest z wcześniejszego uruchomienia; różnicę widać w czacie."))
 
     def _tick(self):
         if self.worker:
             self.render()
-            self.lbl_stats.setText("Generowanie… %d tokenów, %.0f s" %
+            self.lbl_stats.setText(tr("Generowanie… %d tokenów, %.0f s") %
                                    (self.chunks, time.monotonic() - self.t_start))
         self._update_mem()
 
@@ -2972,9 +3135,9 @@ class MainWindow(QMainWindow):
             self.chat.clear()
             self._set_empty(True)
             hour = time.localtime().tm_hour
-            hello = ("Późno, a Ty z pomysłem?" if hour >= 22 or hour < 5 else
-                     "Dzień dobry, od czego zaczynamy?" if hour < 11 else "Miło Cię widzieć")
-            self.greeting.setText(hello if not self.project else "Co robimy w projekcie %s?" % self.project.name)
+            hello = (tr("Późno, a Ty z pomysłem?") if hour >= 22 or hour < 5 else
+                     tr("Dzień dobry, od czego zaczynamy?") if hour < 11 else tr("Miło Cię widzieć"))
+            self.greeting.setText(hello if not self.project else tr("Co robimy w projekcie %s?") % self.project.name)
             return
         self._set_empty(False)
         opts = self.cfg.data.get("chat") or {}
@@ -3003,6 +3166,11 @@ class MainWindow(QMainWindow):
         if self.web_worker:
             self.web_worker.wait(3000)
         self.cancel_run = True
+        self.shell.stop()
+        if self.recording:
+            self.record_timer.stop()
+            self.recording.discard()
+            self.recording = None
         self.runner.kill()
         if self.worker:
             self.worker.stop()

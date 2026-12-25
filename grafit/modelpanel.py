@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QLineEdi
 from . import server as srv
 from .dialogs import ModelSettingsDialog
 from .modelhub import AVATARS, Card, NameLabel, group, quant_of
+from .i18n import tr
 
 WIDTH = 660
 LIST_HEIGHT, SETTINGS_HEIGHT = 460, 900
@@ -31,7 +32,7 @@ class ModelPanel(QFrame):
         p = QVBoxLayout(page)
         p.setContentsMargins(12, 12, 12, 10)
         p.setSpacing(8)
-        self.search = QLineEdit(placeholderText="Szukaj modeli na tym komputerze")
+        self.search = QLineEdit(placeholderText=tr("Szukaj modeli na tym komputerze"))
         self.search.textChanged.connect(lambda _: self.render())
         p.addWidget(self.search)
         self.area = QScrollArea()
@@ -39,12 +40,12 @@ class ModelPanel(QFrame):
         self.area.setFrameShape(QFrame.Shape.NoFrame)
         p.addWidget(self.area, 1)
         foot = QHBoxLayout()
-        self.btn_hub = QPushButton("Centrum modeli", objectName="chip")
+        self.btn_hub = QPushButton(tr("Centrum modeli"), objectName="chip")
         self.btn_hub.clicked.connect(lambda _=False: (self.close_panel(), win.open_library()))
-        self.btn_reload = QPushButton("Wczytaj ponownie", objectName="chip")
+        self.btn_reload = QPushButton(tr("Wczytaj ponownie"), objectName="chip")
         self.btn_reload.clicked.connect(lambda _=False: self._run(
             lambda: win.load_model(win.profile().get("model_path", ""), reload=True)))
-        self.btn_unload = QPushButton("Zwolnij z pamięci", objectName="chip")
+        self.btn_unload = QPushButton(tr("Zwolnij z pamięci"), objectName="chip")
         self.btn_unload.clicked.connect(lambda _=False: self._run(win.toggle_server))
         foot.addWidget(self.btn_hub)
         foot.addStretch(1)
@@ -155,7 +156,7 @@ class ModelPanel(QFrame):
         v.setSpacing(3)
         self.cards = []
         for title, items in (("ULUBIONE", [g for g in groups if g["key"] in favorites]),
-                             ("NA TYM KOMPUTERZE", [g for g in groups if g["key"] not in favorites])):
+                             (tr("NA TYM KOMPUTERZE"), [g for g in groups if g["key"] not in favorites])):
             if not items:
                 continue
             v.addWidget(QLabel(title, objectName="group"))
@@ -163,7 +164,7 @@ class ModelPanel(QFrame):
                 for variant in g["variants"]:
                     v.addWidget(self._row(g, variant, g["key"] in favorites))
         if not self.cards:
-            empty = QLabel("Nic nie pasuje." if needle else "Nie znaleziono modeli GGUF.", objectName="muted")
+            empty = QLabel(tr("Nic nie pasuje.") if needle else tr("Nie znaleziono modeli GGUF."), objectName="muted")
             v.addWidget(empty)
         v.addStretch(1)
         self.area.setWidget(page)
@@ -196,20 +197,20 @@ class ModelPanel(QFrame):
         h.addWidget(QLabel(quant if quant != variant["name"] else "GGUF", objectName="quant"))
         own = [cfg.profiles[i]["name"] for i in cfg.profiles_of(path)]
         chosen = cfg.profile_index(path)
-        row.profile = QPushButton((cfg.profiles[chosen]["name"] if chosen is not None else "Domyślne") + "  ▾",
+        row.profile = QPushButton((cfg.profiles[chosen]["name"] if chosen is not None else tr("Domyślne")) + "  ▾",
                                   objectName="profile")
-        row.profile.setToolTip("Profil tego modelu")
+        row.profile.setToolTip(tr("Profil tego modelu"))
         row.profile.clicked.connect(lambda _=False, b=row.profile: self.profile_menu(path).popup(
             b.mapToGlobal(b.rect().bottomLeft())))
         h.addWidget(row.profile)
         row.own = own
         key = g["key"]
         star = QPushButton("★" if favorite else "☆", objectName="iconbtn")
-        star.setToolTip("Usuń z ulubionych" if favorite else "Dodaj do ulubionych")
+        star.setToolTip(tr("Usuń z ulubionych") if favorite else tr("Dodaj do ulubionych"))
         star.clicked.connect(lambda _=False: self.toggle_favorite(key))
         h.addWidget(star)
         row.gear = QPushButton("⚙", objectName="iconbtn")
-        row.gear.setToolTip("Ustawienia i profile tego modelu")
+        row.gear.setToolTip(tr("Ustawienia i profile tego modelu"))
         row.gear.clicked.connect(lambda _=False: win.open_model_settings(path))
         h.addWidget(row.gear)
         self.cards.append(row)
@@ -226,9 +227,9 @@ class ModelPanel(QFrame):
             act.setChecked(i == chosen)
             act.triggered.connect(lambda _=False, name=cfg.profiles[i]["name"]: self.pick(path, name))
         if chosen is None:
-            menu.addAction("Ustawienia domyślne").triggered.connect(lambda _=False: self.pick(path))
+            menu.addAction(tr("Ustawienia domyślne")).triggered.connect(lambda _=False: self.pick(path))
         menu.addSeparator()
-        menu.addAction("Nowy profil i ustawienia…").triggered.connect(
+        menu.addAction(tr("Nowy profil i ustawienia…")).triggered.connect(
             lambda _=False: self.win.open_model_settings(path))
         menu.aboutToHide.connect(menu.deleteLater)
         return menu

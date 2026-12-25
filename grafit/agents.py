@@ -9,6 +9,7 @@ from . import ext, plugins
 from .client import sampling_params
 from .project import ToolError
 from .tools import SCHEMAS, describe_call
+from .i18n import tr
 
 READ_ONLY = ("list_dir", "api_summary", "read_file", "search")
 MAX_STEPS = 12
@@ -109,7 +110,7 @@ class AgentWorker(QThread):
                 calls = answer.get("tool_calls") or []
                 if not calls:
                     report = (answer.get("content") or "").strip()
-                    self.done.emit(report[:8000], "" if report else "pomocnik nic nie odpowiedział")
+                    self.done.emit(report[:8000], "" if report else tr("pomocnik nic nie odpowiedział"))
                     return
                 messages.append({"role": "assistant", "content": answer.get("content") or "", "tool_calls": calls})
                 for i, call in enumerate(calls[:8]):
@@ -117,6 +118,6 @@ class AgentWorker(QThread):
                     messages.append({"role": "tool", "tool_call_id": call.get("id") or "c%d" % i,
                                      "content": self._tool(str(fn.get("name", "")), fn.get("arguments", ""))[:6000]})
                     self.used += 1
-            self.done.emit("", "przerwano" if self._stop else "pomocnik nie skończył w %d krokach" % MAX_STEPS)
+            self.done.emit("", tr("przerwano") if self._stop else tr("pomocnik nie skończył w %d krokach") % MAX_STEPS)
         except Exception as e:  # noqa: BLE001
-            self.done.emit("", "przerwano" if self._stop else str(e))
+            self.done.emit("", tr("przerwano") if self._stop else str(e))

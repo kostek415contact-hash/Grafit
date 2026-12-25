@@ -3,6 +3,7 @@ from PyQt6.QtGui import QAction
 from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from .icons import icon
+from .i18n import tr
 
 
 class Tray:
@@ -14,8 +15,8 @@ class Tray:
         self.icon = QSystemTrayIcon(icon("model", "#6f8fb0", 32), win)
         self.icon.setToolTip("Grafit")
         menu = QMenu(win)
-        for text, slot in (("Pokaż Grafit", self.show_window), ("Uruchom / zatrzymaj model", win.toggle_server),
-                           ("Hibernuj / wybudź", win.toggle_hibernation), ("Zakończ", self.quit)):
+        for text, slot in ((tr("Pokaż Grafit"), self.show_window), (tr("Uruchom / zatrzymaj model"), win.toggle_server),
+                           (tr("Hibernuj / wybudź"), win.toggle_hibernation), (tr("Zakończ"), self.quit)):
             action = QAction(text, menu)
             action.triggered.connect(lambda _=False, f=slot: f())
             menu.addAction(action)

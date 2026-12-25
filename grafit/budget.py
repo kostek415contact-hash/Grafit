@@ -1,6 +1,7 @@
 """VRAM/RAM budgets mapped onto llama-server's --fit."""
 import os
 import subprocess
+from .i18n import tr
 
 MIN_MARGIN = 256
 
@@ -46,16 +47,16 @@ def effective_profile(profile: dict, gpu, size_bytes: int = 0):
         margin = free - budget
         if margin < MIN_MARGIN:
             margin = MIN_MARGIN
-            notes.append("Wolne jest tylko %.1f GB VRAM, mniej niż limit %.1f GB. Zostawiam %d MiB zapasu."
+            notes.append(tr("Wolne jest tylko %.1f GB VRAM, mniej niż limit %.1f GB. Zostawiam %d MiB zapasu.")
                          % (free / 1024, budget / 1024, MIN_MARGIN))
     else:
         margin = 1024
-        notes.append("Nie odczytałem VRAM (nvidia-smi). Zostawiam 1024 MiB zapasu, limit VRAM nie działa.")
+        notes.append(tr("Nie odczytałem VRAM (nvidia-smi). Zostawiam 1024 MiB zapasu, limit VRAM nie działa."))
     p.update(ngl=-1, n_cpu_moe=0, fit="on", fit_target=str(margin))
     ram = float(p.get("ram_budget_gb", 0) or 0)
     if size_bytes and ram:
         rest = max(0.0, size_bytes / 1024 ** 3 - min(budget, gpu[1] if gpu else budget) / 1024)
         if rest > ram:
-            notes.append("Model może potrzebować ok. %.0f GB RAM, a limit to %.0f GB (limit RAM to ostrzeżenie, "
-                         "nie da się go wymusić)." % (rest, ram))
+            notes.append(tr("Model może potrzebować ok. %.0f GB RAM, a limit to %.0f GB (limit RAM to ostrzeżenie, "
+                         "nie da się go wymusić).") % (rest, ram))
     return p, notes

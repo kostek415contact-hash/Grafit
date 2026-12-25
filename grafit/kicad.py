@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+from .i18n import tr
 
 SKIP = {".git", ".grafit", "node_modules", "Library", "Temp", "obj"}
 MAX_FILES = 6
@@ -78,18 +79,18 @@ def check_file(cli: list, path: Path) -> list:
         except (OSError, ValueError, AttributeError):
             tail = (done.stderr or done.stdout or "").strip()[-200:]
             if "erc" in tail.lower() or "drc" in tail.lower() or "Unknown" in tail or "Usage" in tail:
-                raise RuntimeError("ta wersja KiCada nie umie sprawdzać z linii poleceń (potrzebny KiCad 8+)")
-            raise RuntimeError(tail or "kicad-cli nie zapisał raportu")
+                raise RuntimeError(tr("ta wersja KiCada nie umie sprawdzać z linii poleceń (potrzebny KiCad 8+)"))
+            raise RuntimeError(tail or tr("kicad-cli nie zapisał raportu"))
 
 
 def check(root) -> dict:
     """{"errors": n, "warnings": n, "text": report, "files": names} of the whole project."""
     cli = find_cli()
     if not cli:
-        raise RuntimeError("nie znaleziono KiCada (kicad-cli). Zainstaluj: sudo dnf install kicad")
+        raise RuntimeError(tr("nie znaleziono KiCada (kicad-cli). Zainstaluj: sudo dnf install kicad"))
     found = files(root)
     if not found:
-        raise RuntimeError("w projekcie nie ma pliku .kicad_sch ani .kicad_pcb")
+        raise RuntimeError(tr("w projekcie nie ma pliku .kicad_sch ani .kicad_pcb"))
     errors = warnings = 0
     lines, names = [], []
     for path in found:
@@ -99,7 +100,7 @@ def check(root) -> dict:
         try:
             rows = check_file(cli, path)
         except subprocess.TimeoutExpired:
-            raise RuntimeError("KiCad nie skończył w 3 minuty: %s" % rel) from None
+            raise RuntimeError(tr("KiCad nie skończył w 3 minuty: %s") % rel) from None
         bad = sum(s == "error" for s, _ in rows)
         errors, warnings = errors + bad, warnings + len(rows) - bad
         lines.append("%s %s: %d errors, %d warnings" % (kind, rel, bad, len(rows) - bad))

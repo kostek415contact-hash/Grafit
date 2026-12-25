@@ -8,6 +8,7 @@ from PyQt6.QtWidgets import (QComboBox, QDialog, QFrame, QGridLayout, QHBoxLayou
                              QScrollArea, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget)
 
 from .discovery import find_mmproj
+from .i18n import tr
 
 QUANT = re.compile(r"(?i)(?:^|[-_.])((?:UD-)?(?:IQ\d\w*|Q\d\w*|BF16|F16|F32))(?=$|[-.])")
 SIZE = re.compile(r"(?<![A-Za-z0-9.])(\d+(?:\.\d+)?[BM])(?![A-Za-z0-9])", re.I)
@@ -113,14 +114,14 @@ class ModelHub(QDialog):
         head = QHBoxLayout()
         titles = QVBoxLayout()
         titles.setSpacing(0)
-        titles.addWidget(_label("Pobieraj i uruchamiaj modele na tym komputerze.", "muted"))
+        titles.addWidget(_label(tr("Pobieraj i uruchamiaj modele na tym komputerze."), "muted"))
         head.addLayout(titles)
         head.addStretch(1)
-        for text in ["%d na dysku" % len(self.groups)] + list(resources):
+        for text in [tr("%d na dysku") % len(self.groups)] + list(resources):
             head.addWidget(_label(text, "tag"))
         outer.addLayout(head)
         bar = QHBoxLayout()
-        self.seg = Segmented(["Odkrywaj", "Na tym komputerze"], lambda i: self.show_tab(1 - i))
+        self.seg = Segmented([tr("Odkrywaj"), tr("Na tym komputerze")], lambda i: self.show_tab(1 - i))
         bar.addWidget(self.seg)
         self.stack = QStackedWidget()                # 0 on this computer, 1 discover
         local = QWidget()
@@ -145,7 +146,7 @@ class ModelHub(QDialog):
         head = QHBoxLayout()
         head.addStretch(1)
         self.toggles = []
-        for columns, text, tip in ((2, "▦", "Dwie kolumny"), (1, "☰", "Lista")):
+        for columns, text, tip in ((2, "▦", tr("Dwie kolumny")), (1, "☰", tr("Lista"))):
             b = QPushButton(text, objectName="view", checkable=True)
             b.setToolTip(tip)
             b.clicked.connect(lambda _=False, c=columns: self.set_columns(c))
@@ -239,8 +240,8 @@ class ModelHub(QDialog):
         v.setContentsMargins(0, 8, 8, 0)
         fav = set(self.cfg.data.get("favorites", []))
         self.cards = []
-        for title, items in (("☆  ULUBIONE", [g for g in self.groups if g["key"] in fav]),
-                             ("WSZYSTKIE MODELE", [g for g in self.groups if g["key"] not in fav])):
+        for title, items in ((tr("☆  ULUBIONE"), [g for g in self.groups if g["key"] in fav]),
+                             (tr("WSZYSTKIE MODELE"), [g for g in self.groups if g["key"] not in fav])):
             if not items:
                 continue
             v.addWidget(_label(title, "group"))
@@ -252,7 +253,7 @@ class ModelHub(QDialog):
                 grid.addWidget(self._card(g, g["key"] in fav), i // self.columns, i % self.columns)
             v.addLayout(grid)
         if not self.groups:
-            empty = _label("Nie masz jeszcze modeli GGUF. Pobierz któryś w zakładce „Do pobrania”.", "muted")
+            empty = _label(tr("Nie masz jeszcze modeli GGUF. Pobierz któryś w zakładce „Do pobrania”."), "muted")
             empty.setWordWrap(True)
             v.addWidget(empty)
         v.addStretch(1)
@@ -281,9 +282,9 @@ class ModelHub(QDialog):
         name.setToolTip("%s\n%s" % (g["name"], variants[0]["path"]))
         top.addWidget(name)
         if any((m.get("info") or {}).get("tools") for m in variants):
-            top.addWidget(_label("●", "dot_tools", "Obsługuje narzędzia"))
+            top.addWidget(_label("●", "dot_tools", tr("Obsługuje narzędzia")))
         if any(find_mmproj(m["path"]) for m in variants):
-            top.addWidget(_label("●", "dot_vision", "Ma projektor wizji (mmproj)"))
+            top.addWidget(_label("●", "dot_vision", tr("Ma projektor wizji (mmproj)")))
         top.addStretch(0)
         text.addLayout(top)
         below = QHBoxLayout()
@@ -303,7 +304,7 @@ class ModelHub(QDialog):
                 badge = _label(text_, "badge")
                 badge.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
                 h.addWidget(badge, 0, Qt.AlignmentFlag.AlignVCenter)
-        size = _label("%.1f GB" % (g["bytes"] / 1024 ** 3), "muted", "Miejsce na dysku")
+        size = _label("%.1f GB" % (g["bytes"] / 1024 ** 3), "muted", tr("Miejsce na dysku"))
         size.setFixedWidth(64)
         size.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         h.addWidget(size)
@@ -311,13 +312,13 @@ class ModelHub(QDialog):
         def path():
             return card.quant.currentData() if card.quant else variants[0]["path"]
         card.star = QPushButton("★" if favorite else "☆", objectName="iconbtn")
-        card.star.setToolTip("Usuń z ulubionych" if favorite else "Dodaj do ulubionych")
+        card.star.setToolTip(tr("Usuń z ulubionych") if favorite else tr("Dodaj do ulubionych"))
         card.star.clicked.connect(lambda: self.toggle_favorite(g["key"]))
         card.gear = QPushButton("⚙", objectName="iconbtn")
-        card.gear.setToolTip("Ustawienia tego modelu")
+        card.gear.setToolTip(tr("Ustawienia tego modelu"))
         card.gear.clicked.connect(lambda: self.configure_model(path()))
         card.play = QPushButton("▶", objectName="iconbtn")
-        card.play.setToolTip("Uruchom ten model")
+        card.play.setToolTip(tr("Uruchom ten model"))
         card.play.clicked.connect(lambda: self.choose(path()))
         h.addWidget(card.play)
         h.addWidget(card.star)

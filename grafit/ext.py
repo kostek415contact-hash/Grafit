@@ -22,6 +22,7 @@ from . import __version__
 from .paths import data_dir
 from .plugins import installed_dir
 from .props import sandbox_works
+from .i18n import tr
 
 PROTOCOL = "2025-06-18"
 MAX_TOOLS = 40
@@ -139,7 +140,7 @@ def expand(value, known: dict):
 def command_line(spec: dict) -> str:
     """How a server is started, as shown to the user before switching it on."""
     if spec.get("url"):
-        return "adres %s" % spec["url"]
+        return tr("adres %s") % spec["url"]
     return " ".join([spec.get("command", "")] + [str(a) for a in spec.get("args") or []])
 
 
@@ -182,7 +183,7 @@ def active(cfg) -> tuple:
 def sandbox(argv: list, pid: str, project: str, env: dict, network: bool) -> tuple:
     """(command, environment) running argv with the home folder hidden and the project read-only."""
     if not sandbox_works():
-        raise ExtError("brak piaskownicy (bwrap). Zainstaluj: sudo dnf install bubblewrap")
+        raise ExtError(tr("brak piaskownicy (bwrap). Zainstaluj: sudo dnf install bubblewrap"))
     home = Path.home().resolve()
     files = (installed_dir() / pid / "files").resolve()
     own = (data_dir() / "plugin-home" / pid).resolve()
@@ -301,7 +302,7 @@ class Server:
         message = {"jsonrpc": "2.0", "id": self.next_id, "method": method, "params": params}
         reply = self._send(message, timeout)
         if reply is None:
-            raise ExtError("serwer nie odpowiedział")
+            raise ExtError(tr("serwer nie odpowiedział"))
         if reply.get("error"):
             raise ExtError(str(reply["error"].get("message", reply["error"]))[:300])
         result = reply.get("result")
@@ -312,21 +313,21 @@ class Server:
 
     def _stdio(self, message: dict, timeout: float):
         if not self.alive:
-            raise ExtError("serwer się zakończył")
+            raise ExtError(tr("serwer się zakończył"))
         try:
             self.proc.stdin.write(json.dumps(message).encode() + b"\n")
             self.proc.stdin.flush()
         except OSError:
-            raise ExtError("serwer się zakończył") from None
+            raise ExtError(tr("serwer się zakończył")) from None
         if "id" not in message:
             return None
         while True:
             try:
                 line = self.lines.get(timeout=timeout)
             except queue.Empty:
-                raise ExtError("serwer nie odpowiada") from None
+                raise ExtError(tr("serwer nie odpowiada")) from None
             if line is None:
-                raise ExtError("serwer się zakończył (czy program „%s” jest zainstalowany?)" % self.spec.get("command"))
+                raise ExtError(tr("serwer się zakończył (czy program „%s” jest zainstalowany?)") % self.spec.get("command"))
             try:
                 got = json.loads(line)
             except ValueError:
@@ -338,7 +339,7 @@ class Server:
         url = str(self.spec["url"])
         u = urllib.parse.urlparse(url)
         if u.scheme != "https" and not (u.scheme == "http" and u.hostname in ("127.0.0.1", "localhost")):
-            raise ExtError("adres serwera musi być https")
+            raise ExtError(tr("adres serwera musi być https"))
         headers = {str(k): str(v) for k, v in (self.spec.get("headers") or {}).items()}
         headers.update({"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
                         "MCP-Protocol-Version": PROTOCOL, "User-Agent": "Grafit/" + __version__})
@@ -366,10 +367,10 @@ class Server:
                 return got if isinstance(got, dict) else None
         except urllib.error.HTTPError as e:
             if e.code in (401, 403):
-                raise ExtError("serwer odrzucił dostęp (%d): sprawdź token" % e.code) from None
-            raise ExtError("serwer odpowiedział błędem %d" % e.code) from None
+                raise ExtError(tr("serwer odrzucił dostęp (%d): sprawdź token") % e.code) from None
+            raise ExtError(tr("serwer odpowiedział błędem %d") % e.code) from None
         except (urllib.error.URLError, OSError, ValueError) as e:
-            raise ExtError("brak połączenia: %s" % str(getattr(e, "reason", e))[:150]) from None
+            raise ExtError(tr("brak połączenia: %s") % str(getattr(e, "reason", e))[:150]) from None
 
 
 def schema_name(server: str, tool: str) -> str:
@@ -441,7 +442,7 @@ def run_hooks(hooks: list, event: str, payload: dict, project: str) -> tuple:
                 cmd, env = sandbox(["/bin/sh", "-c", command], pid, project, {}, network=False)
                 done = subprocess.run(cmd, env=env, input=data, capture_output=True, timeout=limit)
             except (ExtError, OSError, subprocess.TimeoutExpired) as e:
-                problems.append("hook %s: %s" % (pid, "przekroczył czas" if isinstance(
+                problems.append("hook %s: %s" % (pid, tr("przekroczył czas") if isinstance(
                     e, subprocess.TimeoutExpired) else e))
                 continue
             out = done.stdout.decode("utf-8", "replace").strip()[:4000]
@@ -450,7 +451,7 @@ def run_hooks(hooks: list, event: str, payload: dict, project: str) -> tuple:
                 block = block or err or "blocked by a plugin hook"
                 continue
             if done.returncode != 0:
-                problems.append("hook %s: kod %d %s" % (pid, done.returncode, err[-150:]))
+                problems.append(tr("hook %s: kod %d %s") % (pid, done.returncode, err[-150:]))
                 continue
             try:
                 got = json.loads(out) if out.startswith("{") else None

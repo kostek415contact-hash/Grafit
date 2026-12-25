@@ -10,6 +10,7 @@ from . import comfy
 from .hubparts import button, label, scroller
 from .rows import Combo
 from .widgets import PathField
+from .i18n import tr
 
 SIZES = ((512, 512), (768, 768), (512, 768), (768, 512), (1024, 1024), (832, 1216), (1216, 832))
 
@@ -38,33 +39,33 @@ class ImagesPage(QDialog):
         col.setContentsMargins(0, 0, 8, 0)
         col.setSpacing(8)
 
-        card, v = _card("Co ma być na obrazie?")
+        card, v = _card(tr("Co ma być na obrazie?"))
         self.prompt = QPlainTextEdit(d.get("prompt", ""))
-        self.prompt.setPlaceholderText("Opisz obraz (najlepiej po angielsku)")
+        self.prompt.setPlaceholderText(tr("Opisz obraz (najlepiej po angielsku)"))
         self.prompt.setFixedHeight(110)
         v.addWidget(self.prompt)
-        v.addWidget(label("Czego unikać", "muted"))
+        v.addWidget(label(tr("Czego unikać"), "muted"))
         self.negative = QLineEdit(d.get("negative", "blurry, low quality, text, watermark"))
         v.addWidget(self.negative)
         col.addWidget(card)
 
-        card, v = _card("Model obrazów")
+        card, v = _card(tr("Model obrazów"))
         row = QHBoxLayout()
         self.checkpoint = Combo()
         row.addWidget(self.checkpoint, 1)
-        row.addWidget(button("↻", self.load_checkpoints, "iconbtn", "Odśwież listę modeli z ComfyUI"))
+        row.addWidget(button("↻", self.load_checkpoints, "iconbtn", tr("Odśwież listę modeli z ComfyUI")))
         v.addLayout(row)
-        v.addWidget(label("Rozmiar", "muted"))
+        v.addWidget(label(tr("Rozmiar"), "muted"))
         self.size = Combo()
         for w, h in SIZES:
-            shape = "kwadrat" if w == h else "pionowy" if h > w else "poziomy"
+            shape = tr("kwadrat") if w == h else tr("pionowy") if h > w else tr("poziomy")
             self.size.addItem("%d × %d" % (w, h), (w, h))
             self.size.setItemData(self.size.count() - 1, shape, Qt.ItemDataRole.ToolTipRole)
         self.size.setCurrentIndex(max(0, self.size.findText(d.get("size", "512 × 512"))))
         v.addWidget(self.size)
         col.addWidget(card)
 
-        card, v = _card("Dokładność")
+        card, v = _card(tr("Dokładność"))
         grid = QGridLayout()
         grid.setHorizontalSpacing(10)
         self.steps = QSpinBox()
@@ -76,24 +77,24 @@ class ImagesPage(QDialog):
         self.cfg_scale.setValue(d.get("cfg", 7.0))
         self.seed = QSpinBox()
         self.seed.setRange(-1, 2 ** 31 - 1)
-        self.seed.setSpecialValueText("losowe")
+        self.seed.setSpecialValueText(tr("losowe"))
         self.seed.setValue(d.get("seed", -1))
         for i, (name, help_text, box) in enumerate((
-                ("Kroki", "więcej = dokładniej i wolniej", self.steps),
-                ("CFG", "jak mocno trzymać się opisu", self.cfg_scale),
-                ("Ziarno", "ta sama liczba = ten sam obraz", self.seed))):
+                (tr("Kroki"), tr("więcej = dokładniej i wolniej"), self.steps),
+                ("CFG", tr("jak mocno trzymać się opisu"), self.cfg_scale),
+                (tr("Ziarno"), tr("ta sama liczba = ten sam obraz"), self.seed))):
             box.setToolTip(help_text)
             box.setButtonSymbols(QSpinBox.ButtonSymbols.NoButtons)      # type, or use the wheel
             grid.addWidget(label(name, "muted"), 0, i)
             grid.addWidget(box, 1, i)
         v.addLayout(grid)
-        v.addWidget(label("Kroki: więcej to dokładniej i wolniej. CFG: jak mocno trzymać się opisu. "
-                          "Ziarno: ta sama liczba daje ten sam obraz.", "muted", True))
+        v.addWidget(label(tr("Kroki: więcej to dokładniej i wolniej. CFG: jak mocno trzymać się opisu. "
+                          "Ziarno: ta sama liczba daje ten sam obraz."), "muted", True))
         col.addWidget(card)
 
-        card, v = _card("Własny workflow (opcjonalnie)")
+        card, v = _card(tr("Własny workflow (opcjonalnie)"))
         self.workflow = QLineEdit(d.get("workflow", ""))
-        self.workflow.setPlaceholderText("plik API z {prompt}, {negative}, {seed}")
+        self.workflow.setPlaceholderText(tr("plik API z {prompt}, {negative}, {seed}"))
         v.addWidget(PathField(self.workflow, suffix=".json"))
         col.addWidget(card)
         col.addStretch(1)
@@ -106,7 +107,7 @@ class ImagesPage(QDialog):
         area.setWidget(body)
         lv.addWidget(area, 1)
         row = QHBoxLayout()
-        self.btn_go = button("Generuj", self.generate, "primary")
+        self.btn_go = button(tr("Generuj"), self.generate, "primary")
         self.btn_stop = button("Stop", win.stop_image)
         row.addWidget(self.btn_go, 1)
         row.addWidget(self.btn_stop)
@@ -118,14 +119,14 @@ class ImagesPage(QDialog):
         self.status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         right.addWidget(self.status)
         card, v = _card()
-        self.preview = QLabel("Tu pojawi się obraz.", objectName="muted")
+        self.preview = QLabel(tr("Tu pojawi się obraz."), objectName="muted")
         self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.preview.setMinimumSize(320, 320)
         v.addWidget(self.preview, 1)
         right.addWidget(card, 1)
         head = QHBoxLayout()
-        head.addWidget(label("Ostatnie obrazy", "section"), 1)
-        head.addWidget(button("Otwórz folder", self.open_folder))
+        head.addWidget(label(tr("Ostatnie obrazy"), "section"), 1)
+        head.addWidget(button(tr("Otwórz folder"), self.open_folder))
         right.addLayout(head)
         self.gallery = scroller()
         self.gallery.setFixedHeight(112)
@@ -137,9 +138,9 @@ class ImagesPage(QDialog):
         if comfy.alive(win.comfy_url):
             self.load_checkpoints()
         elif not comfy.find_comfy(win.cfg.data.get("comfy_dir", "")):
-            self.status.setText("Nie znaleziono ComfyUI. Wskaż folder w Ustawienia → Narzędzia.")
+            self.status.setText(tr("Nie znaleziono ComfyUI. Wskaż folder w Ustawienia → Narzędzia."))
         else:
-            self.status.setText("ComfyUI nie działa. Uruchomię je przy pierwszym generowaniu.")
+            self.status.setText(tr("ComfyUI nie działa. Uruchomię je przy pierwszym generowaniu."))
 
     def folder(self) -> Path:
         return comfy.output_dir(self.win.project.root if self.win.project else None)
@@ -167,7 +168,7 @@ class ImagesPage(QDialog):
         if folder.is_dir():
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
         else:
-            self.status.setText("Folder powstanie po pierwszym obrazie: %s" % folder)
+            self.status.setText(tr("Folder powstanie po pierwszym obrazie: %s") % folder)
 
     def _fill_gallery(self):
         paths = self.recent()
@@ -186,7 +187,7 @@ class ImagesPage(QDialog):
             b.setIconSize(QSize(88, 88))
             h.addWidget(b)
         if not paths:
-            h.addWidget(label("Jeszcze nic nie ma w %s" % self.folder(), "muted", True))
+            h.addWidget(label(tr("Jeszcze nic nie ma w %s") % self.folder(), "muted", True))
         h.addStretch(1)
         self.gallery.setWidget(box)
 
@@ -194,7 +195,7 @@ class ImagesPage(QDialog):
         try:
             names = comfy.checkpoints(self.win.comfy_url)
         except (OSError, ValueError, KeyError, IndexError):
-            self.status.setText("Nie udało się pobrać listy modeli (czy ComfyUI działa?).")
+            self.status.setText(tr("Nie udało się pobrać listy modeli (czy ComfyUI działa?)."))
             return []
         wanted = self.win.cfg.data.get("image", {}).get("checkpoint", "")
         self.checkpoint.clear()
@@ -202,7 +203,7 @@ class ImagesPage(QDialog):
         if wanted in names:
             self.checkpoint.setCurrentText(wanted)
         if not names:
-            self.status.setText("W ComfyUI nie ma modelu generującego obrazy. Pobierz SD 1.5 (ok. 2 GB):\n"
+            self.status.setText(tr("W ComfyUI nie ma modelu generującego obrazy. Pobierz SD 1.5 (ok. 2 GB):\n")
                                 + comfy.CHECKPOINT_COMMAND)
         return names
 
@@ -216,7 +217,7 @@ class ImagesPage(QDialog):
     def generate(self):
         p = self.params()
         if not p["prompt"]:
-            self.status.setText("Najpierw opisz obraz.")
+            self.status.setText(tr("Najpierw opisz obraz."))
             return
         self.win.cfg.data["image"] = p
         self.win.cfg.save()

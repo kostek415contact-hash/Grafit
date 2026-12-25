@@ -106,6 +106,9 @@ QLabel { background: transparent; }
 #side QPushButton#primary { background: #6f8fb0; }
 #card, #card QWidget { background: #272727; }
 #card { border: 1px solid #333333; border-radius: 22px; }
+QFrame#news { background: #262626; border: 1px solid #3a3a3a; border-radius: 16px; }
+QFrame#news QLabel { background: transparent; }
+QPlainTextEdit#term { font-family: monospace; background: #141414; }
 QLabel#brand { font-size: 20px; font-weight: 600; padding: 4px 8px 12px 8px; }
 QLabel#greeting { font-size: 28px; font-weight: 500; padding: 0 0 18px 0; }
 QPushButton { background: transparent; border: 1px solid #353535; border-radius: 14px; padding: 6px 14px; }

@@ -3,6 +3,13 @@
 Lekka, natywna aplikacja (PyQt6) do kodowania z lokalnym modelem AI. Sama uruchamia i zatrzymuje `llama-server` z llama.cpp.
 Działa z dowolnymi projektami; ma dodatkowe zabezpieczenia dla Unity.
 
+## Dokumentacja
+
+- [Instrukcja po polsku](docs/instrukcja.md)
+- [English manual](docs/manual.en.md)
+- [Budowa aplikacji](docs/architektura.md)
+- [Lista zmian](CHANGELOG.md)
+
 ## Instalacja z paczki RPM
 
 GitHub Actions (`.github/workflows/rpm.yml`) po każdym `git push` na `main` uruchamia testy i buduje RPM.
@@ -27,6 +34,8 @@ Starą paczkę RPM można usunąć: `sudo dnf remove kod-lokalny`.
 
 ## Co potrafi
 
+- Tryb planu, punkty przywracania, indeks kodu, terminal w oknie, dyktowanie (whisper.cpp).
+- Interfejs po polsku albo po angielsku.
 - Profile modelu, budżet VRAM (`--fit`), biblioteka GGUF, wykrywanie `llama-server`.
 - Czat ze strumieniem bez limitu czasu, zapis na bieżąco, „Kontynuuj”.
 - Każdy model ma własne ustawienia i nazwane profile (profil wybierasz obok modelu na liście przy polu czatu, ⚙ otwiera ustawienia w tym samym panelu): suwaki, szacunek pamięci, opis pod ⓘ i przywracanie wartości domyślnych.

@@ -1,4 +1,5 @@
 """Light system readouts: RAM from /proc, VRAM from nvidia-smi (async)."""
+from PyQt6 import sip
 from PyQt6.QtCore import QObject, QProcess, QTimer, pyqtSignal
 
 
@@ -52,6 +53,8 @@ class GpuPoller(QObject):
                                "--format=csv,noheader,nounits"])
 
     def _done(self, p):
+        if sip.isdeleted(self) or sip.isdeleted(p):
+            return                        # the window is going away
         if p is not self._proc:
             return
         out = bytes(p.readAllStandardOutput()).decode("utf-8", "replace").strip()
@@ -64,6 +67,8 @@ class GpuPoller(QObject):
             self.updated.emit(None)
 
     def _error(self, p, err):
+        if sip.isdeleted(self) or sip.isdeleted(p):
+            return                        # the window is going away
         if p is not self._proc or err != QProcess.ProcessError.FailedToStart:
             return
         self._proc = None

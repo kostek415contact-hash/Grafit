@@ -12,6 +12,7 @@ from .highlight import diff_line, lang_of
 from .textfmt import md_to_html
 from .theme import c
 from .tools import describe_call
+from .i18n import tr
 
 EDIT_TOOLS = ("edit_file", "create_file")
 AUTO_OPEN = 6              # a longer list of steps folds by itself once the answer is finished
@@ -50,20 +51,20 @@ def used_line(calls: list) -> str:
     """One line saying which tools and plugins an answer used."""
     names = [call["function"]["name"] for call in calls]
     out = []
-    for label, group, forms in (("czytał", ("read_file", "read_log", "api_summary"), ("plik", "pliki", "plików")),
-                                ("szukał", ("search",), ("raz", "razy", "razy")),
-                                ("listował", ("list_dir",), ("folder", "foldery", "folderów")),
-                                ("zmieniał", EDIT_TOOLS, ("plik", "pliki", "plików")),
-                                ("internet", tuple(web.NAMES), ("raz", "razy", "razy"))):
+    for label, group, forms in ((tr("czytał"), ("read_file", "read_log", "api_summary"), (tr("plik"), tr("pliki"), tr("plików"))),
+                                (tr("szukał"), ("search", "find_code"), (tr("raz"), tr("razy"), tr("razy"))),
+                                (tr("listował"), ("list_dir",), ("folder", tr("foldery"), tr("folderów"))),
+                                (tr("zmieniał"), EDIT_TOOLS, (tr("plik"), tr("pliki"), tr("plików"))),
+                                ("internet", tuple(web.NAMES), (tr("raz"), tr("razy"), tr("razy")))):
         hits = [call for call in calls if call["function"]["name"] in group]
         if hits:
-            n = len({args_of(x).get("path", "") for x in hits}) if forms[0] == "plik" else len(hits)
+            n = len({args_of(x).get("path", "") for x in hits}) if forms[0] == tr("plik") else len(hits)
             out.append("%s %s" % (label, plural(n, *forms)))
     skills = [str(args_of(x).get("name", "")) for x in calls if x["function"]["name"] == "use_skill"]
     if skills:
-        out.append("plugin: %s" % ", ".join(dict.fromkeys(skills)))
+        out.append(tr("plugin: %s") % ", ".join(dict.fromkeys(skills)))
     if "update_tasks" in names:
-        out.append("lista zadań")
+        out.append(tr("lista zadań"))
     return " · ".join(out)
 
 
@@ -91,17 +92,17 @@ class ChatView:
         res = self.session.tool_result_for(call["id"])
         if res:
             return res.get("ui", "")
-        return "czeka na decyzję" if self.awaiting == call["id"] else "…"
+        return tr("czeka na decyzję") if self.awaiting == call["id"] else "…"
 
     def mark(self, status: str) -> str:
-        bad = status.startswith(("błąd", "ZABLOKOWANE", "odrzucono", "odmow", "odmów", "pętla", "domena"))
-        color = "#d4a5a5" if bad else "#e3c58a" if status in ("…", "czeka na decyzję") else "#8fb89a"
+        bad = status.startswith((tr("błąd"), tr("ZABLOKOWANE"), tr("odrzucono"), tr("odmow"), tr("odmów"), tr("pętla"), tr("domena")))
+        color = "#d4a5a5" if bad else "#e3c58a" if status in ("…", tr("czeka na decyzję")) else "#8fb89a"
         return '<span style="color:%s">%s</span>' % (c(color), html.escape(status))
 
     def thought(self, i: int, text: str, live: bool) -> str:
         key = "t%d" % i
         opened = self.is_open(key, live or self.thinking)
-        label = "✻ Myśli teraz…" if live else "✻ Myślenie (%d znaków)" % len(text)
+        label = tr("✻ Myśli teraz…") if live else tr("✻ Myślenie (%d znaków)") % len(text)
         out = '<div class="row">%s</div>' % self.arrow(key, opened, label)
         if opened:
             tail = text[-(900 if live else 6000):]
@@ -114,7 +115,7 @@ class ChatView:
         key = "s" + call["id"]
         opened = self.is_open(key, False)
         if name == "use_skill":
-            what = "◆ plugin (skill) %s" % args.get("name", "")
+            what = tr("◆ plugin (skill) %s") % args.get("name", "")
         elif name in web.NAMES:
             what = "⊕ internet: %s" % (args.get("query") or args.get("url") or name)
         elif name in EDIT_TOOLS:
@@ -128,10 +129,10 @@ class ChatView:
         if opened:
             res = self.session.tool_result_for(call["id"])
             lines = res.get("content", "").splitlines() if res else []
-            more = "\n… (jeszcze %s)" % plural(len(lines) - DETAIL_LINES, "wiersz", "wiersze", "wierszy") \
+            more = tr("\n… (jeszcze %s)") % plural(len(lines) - DETAIL_LINES, tr("wiersz"), tr("wiersze"), tr("wierszy")) \
                 if len(lines) > DETAIL_LINES else ""
             out += '<pre class="code">%s</pre>' % html.escape(
-                "\n".join(lines[:DETAIL_LINES])[:4000] + more if res else "Jeszcze bez wyniku.")
+                "\n".join(lines[:DETAIL_LINES])[:4000] + more if res else tr("Jeszcze bez wyniku."))
         return out
 
     def work(self, i: int, items: list) -> str:
@@ -145,7 +146,7 @@ class ChatView:
         default = {"open": True, "closed": False}.get(self.mode, running or len(calls) <= AUTO_OPEN)
         opened = self.is_open(key, default)
         inner = '<div>%s <span class="dim">· %s</span></div>' % (
-            self.arrow(key, opened, "⚙ Praca: %s" % plural(len(calls), "krok", "kroki", "kroków"), "title"),
+            self.arrow(key, opened, tr("⚙ Praca: %s") % plural(len(calls), tr("krok"), tr("kroki"), tr("kroków")), "title"),
             html.escape(used_line(calls)))
         if opened:
             inner += "".join(self.step(x) if kind == "call" else self.thought(*x) for kind, x in items)
@@ -161,23 +162,23 @@ class ChatView:
             add = sum(line.startswith("+") for line in diff)
             cut = sum(line.startswith("-") for line in diff)
             status = self.status(call)
-            if status in ("zapisano", "zatwierdzono", "czeka na decyzję"):
+            if status in (tr("zapisano"), tr("zatwierdzono"), tr("czeka na decyzję")):
                 plus, minus = plus + add, minus + cut
             rkey = "d" + call["id"]
             shown = self.is_open(rkey, self.awaiting == call["id"])
-            row = ('<div class="row">%s &nbsp;<span style="color:%s">+%d</span> <span style="color:%s">−%d</span>'
-                   ' <span class="dim">·</span> %s <span class="dim">·</span> <a href="edit:%s">w panelu</a></div>' % (
+            row = (tr('<div class="row">%s &nbsp;<span style="color:%s">+%d</span> <span style="color:%s">−%d</span>'
+                   ' <span class="dim">·</span> %s <span class="dim">·</span> <a href="edit:%s">w panelu</a></div>') % (
                        self.arrow(rkey, shown, html.escape(str(args.get("path", "?"))), "step"),
                        c("#8fb89a"), add, c("#d4a5a5"), cut, self.mark(status), call["id"]))
             if shown:
                 lang = lang_of(str(args.get("path", "")))
                 out = [diff_line(line, lang) or " " for line in diff[:DIFF_LINES]]
                 if len(diff) > DIFF_LINES:
-                    out.append("… reszta w panelu")
+                    out.append(tr("… reszta w panelu"))
                 row += '<pre class="code">%s</pre>' % "\n".join(out)
             rows.append(row)
         files = len({args_of(x).get("path", "") for x in calls})
-        head = self.arrow(key, opened, "✎ Zmiany: %s" % plural(files, "plik", "pliki", "plików"), "title")
+        head = self.arrow(key, opened, tr("✎ Zmiany: %s") % plural(files, tr("plik"), tr("pliki"), tr("plików")), "title")
         inner = '<div>%s &nbsp;<span style="color:%s">+%d</span> <span style="color:%s">−%d</span></div>' % (
             head, c("#8fb89a"), plus, c("#d4a5a5"), minus)
         return self.card(inner + ("".join(rows) if opened else ""), "#252a30")
@@ -209,7 +210,7 @@ class ChatView:
                 if call["function"]["name"] in EDIT_TOOLS:
                     edits.append(call)
             if m.get("partial") and not self.live:
-                out.append('<div class="note">[odpowiedź przerwana]</div>')
+                out.append(tr('<div class="note">[odpowiedź przerwana]</div>'))
         flush()
         if edits:
             out.append(self.changes(start, edits))
@@ -219,15 +220,15 @@ class ChatView:
         """What is happening right now."""
         last = self.session.messages[-1]
         if self.awaiting:
-            text = "Czeka na Twoją decyzję: zmiana w prawym panelu"
+            text = tr("Czeka na Twoją decyzję: zmiana w prawym panelu")
         elif not self.live:
             return ""
         elif last.get("content"):
-            text = "Pisze odpowiedź…"
+            text = tr("Pisze odpowiedź…")
         elif last.get("reasoning"):
-            text = "Myśli…"
+            text = tr("Myśli…")
         else:
-            text = "Przetwarzam prompt…"
+            text = tr("Przetwarzam prompt…")
         return '<div class="now">● %s</div>' % text
 
     def html(self) -> str:
@@ -243,8 +244,8 @@ class ChatView:
             if summary and i == summary["upto"]:
                 close()
                 shown = self.is_open("summary", False)
-                parts.append('<div class="row">── starsza część streszczona dla modelu · <a href="open:summary:%d">%s</a>'
-                             ' · <a href="uncompact">cofnij</a> ──</div>' % (not shown, "ukryj" if shown else "pokaż"))
+                parts.append(tr('<div class="row">── starsza część streszczona dla modelu · <a href="open:summary:%d">%s</a>'
+                             ' · <a href="uncompact">cofnij</a> ──</div>') % (not shown, tr("ukryj") if shown else tr("pokaż")))
                 if shown:
                     parts.append('<div class="think">%s</div>' % md_to_html(summary["text"]))
             role = m["role"]
@@ -265,15 +266,15 @@ class ChatView:
                 if shown:
                     parts.append('<div class="think">%s</div>' % md_to_html(m["content"]))
             else:
-                edit = "" if self.live else ('<div align="right"><a class="step" href="msg:%d">✎ edytuj</a></div>' % i)
+                edit = "" if self.live else (tr('<div align="right"><a class="step" href="msg:%d">✎ edytuj</a></div>') % i)
                 chips = "".join('<br><span class="note">%s %s</span>' %
-                                ("◆" if f.startswith("komenda ") else "+", html.escape(f))
+                                ("◆" if f.startswith(tr("komenda ")) else "+", html.escape(f))
                                 for f in m.get("files", []))
                 parts.append('<table width="100%%" cellspacing="0" cellpadding="10" style="margin-top:10px">'
                              '<tr><td width="24%%"></td><td bgcolor="%s">%s%s</td></tr></table>' %
                              (c("#2a2a2a"), md_to_html(m.get("display") or m["content"]), chips) + edit)
         close()
         if not self.live and not self.awaiting and msgs and msgs[-1]["role"] in ("assistant", "tool"):
-            parts.append('<div class="row"><a class="step" href="regen:">↻ odpowiedz jeszcze raz</a></div>')
+            parts.append(tr('<div class="row"><a class="step" href="regen:">↻ odpowiedz jeszcze raz</a></div>'))
         parts.append(self.activity())
         return "".join(parts)

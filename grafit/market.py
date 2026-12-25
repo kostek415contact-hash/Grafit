@@ -18,6 +18,7 @@ from PyQt6.QtCore import QThread, pyqtSignal
 from . import ext, plugins
 from .paths import data_dir
 from .plugins import installed_dir
+from .i18n import tr
 
 HF = "https://huggingface.co"
 CODELOAD = "https://codeload.github.com"
@@ -40,20 +41,20 @@ def fetch(url: str, limit: int = 8_000_000) -> bytes:
     with _open(url) as r:
         data = r.read(limit + 1)
     if len(data) > limit:
-        raise ValueError("odpowiedź jest zbyt duża")
+        raise ValueError(tr("odpowiedź jest zbyt duża"))
     return data
 
 
 def reason(e: Exception) -> str:
     code = getattr(e, "code", None)
     if code in (401, 403):
-        return "serwer odmówił (model wymaga konta albo przyjęcia licencji)"
+        return tr("serwer odmówił (model wymaga konta albo przyjęcia licencji)")
     if code == 404:
-        return "nie znaleziono"
+        return tr("nie znaleziono")
     if code == 429:
-        return "za dużo zapytań, spróbuj za chwilę"
+        return tr("za dużo zapytań, spróbuj za chwilę")
     if isinstance(e, urllib.error.URLError):
-        return "brak połączenia (%s)" % e.reason
+        return tr("brak połączenia (%s)") % e.reason
     return str(e) or type(e).__name__
 
 
@@ -104,7 +105,7 @@ def _row(r: dict):
 
 def model_info(repo: str) -> dict:
     if not REPO.match(repo):
-        raise ValueError("zła nazwa repozytorium")
+        raise ValueError(tr("zła nazwa repozytorium"))
     row = _row(dict(json.loads(fetch("%s/api/models/%s" % (HF, repo))), id=repo))
     return row
 
@@ -141,14 +142,14 @@ def pictures(markdown: str) -> list:
 
 def picture(url: str) -> bytes:
     if not url.startswith(("https://", HF + "/", RAW + "/")):
-        raise ValueError("adres obrazka musi być https")
+        raise ValueError(tr("adres obrazka musi być https"))
     return fetch(url, 6_000_000)
 
 
 def readme(repo: str) -> str:
     """The model card."""
     if not REPO.match(repo):
-        raise ValueError("zła nazwa repozytorium")
+        raise ValueError(tr("zła nazwa repozytorium"))
     text = fetch("%s/%s/raw/main/README.md" % (HF, repo), 1_000_000).decode("utf-8", "replace")
     return clean_markdown(text, "%s/%s/resolve/main/" % (HF, repo))
 
@@ -187,7 +188,7 @@ def _safe_path(path: str) -> bool:
 def model_files(repo: str) -> dict:
     """{"models": [{label, files, size}], "mmproj": [{label, files, size}]} of one repository."""
     if not REPO.match(repo):
-        raise ValueError("zła nazwa repozytorium")
+        raise ValueError(tr("zła nazwa repozytorium"))
     rows = json.loads(fetch("%s/api/models/%s/tree/main?recursive=true" % (HF, repo)))
     models, vision = {}, []
     for r in rows:
@@ -212,7 +213,7 @@ def model_files(repo: str) -> dict:
 
 def model_folder(models_dir: str, repo: str) -> Path:
     if not REPO.match(repo):
-        raise ValueError("zła nazwa repozytorium")
+        raise ValueError(tr("zła nazwa repozytorium"))
     owner, name = repo.split("/")
     return Path(models_dir).expanduser() / owner / name
 
@@ -247,7 +248,7 @@ class Download(QThread):
             (self.folder / ".grafit-repo").write_text(self.repo, encoding="utf-8")
             free = shutil.disk_usage(self.folder).free
             if self.missing() + 500_000_000 > free and self.total > 10_000_000:
-                raise ValueError("za mało miejsca na dysku: trzeba %.1f GB, wolne %.1f GB"
+                raise ValueError(tr("za mało miejsca na dysku: trzeba %.1f GB, wolne %.1f GB")
                                  % (self.missing() / 1024 ** 3, free / 1024 ** 3))
             for f in self.files:
                 if not self._one(f):
@@ -290,12 +291,12 @@ class Download(QThread):
                         if self.stop.is_set():
                             return False
                         if have > f["size"]:
-                            raise ValueError("serwer wysłał więcej danych, niż zapowiedział")
+                            raise ValueError(tr("serwer wysłał więcej danych, niż zapowiedział"))
         if have != f["size"]:
-            raise ValueError("pobieranie przerwane; kliknij „Pobierz” jeszcze raz, żeby dokończyć")
+            raise ValueError(tr("pobieranie przerwane; kliknij „Pobierz” jeszcze raz, żeby dokończyć"))
         if f.get("sha") and digest.hexdigest() != f["sha"]:
             part.unlink()
-            raise ValueError("plik jest uszkodzony (inna suma kontrolna); pobierz jeszcze raz")
+            raise ValueError(tr("plik jest uszkodzony (inna suma kontrolna); pobierz jeszcze raz"))
         os.replace(part, target)
         self.current += f["size"]
         return True
@@ -308,7 +309,7 @@ _zips = {}
 def repo_zip(repo: str, ref: str = "") -> zipfile.ZipFile:
     ref = ref or "HEAD"
     if not REPO.match(repo) or not re.fullmatch(r"[\w./-]+", ref) or ".." in ref:
-        raise ValueError("zły adres repozytorium")
+        raise ValueError(tr("zły adres repozytorium"))
     key = (repo, ref)
     if key not in _zips:
         data = fetch("%s/%s/zip/%s" % (CODELOAD, repo, ref), MAX_ZIP)
@@ -332,7 +333,7 @@ def _clean(path: str) -> str:
     if path in ("", "."):
         return ""
     if not _safe_path(path):
-        raise ValueError("podejrzana ścieżka w katalogu: %s" % path)
+        raise ValueError(tr("podejrzana ścieżka w katalogu: %s") % path)
     return path
 
 
@@ -357,7 +358,7 @@ def _cache(market: str) -> Path:
 def catalog(market: str, refresh: bool = False) -> list:
     """Entries of one marketplace; kept on disk until refreshed."""
     if not REPO.match(market):
-        raise ValueError("podaj repozytorium jako właściciel/nazwa")
+        raise ValueError(tr("podaj repozytorium jako właściciel/nazwa"))
     cache = _cache(market)
     if not refresh and cache.is_file():
         try:
@@ -369,7 +370,7 @@ def catalog(market: str, refresh: bool = False) -> list:
         listing = json.loads(fetch("%s/%s/HEAD/.claude-plugin/marketplace.json" % (RAW, market)))
     except urllib.error.HTTPError as e:
         if e.code == 404:
-            raise ValueError("to repozytorium nie jest katalogiem pluginów") from None
+            raise ValueError(tr("to repozytorium nie jest katalogiem pluginów")) from None
         raise
     out = []
     for e in listing.get("plugins", []):
@@ -390,7 +391,7 @@ def _collect(entry: dict) -> tuple:
     """(archive, {file in Grafit: name in the archive}, left out, README name, address of the folder)."""
     found = source_of(entry, entry["market"])
     if not found:
-        raise ValueError("tego źródła nie umiem pobrać")
+        raise ValueError(tr("tego źródła nie umiem pobrać"))
     repo, ref, folder = found
     z = repo_zip(repo, ref)
     root = _prefix(z) + (folder + "/" if folder else "")
@@ -447,7 +448,7 @@ def _left_out(skipped: list, inside: dict, servers: dict, hooks: dict) -> list:
     if not servers and any(r.split("/")[-1] == ".mcp.json" for r in inside):
         out.add("MCP")
     if not hooks and any(r.startswith("hooks/") for r in inside):
-        out.add("hooki")
+        out.add(tr("hooki"))
     return sorted(out)
 
 
@@ -460,7 +461,7 @@ def _copy_files(z, inside: dict, out: Path):
             continue
         total, count = total + size, count + 1
         if total > MAX_TOTAL or count > 600:
-            raise ValueError("plugin jest za duży, żeby go bezpiecznie zainstalować")
+            raise ValueError(tr("plugin jest za duży, żeby go bezpiecznie zainstalować"))
         target = out / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(z.read(name))
@@ -521,10 +522,10 @@ def install_plugin(entry: dict) -> dict:
     servers, hooks = _runnable(z, entry, inside)
     skipped = _left_out(skipped, inside, servers, hooks)
     if not files and not servers and not hooks:
-        what = ", ".join(skipped) or "programy"
-        raise ValueError("nie ma tu komend ani umiejętności (%s), Grafit tego nie obsługuje" % what)
+        what = ", ".join(skipped) or tr("programy")
+        raise ValueError(tr("nie ma tu komend ani umiejętności (%s), Grafit tego nie obsługuje") % what)
     if len(files) > MAX_FILES:
-        raise ValueError("plugin ma zbyt wiele plików")
+        raise ValueError(tr("plugin ma zbyt wiele plików"))
     target = installed_dir() / plugin_id(entry)
     fresh = target.with_name("." + target.name)
     shutil.rmtree(fresh, ignore_errors=True)

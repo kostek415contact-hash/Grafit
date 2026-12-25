@@ -1,6 +1,7 @@
 """An optional network model with an OpenAI-compatible API."""
 import ipaddress
 import urllib.parse
+from .i18n import tr
 
 
 def is_local(host: str) -> bool:
@@ -17,12 +18,12 @@ def endpoint(settings: dict) -> dict:
     url = str(settings.get("url", "")).strip().rstrip("/")
     model = str(settings.get("model", "")).strip()
     if not url or not model:
-        raise ValueError("Uzupełnij adres i nazwę modelu (Ustawienia → Model sieciowy).")
+        raise ValueError(tr("Uzupełnij adres i nazwę modelu (Ustawienia → Model sieciowy)."))
     p = urllib.parse.urlsplit(url)
     if p.scheme not in ("http", "https") or not p.hostname:
-        raise ValueError("Adres musi zaczynać się od https:// (lub http:// w sieci domowej).")
+        raise ValueError(tr("Adres musi zaczynać się od https:// (lub http:// w sieci domowej)."))
     if p.scheme == "http" and not is_local(p.hostname):
-        raise ValueError("Przez internet tylko https: klucz i kod nie mogą iść otwartym tekstem.")
+        raise ValueError(tr("Przez internet tylko https: klucz i kod nie mogą iść otwartym tekstem."))
     headers = {}
     if settings.get("key"):
         headers["Authorization"] = "Bearer " + settings["key"].strip()

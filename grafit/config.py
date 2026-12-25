@@ -6,6 +6,7 @@ import tempfile
 from pathlib import Path
 
 from .paths import config_dir
+from .i18n import tr
 
 DEFAULT_SYSTEM = (
     "You are a concise coding assistant. Answer in the language the user writes in. "
@@ -13,7 +14,7 @@ DEFAULT_SYSTEM = (
 )
 
 DEFAULT_PROFILE = {
-    "name": "Kodowanie",
+    "name": tr("Kodowanie"),
     "model_path": "",
     "ctx": 16384,
     "ngl": 99,
@@ -104,6 +105,9 @@ class Config:
             "mcp_tools": {},                 # tools each MCP server offered, for the plugin page
             "mcp_off": {},                   # MCP tools the user switched off
             "tools_on": True,
+            "seen_version": "",              # for "what is new" after an update
+            "language": "pl",                # interface: pl | en
+            "voice": {"model": "", "language": "pl"},
             "right_panel": None,             # None = shown when there is a project
             "model_memory": {},
             "model_profile": {},             # model path -> name of the profile chosen for it
@@ -209,7 +213,7 @@ class Config:
             else:
                 self.profiles.append(self.new_profile(path))
                 index = len(self.profiles) - 1
-            note = "Przywrócono zapamiętane ustawienia modelu." if mem else ""
+            note = tr("Przywrócono zapamiętane ustawienia modelu.") if mem else ""
         self.active_index = index
         self.data["model_profile"][path] = self.profiles[index]["name"]
         return note
@@ -219,7 +223,7 @@ class Config:
         active = self.active_profile()
         names = set()
         for p in drafts:
-            base, n = p["name"].strip() or "Profil", 2
+            base, n = p["name"].strip() or tr("Profil"), 2
             p["name"], p["model_path"] = base, path
             while p["name"] in names:
                 p["name"], n = "%s (%d)" % (base, n), n + 1

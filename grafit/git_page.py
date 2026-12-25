@@ -7,6 +7,7 @@ from . import gitrepo
 from .highlight import diff_line, lang_of
 from .hubparts import background, button, label
 from .rows import Switch
+from .i18n import tr
 
 GIT_ERRORS = (gitrepo.GitError, OSError)
 
@@ -34,14 +35,14 @@ class GitPage(QDialog):
         self.title = label("", "section")
         head = QHBoxLayout()
         head.addWidget(self.title, 1)
-        head.addWidget(button("↻", self.refresh, "iconbtn", "Sprawdź zmiany od nowa"))
+        head.addWidget(button("↻", self.refresh, "iconbtn", tr("Sprawdź zmiany od nowa")))
         v.addLayout(head)
         row = QHBoxLayout()
         self.branch_box = QComboBox()
-        self.branch_box.setToolTip("Przełącz gałąź")
+        self.branch_box.setToolTip(tr("Przełącz gałąź"))
         self.branch_box.textActivated.connect(lambda name: self.switch(name))
         self.new_branch = QLineEdit()
-        self.new_branch.setPlaceholderText("nowa gałąź + Enter")
+        self.new_branch.setPlaceholderText(tr("nowa gałąź + Enter"))
         self.new_branch.returnPressed.connect(lambda: self.switch(self.new_branch.text(), True))
         row.addWidget(self.branch_box, 1)
         row.addWidget(self.new_branch, 1)
@@ -50,21 +51,21 @@ class GitPage(QDialog):
         self.files.currentItemChanged.connect(lambda *_: self.show_file())
         v.addWidget(self.files, 1)
         self.message = QPlainTextEdit()
-        self.message.setPlaceholderText("Opis commita, np. „Poprawka skoku gracza”")
+        self.message.setPlaceholderText(tr("Opis commita, np. „Poprawka skoku gracza”"))
         self.message.setFixedHeight(64)
         v.addWidget(self.message)
-        self.hooks = Switch("Uruchom hooki repozytorium")
-        self.hooks.setToolTip("Hooki to programy z repozytorium. Włączaj, gdy je znasz.")
+        self.hooks = Switch(tr("Uruchom hooki repozytorium"))
+        self.hooks.setToolTip(tr("Hooki to programy z repozytorium. Włączaj, gdy je znasz."))
         v.addWidget(self.hooks)
         row = QHBoxLayout()
-        self.btn_commit = button("Zapisz commit", self.commit, "primary", "Zaznaczone pliki")
-        self.btn_push = button("Wyślij", self.push, tip="git push")
-        self.btn_pull = button("Pobierz", self.pull, tip="git pull (tylko gdy da się bez scalania)")
+        self.btn_commit = button(tr("Zapisz commit"), self.commit, "primary", tr("Zaznaczone pliki"))
+        self.btn_push = button(tr("Wyślij"), self.push, tip="git push")
+        self.btn_pull = button(tr("Pobierz"), self.pull, tip=tr("git pull (tylko gdy da się bez scalania)"))
         row.addWidget(self.btn_commit, 1)
         row.addWidget(self.btn_pull)
         row.addWidget(self.btn_push)
         v.addLayout(row)
-        self.btn_init = button("Utwórz repozytorium Git", self.init, "primary")
+        self.btn_init = button(tr("Utwórz repozytorium Git"), self.init, "primary")
         v.addWidget(self.btn_init)
         self.past = label("", "muted", True)
         v.addWidget(self.past)
@@ -74,7 +75,7 @@ class GitPage(QDialog):
         top = QHBoxLayout()
         self.status = label("", "muted", True)
         top.addWidget(self.status, 1)
-        self.btn_discard = button("Cofnij zmiany w pliku", self.discard)
+        self.btn_discard = button(tr("Cofnij zmiany w pliku"), self.discard)
         top.addWidget(self.btn_discard)
         right.addLayout(top)
         self.view = QTextBrowser(objectName="about")
@@ -104,15 +105,15 @@ class GitPage(QDialog):
         self.btn_init.setVisible(bool(self.root) and not repo)
         if not self.root:
             self.title.setText("Git")
-            self.status.setText("Najpierw otwórz projekt.")
+            self.status.setText(tr("Najpierw otwórz projekt."))
             return
         if not repo:
             self.title.setText("Git")
-            self.status.setText("Ten folder nie jest jeszcze repozytorium Git.")
+            self.status.setText(tr("Ten folder nie jest jeszcze repozytorium Git."))
             return
         try:
             found = gitrepo.changes(self.root)
-            self.title.setText("%s · zmienione pliki: %d" % (gitrepo.branch(self.root), len(found)))
+            self.title.setText(tr("%s · zmienione pliki: %d") % (gitrepo.branch(self.root), len(found)))
             self.past.setText("\n".join(gitrepo.history(self.root, 6)))
             self.branch_box.clear()
             self.branch_box.addItems(gitrepo.branches(self.root) or [gitrepo.branch(self.root)])
@@ -134,11 +135,11 @@ class GitPage(QDialog):
         self.btn_commit.setEnabled(bool(found) and not self.busy)
         self.btn_discard.setEnabled(bool(found))
         if not found:
-            self.status.setText("Brak zmian od ostatniego commita.")
+            self.status.setText(tr("Brak zmian od ostatniego commita."))
 
     def show_file(self):
         rel, self.armed = self.current(), ""
-        self.btn_discard.setText("Cofnij zmiany w pliku")
+        self.btn_discard.setText(tr("Cofnij zmiany w pliku"))
         if not rel:
             return
         try:
@@ -149,7 +150,7 @@ class GitPage(QDialog):
 
     def _blocked(self) -> bool:
         if self.win.busy:
-            self.status.setText("Poczekaj, aż model skończy pracę.")
+            self.status.setText(tr("Poczekaj, aż model skończy pracę."))
         return self.win.busy
 
     def commit(self):
@@ -158,21 +159,21 @@ class GitPage(QDialog):
         try:
             done = gitrepo.commit(self.root, self.checked(), self.message.toPlainText(), self.hooks.isChecked())
         except GIT_ERRORS as e:
-            self.status.setText("Nie zapisano: %s" % e)
+            self.status.setText(tr("Nie zapisano: %s") % e)
             return
         self.message.clear()
         self.refresh()
-        self.status.setText("Zapisano commit: %s" % done)
+        self.status.setText(tr("Zapisano commit: %s") % done)
 
     def push(self):
         self.busy = True
         self.btn_push.setEnabled(False)
-        self.status.setText("Wysyłam…")
+        self.status.setText(tr("Wysyłam…"))
 
         def done(result, error):
             self.busy = False
             self.btn_push.setEnabled(True)
-            self.status.setText("Nie wysłano: %s" % error if error else "Wysłano na serwer.")
+            self.status.setText(tr("Nie wysłano: %s") % error if error else tr("Wysłano na serwer."))
         background(self, done, gitrepo.push, self.root, self.hooks.isChecked())
 
     def switch(self, name: str, create: bool = False):
@@ -182,24 +183,24 @@ class GitPage(QDialog):
             gitrepo.switch(self.root, name, create, self.hooks.isChecked())
         except GIT_ERRORS as e:
             self.refresh()
-            self.status.setText("Nie przełączono: %s" % e)
+            self.status.setText(tr("Nie przełączono: %s") % e)
             return
         self.new_branch.clear()
         self._files_changed()
-        self.status.setText("Jesteś na gałęzi %s." % name.strip())
+        self.status.setText(tr("Jesteś na gałęzi %s.") % name.strip())
 
     def pull(self):
         if self._blocked():
             return
         self.busy = True
         self.btn_pull.setEnabled(False)
-        self.status.setText("Pobieram…")
+        self.status.setText(tr("Pobieram…"))
 
         def done(result, error):
             self.busy = False
             self.btn_pull.setEnabled(True)
             self._files_changed()
-            self.status.setText("Nie pobrano: %s" % error if error else result.capitalize() + ".")
+            self.status.setText(tr("Nie pobrano: %s") % error if error else result.capitalize() + ".")
         background(self, done, gitrepo.pull, self.root, self.hooks.isChecked())
 
     def _files_changed(self):
@@ -214,15 +215,15 @@ class GitPage(QDialog):
             return
         if self.armed != rel:
             self.armed = rel
-            self.btn_discard.setText("Na pewno? Kliknij jeszcze raz")
+            self.btn_discard.setText(tr("Na pewno? Kliknij jeszcze raz"))
             return
         try:
             saved = gitrepo.discard(self.root, rel)
         except GIT_ERRORS as e:
-            self.status.setText("Nie cofnięto: %s" % e)
+            self.status.setText(tr("Nie cofnięto: %s") % e)
             return
         self.refresh()
-        self.status.setText("Cofnięto %s.%s" % (rel, " Kopia: %s" % saved if saved else ""))
+        self.status.setText(tr("Cofnięto %s.%s") % (rel, tr(" Kopia: %s") % saved if saved else ""))
 
     def init(self):
         try:

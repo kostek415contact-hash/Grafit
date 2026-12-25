@@ -9,6 +9,7 @@ import urllib.request
 from pathlib import Path
 
 from PyQt6.QtCore import QObject, QProcess, QTimer, pyqtSignal
+from .i18n import tr
 
 STOPPED, LOADING, READY, STOPPING, ERROR = "stopped", "loading", "ready", "stopping", "error"
 _opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -111,11 +112,11 @@ class LlamaServer(QObject):
             return
         exe = shutil.which(binary) if binary else None
         if not exe:
-            self._set(ERROR, "Nie znaleziono llama-server. Wskaż plik w Ustawieniach.")
+            self._set(ERROR, tr("Nie znaleziono llama-server. Wskaż plik w Ustawieniach."))
             return
         model = Path(profile["model_path"]).expanduser() if profile.get("model_path") else None
         if not model or not model.is_file():
-            self._set(ERROR, "Nie znaleziono pliku modelu. Wskaż go w Ustawieniach.")
+            self._set(ERROR, tr("Nie znaleziono pliku modelu. Wskaż go w Ustawieniach."))
             return
         profile = dict(profile, model_path=str(model))
         args = build_args(profile, exe)
@@ -188,10 +189,10 @@ class LlamaServer(QObject):
         if was_stopping:
             self._set(STOPPED, "")
         else:
-            self._set(ERROR, "Serwer zakończył działanie (kod %s). Sprawdź logi." % code)
+            self._set(ERROR, tr("Serwer zakończył działanie (kod %s). Sprawdź logi.") % code)
 
     def _error(self, err) -> None:
         if err == QProcess.ProcessError.FailedToStart:
             self._health.stop()
             self.proc = None
-            self._set(ERROR, "Nie udało się uruchomić llama-server.")
+            self._set(ERROR, tr("Nie udało się uruchomić llama-server."))

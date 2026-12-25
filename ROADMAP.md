@@ -56,3 +56,5 @@
       szukanie w treści i zapis czatów, tokeny w portfelu systemowym, wybór narzędzi MCP, agenci z pluginów
 - [x] 0.18.0: edycja i powtarzanie odpowiedzi, nazwy czatów, skróty, kolorowanie składni, Git pull i gałęzie,
       błędy z trybu Play, instrukcja w aplikacji, kopia zapasowa
+- [x] 0.19.0: karta „Nowa wersja / Co nowego”, tryb planu, punkty przywracania, indeks kodu, terminal,
+      dyktowanie, interfejs po angielsku, dokumentacja w `docs/`

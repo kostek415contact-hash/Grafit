@@ -8,6 +8,7 @@ from PyQt6.QtWidgets import (QCheckBox, QFrame, QSpinBox, QHBoxLayout, QLabel, Q
 
 from .rows import Combo, Form
 from .props import find_blender
+from .i18n import tr
 
 
 class PathField(QWidget):
@@ -22,7 +23,7 @@ class PathField(QWidget):
         self.lay.setContentsMargins(0, 0, 0, 0)
         row = QHBoxLayout()
         row.addWidget(edit, 1)
-        self.button = QPushButton("Przeglądaj")
+        self.button = QPushButton(tr("Przeglądaj"))
         self.button.clicked.connect(self.toggle)
         row.addWidget(self.button)
         self.row = row
@@ -154,7 +155,7 @@ class TaskCard(QFrame):
         super().__init__(objectName="tasks")
         v = QVBoxLayout(self)
         v.setContentsMargins(12, 6, 12, 6)
-        self.head = QPushButton("Zadania", objectName="nav")
+        self.head = QPushButton(tr("Zadania"), objectName="nav")
         self.head.clicked.connect(lambda: self.list.setVisible(not self.list.isVisible()))
         v.addWidget(self.head)
         self.list = QListWidget()
@@ -174,7 +175,7 @@ class TaskCard(QFrame):
             self.list.addItem(it)
         self.list.blockSignals(False)
         self.list.setFixedHeight(min(150, 32 * len(tasks) + 4))
-        self.head.setText("Zadania z ROADMAP.md · %d/%d  ▾" % (sum(d for _, d, _ in tasks), len(tasks)))
+        self.head.setText(tr("Zadania z ROADMAP.md · %d/%d  ▾") % (sum(d for _, d, _ in tasks), len(tasks)))
         self.setVisible(bool(tasks))
 
     def _changed(self, item):
@@ -223,16 +224,16 @@ class ContextPanel(QWidget):
         self.cfg = cfg
         form = Form(self)
         self.mode = Combo()
-        self.mode.addItem("Automatycznie", "auto")
-        self.mode.addItem("Tylko ręcznie (przycisk „Streść”)", "manual")
+        self.mode.addItem(tr("Automatycznie"), "auto")
+        self.mode.addItem(tr("Tylko ręcznie (przycisk „Streść”)"), "manual")
         self.mode.setCurrentIndex(max(0, self.mode.findData(cfg.data["compact_mode"])))
         self.at = QSpinBox()
         self.at.setRange(40, 95)
-        self.at.setSuffix(" % kontekstu")
+        self.at.setSuffix(tr(" % kontekstu"))
         self.at.setValue(int(cfg.data["compact_at"]))
-        form.addRow("Kompakcja", self.mode)
-        form.addRow("Próg automatycznej", self.at)
-        info = QLabel("Starsza część czatu jest zastępowana dla modelu streszczeniem. Na ekranie i na dysku zostaje całość.")
+        form.addRow(tr("Kompakcja"), self.mode)
+        form.addRow(tr("Próg automatycznej"), self.at)
+        info = QLabel(tr("Starsza część czatu jest zastępowana dla modelu streszczeniem. Na ekranie i na dysku zostaje całość."))
         info.setWordWrap(True)
         form.addRow(info)
         self.mode.currentIndexChanged.connect(self._save)
@@ -252,19 +253,19 @@ class ToolsPanel(QWidget):
         self.cfg = cfg
         v = Form(self)
         self.blender = QLineEdit(cfg.data.get("blender", ""))
-        v.addRow("Blender", PathField(self.blender), "Puste pole: wykryj automatycznie.")
+        v.addRow("Blender", PathField(self.blender), tr("Puste pole: wykryj automatycznie."))
         self.found = QLabel("", objectName="muted")
         self.found.setWordWrap(True)
         v.addRow(self.found)
         self.blender.textChanged.connect(self._save)
         self.comfy = QLineEdit(cfg.data.get("comfy_dir", ""))
-        v.addRow("Folder ComfyUI", PathField(self.comfy, directories=True), "Puste pole: ~/ComfyUI.")
+        v.addRow(tr("Folder ComfyUI"), PathField(self.comfy, directories=True), tr("Puste pole: ~/ComfyUI."))
         self.comfy.textChanged.connect(self._save)
         self._show()
 
     def _show(self):
         path = find_blender(self.cfg.data.get("blender", ""))
-        self.found.setText("Używany: %s" % path if path else "Nie znaleziono Blendera. Zainstaluj go albo wskaż plik.")
+        self.found.setText(tr("Używany: %s") % path if path else tr("Nie znaleziono Blendera. Zainstaluj go albo wskaż plik."))
 
     def _save(self, *_):
         self.cfg.data["blender"] = self.blender.text().strip()
@@ -281,19 +282,19 @@ class InternetPanel(QWidget):
         self.cfg, web = cfg, cfg.data["web"]
         v = Form(self)
         self.mode = Combo()
-        for label, value in (("Wyłączony", "off"), ("Pytaj o każde zapytanie", "ask"),
-                             ("Tylko dozwolone domeny (bez pytania)", "allowed")):
+        for label, value in ((tr("Wyłączony"), "off"), (tr("Pytaj o każde zapytanie"), "ask"),
+                             (tr("Tylko dozwolone domeny (bez pytania)"), "allowed")):
             self.mode.addItem(label, value)
         self.mode.setCurrentIndex(max(0, self.mode.findData(web.get("mode"))))
-        v.addRow("Dostęp do internetu", self.mode, "Czy model może szukać i czytać strony.")
+        v.addRow(tr("Dostęp do internetu"), self.mode, tr("Czy model może szukać i czytać strony."))
         self.allowed = QLineEdit(", ".join(web.get("allowed", [])))
         self.allowed.setPlaceholderText("docs.python.org, docs.unity3d.com, github.com")
-        v.addRow("Dozwolone domeny", self.allowed, "Po przecinku.")
+        v.addRow(tr("Dozwolone domeny"), self.allowed, tr("Po przecinku."))
         self.searx = QLineEdit(web.get("searx", ""))
         self.searx.setPlaceholderText("http://127.0.0.1:8888")
-        v.addRow("Własny SearXNG", self.searx, "Puste pole: DuckDuckGo.")
-        info = QLabel("Zapytania i adresy opuszczają komputer. Po skorzystaniu z sieci w czacie zmiany w plikach "
-                      "i testy zawsze wymagają Twojej zgody.")
+        v.addRow(tr("Własny SearXNG"), self.searx, tr("Puste pole: DuckDuckGo."))
+        info = QLabel(tr("Zapytania i adresy opuszczają komputer. Po skorzystaniu z sieci w czacie zmiany w plikach "
+                      "i testy zawsze wymagają Twojej zgody."))
         info.setWordWrap(True)
         v.addRow(info)
         self.mode.currentIndexChanged.connect(self._save)
@@ -322,12 +323,12 @@ class RemotePanel(QWidget):
         self.context.setRange(2048, 2_000_000)
         self.context.setSingleStep(1024)
         self.context.setValue(int(r.get("context", 32768)))
-        for label, w in (("Adres API", self.url), ("Nazwa modelu", self.model), ("Klucz API", self.key),
-                         ("Kontekst (tokeny)", self.context)):
+        for label, w in ((tr("Adres API"), self.url), (tr("Nazwa modelu"), self.model), (tr("Klucz API"), self.key),
+                         (tr("Kontekst (tokeny)"), self.context)):
             form.addRow(label, w)
-        info = QLabel("Przełącznik „Lokalny / Sieciowy” pojawi się przy polu czatu. W trybie sieciowym treść czatu "
+        info = QLabel(tr("Przełącznik „Lokalny / Sieciowy” pojawi się przy polu czatu. W trybie sieciowym treść czatu "
                       "i czytane pliki są wysyłane na ten serwer. Klucz zapisuje się w pliku konfiguracji "
-                      "(dostęp tylko dla Twojego konta), bez szyfrowania.")
+                      "(dostęp tylko dla Twojego konta), bez szyfrowania."))
         info.setWordWrap(True)
         form.addRow(info)
         for w in (self.url, self.model, self.key):

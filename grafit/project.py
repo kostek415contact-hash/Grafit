@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 from .config import atomic_write_json
+from .i18n import tr
 
 
 class ToolError(Exception):
@@ -145,7 +146,7 @@ class Project:
     def __init__(self, root, rules: dict | None = None):
         self.root = Path(os.path.realpath(os.path.expanduser(str(root))))
         if not self.root.is_dir():
-            raise ValueError("Nie jest folderem: %s" % root)
+            raise ValueError(tr("Nie jest folderem: %s") % root)
         old = self.root / ".kod"
         if old.is_dir() and not old.is_symlink() and not (self.root / ".grafit").exists():
             try:
@@ -172,7 +173,7 @@ class Project:
         if is_unity(self.root):
             v = unity_version(find_unity_root(self.root))
             return "Unity " + v if v else "Unity"
-        return ", ".join(detect_stacks(self.root)[0]) or "zwykły folder"
+        return ", ".join(detect_stacks(self.root)[0]) or tr("zwykły folder")
 
     @property
     def rules_path(self) -> Path:

@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import (QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, 
                              QVBoxLayout, QWidget)
 
 from . import server as srv, sysstats, theme
+from .i18n import tr
 
 ACCENT, WARM, GREEN, TRACK = "#6f8fb0", "#c9ab72", "#8fb89a", "#303030"
 RANGES = (("1 min", 60), ("5 min", 300), ("15 min", 900))
@@ -190,9 +191,9 @@ class MonitorPage(QDialog):
         v.setSpacing(10)
 
         head = QHBoxLayout()
-        self.live = _label("● Na żywo", "pill")
+        self.live = _label(tr("● Na żywo"), "pill")
         head.addWidget(self.live)
-        head.addWidget(_label("Sprzęt i model na tym komputerze."))
+        head.addWidget(_label(tr("Sprzęt i model na tym komputerze.")))
         head.addStretch(1)
         self.ranges = []
         for name, seconds in RANGES:
@@ -200,11 +201,11 @@ class MonitorPage(QDialog):
             b.clicked.connect(lambda _=False, s=seconds: self.set_range(s))
             head.addWidget(b)
             self.ranges.append(b)
-        self.btn_pause = QPushButton("Pauza", checkable=True)
+        self.btn_pause = QPushButton(tr("Pauza"), checkable=True)
         self.btn_pause.clicked.connect(self.toggle_pause)
         head.addWidget(self.btn_pause)
-        self.btn_diag = QPushButton("Diagnostyka")
-        self.btn_diag.setToolTip("Programy na karcie, hibernacja, pomiar profilu i statystyki")
+        self.btn_diag = QPushButton(tr("Diagnostyka"))
+        self.btn_diag.setToolTip(tr("Programy na karcie, hibernacja, pomiar profilu i statystyki"))
         self.btn_diag.clicked.connect(lambda _=False: win.open_diagnostics())
         head.addWidget(self.btn_diag)
         v.addLayout(head)
@@ -224,8 +225,8 @@ class MonitorPage(QDialog):
         b.addWidget(self.speed)
         tiles = QHBoxLayout()
         self.tiles = {}
-        for key, title in (("gen", "Generowanie"), ("prompt", "Czytanie promptu"),
-                           ("first", "Pierwszy token"), ("requests", "Zapytania")):
+        for key, title in (("gen", tr("Generowanie")), ("prompt", tr("Czytanie promptu")),
+                           ("first", tr("Pierwszy token")), ("requests", tr("Zapytania"))):
             col = QVBoxLayout()
             col.addWidget(_label(title))
             value = _label("—", "bignum")
@@ -239,9 +240,9 @@ class MonitorPage(QDialog):
 
         grid = QGridLayout()
         grid.setSpacing(10)
-        box, b, self.cpu_head = _card("Procesor")
+        box, b, self.cpu_head = _card(tr("Procesor"))
         self.cpu_value = _label("—", "bignum")
-        self.cpu_name = _label(sysstats.cpu_name() or "%d rdzeni" % (os.cpu_count() or 1), wrap=True)
+        self.cpu_name = _label(sysstats.cpu_name() or tr("%d rdzeni") % (os.cpu_count() or 1), wrap=True)
         self.cores = Cores()
         self.cpu_chart = Chart(maximum=100, height=40)
         for w in (self.cpu_value, self.cpu_name, self.cores, self.cpu_chart):
@@ -249,7 +250,7 @@ class MonitorPage(QDialog):
         b.addStretch(1)
         grid.addWidget(box, 0, 0)
 
-        box, b, self.mem_head = _card("Pamięć")
+        box, b, self.mem_head = _card(tr("Pamięć"))
         self.mem_value = _label("—", "bignum")
         self.mem_free = _label()
         self.mem_bar = Bar()
@@ -262,9 +263,9 @@ class MonitorPage(QDialog):
         b.addStretch(1)
         grid.addWidget(box, 0, 1)
 
-        box, b, self.gpu_head = _card("Karta graficzna")
+        box, b, self.gpu_head = _card(tr("Karta graficzna"))
         self.gpu_value = _label("—", "bignum")
-        self.gpu_info = _label("Odczytuję…", wrap=True)
+        self.gpu_info = _label(tr("Odczytuję…"), wrap=True)
         self.vram = _label()
         self.vram_bar = Bar()
         self.gpu_chart = Chart(maximum=100, height=40)
@@ -273,7 +274,7 @@ class MonitorPage(QDialog):
         b.addStretch(1)
         grid.addWidget(box, 0, 2)
 
-        box, b, _ = _card("Dysk i sieć")
+        box, b, _ = _card(tr("Dysk i sieć"))
         self.drive = _label(wrap=True)
         self.drive_bar = Bar()
         self.disk = _label()
@@ -290,12 +291,12 @@ class MonitorPage(QDialog):
 
         low = QHBoxLayout()
         low.setSpacing(10)
-        box, b, _ = _card("Okno kontekstu")
+        box, b, _ = _card(tr("Okno kontekstu"))
         self.donut = Donut()
         b.addWidget(self.donut, 0, Qt.AlignmentFlag.AlignHCenter)
         self.ctx_rows = {}
-        for key, title, color in (("cache_n", "Z pamięci podręcznej", ACCENT), ("prompt_n", "Nowy prompt", WARM),
-                                  ("predicted_n", "Odpowiedź", GREEN), ("free", "Wolne", "#8f8f8f")):
+        for key, title, color in (("cache_n", tr("Z pamięci podręcznej"), ACCENT), ("prompt_n", tr("Nowy prompt"), WARM),
+                                  ("predicted_n", tr("Odpowiedź"), GREEN), ("free", tr("Wolne"), "#8f8f8f")):
             line = QHBoxLayout()
             dot = QLabel("●")
             dot.setStyleSheet("color: %s; font-size: 10px" % theme.c(color))
@@ -308,7 +309,7 @@ class MonitorPage(QDialog):
         b.addStretch(1)
         box.setFixedWidth(270)
         low.addWidget(box)
-        box, b, _ = _card("Ostatnie zapytania")
+        box, b, _ = _card(tr("Ostatnie zapytania"))
         self.recent = QLabel("")
         self.recent.setTextFormat(Qt.TextFormat.RichText)
         self.recent.setWordWrap(True)
@@ -340,7 +341,7 @@ class MonitorPage(QDialog):
 
     def toggle_pause(self):
         self.paused = self.btn_pause.isChecked()
-        self.live.setText("● Wstrzymany" if self.paused else "● Na żywo")
+        self.live.setText(tr("● Wstrzymany") if self.paused else tr("● Na żywo"))
         self._times = self._io = None             # no averaging over the pause
         self._chunks = self.win.chunks
 
@@ -371,27 +372,27 @@ class MonitorPage(QDialog):
     def _model(self, dt):
         win = self.win
         if win.use_remote:
-            name = "Model sieciowy"
+            name = tr("Model sieciowy")
         elif win.server.state in (srv.LOADING, srv.READY) and win.launched:
             name = os.path.basename(win.launched.get("model_path") or "model")
         else:
-            name = "Żaden model nie jest wczytany"
+            name = tr("Żaden model nie jest wczytany")
         self.model.setText(name)
         # chunks restart from zero with every answer
         new = win.chunks - self._chunks if win.chunks >= self._chunks else win.chunks
         self._chunks = win.chunks
         now_tps = new / dt if win.worker is not None else 0.0
         self.speed.push(now_tps)
-        self.scale.setText("skala do %.0f tok/s" % self.speed.top())
+        self.scale.setText(tr("skala do %.0f tok/s") % self.speed.top())
         last = win.requests[-1] if win.requests else None
         value, note = self.tiles["gen"]
         if win.worker is not None:
             value.setText("%.1f" % now_tps)
-            note.setText("tok/s teraz")
+            note.setText(tr("tok/s teraz"))
         else:
             value.setText("%.1f" % last["gen_tps"] if last and last["gen_tps"] else "—")
-            note.setText("tok/s, ostatnia odpowiedź" if last else "")
-        for key, field, fmt, unit in (("prompt", "prompt_tps", "%.0f", "tok/s"), ("first", "first_s", "%.2f", "sekundy")):
+            note.setText(tr("tok/s, ostatnia odpowiedź") if last else "")
+        for key, field, fmt, unit in (("prompt", "prompt_tps", "%.0f", "tok/s"), ("first", "first_s", "%.2f", tr("sekundy"))):
             value, note = self.tiles[key]
             value.setText(fmt % last[field] if last and last[field] else "—")
             note.setText(unit if last and last[field] else "")
@@ -402,7 +403,7 @@ class MonitorPage(QDialog):
         self._times = times
         temp = sysstats.cpu_temp()
         try:
-            load = "obciążenie %.2f" % os.getloadavg()[0]
+            load = tr("obciążenie %.2f") % os.getloadavg()[0]
         except OSError:
             load = ""
         self.cpu_head.setText(("%.0f °C · " % temp if temp else "") + load)
@@ -419,12 +420,12 @@ class MonitorPage(QDialog):
         proc = self.win.server.proc
         model = sysstats.process_rss(int(proc.processId())) if proc is not None and proc.processId() else 0.0
         other = max(0.0, m["used"] - ours - model)
-        self.mem_head.setText("zajęte %.0f%%" % (100 * m["used"] / m["total"]))
+        self.mem_head.setText(tr("zajęte %.0f%%") % (100 * m["used"] / m["total"]))
         self.mem_value.setText("%.1f / %.1f GiB" % (m["used"], m["total"]))
-        self.mem_free.setText("Dostępne %.1f GiB" % m["available"])
+        self.mem_free.setText(tr("Dostępne %.1f GiB") % m["available"])
         t = m["total"]
         self.mem_bar.set((ours / t, ACCENT), (model / t, GREEN), (other / t, WARM))
-        self.mem_parts.setText("Grafit %.2f · model %.2f · inne %.2f GiB" % (ours, model, other))
+        self.mem_parts.setText(tr("Grafit %.2f · model %.2f · inne %.2f GiB") % (ours, model, other))
         self.swap.setText("Swap %.2f / %.2f GiB" % (m["swap_used"], m["swap_total"]))
         self.swap_bar.set((m["swap_used"] / m["swap_total"] if m["swap_total"] else 0, "#a9737a"))
         self.mem_chart.push(100 * m["used"] / m["total"])
@@ -435,10 +436,10 @@ class MonitorPage(QDialog):
         self._io = io
         d = sysstats.drive(self.win.cfg.data["models_dir"])
         if d:
-            self.drive.setText("Dysk z modelami: %.0f z %.0f GB wolne" % d)
+            self.drive.setText(tr("Dysk z modelami: %.0f z %.0f GB wolne") % d)
             self.drive_bar.set(((d[1] - d[0]) / d[1] if d[1] else 0, ACCENT))
-        self.disk.setText("Odczyt %s · zapis %s" % (sysstats.rate(rates[0]), sysstats.rate(rates[1])))
-        self.net.setText("Pobieranie %s\nWysyłanie %s" % (sysstats.rate(rates[2]), sysstats.rate(rates[3])))
+        self.disk.setText(tr("Odczyt %s · zapis %s") % (sysstats.rate(rates[0]), sysstats.rate(rates[1])))
+        self.net.setText(tr("Pobieranie %s\nWysyłanie %s") % (sysstats.rate(rates[2]), sysstats.rate(rates[3])))
         self.disk_chart.push(rates[0] + rates[1])
         self.net_chart.push(rates[2] + rates[3])
 
@@ -476,13 +477,13 @@ class MonitorPage(QDialog):
                 return 0.0
         if len(parts) != 6:
             self.gpu_value.setText("—")
-            self.gpu_info.setText("Brak odczytu (nvidia-smi).")
+            self.gpu_info.setText(tr("Brak odczytu (nvidia-smi)."))
             return
         name, util, temp, power = parts[0], num(parts[1]), num(parts[2]), num(parts[3])
         used, total = num(parts[4]) / 1024, num(parts[5]) / 1024
         self.gpu_head.setText(name.replace("NVIDIA ", "").replace("GeForce ", ""))
         self.gpu_value.setText("%.0f %%" % util)
-        self.gpu_info.setText("%.0f °C · %.0f W%s" % (temp, power, " · karta się grzeje" if temp >= 80 else ""))
+        self.gpu_info.setText("%.0f °C · %.0f W%s" % (temp, power, tr(" · karta się grzeje") if temp >= 80 else ""))
         self.vram.setText("VRAM %.2f / %.2f GiB" % (used, total))
         self.vram_bar.set((used / total if total else 0, ACCENT))
         self.gpu_chart.push(util)
@@ -496,13 +497,13 @@ class MonitorPage(QDialog):
         inside = [r for r in win.requests if r["t"] >= since]
         value, note = self.tiles["requests"]
         value.setText(str(len(inside)))
-        note.setText("%d tokenów odpowiedzi" % sum(r["predicted_n"] for r in inside))
+        note.setText(tr("%d tokenów odpowiedzi") % sum(r["predicted_n"] for r in inside))
         rows = ["<tr><td>%s</td><td>%s</td><td align=right>%d → %d</td><td align=right>%s</td></tr>"
                 % (time.strftime("%H:%M:%S", time.localtime(r["t"])), html.escape(r["title"][:48]),
                    r["prompt_n"] + r["cache_n"], r["predicted_n"],
                    "%.1f tok/s" % r["gen_tps"] if r["gen_tps"] else "—") for r in list(win.requests)[::-1][:8]]
         self.recent.setText('<table width="100%%" cellpadding="4">%s</table>' % "".join(rows) if rows
-                            else "Czaty pojawią się tutaj, gdy będą działać.")
+                            else tr("Czaty pojawią się tutaj, gdy będą działać."))
         last = win.requests[-1] if win.requests else None
         total = last["ctx"] if last else 0
         parts = [(last[k] if last else 0, c) for k, c in (("cache_n", ACCENT), ("prompt_n", WARM),

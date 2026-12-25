@@ -19,6 +19,7 @@ def main() -> int:
     win = MainWindow(cfg, SessionStore())
     win.show()
     win.start_tray()
+    win.show_whats_new()
     if len(sys.argv) > 1:
         win.open_project(sys.argv[1])
     if win.cfg.data.get("check_updates", True):
