@@ -86,7 +86,7 @@ def check(cfg: dict) -> list:
         rows.append(_program("ComfyUI", folder, tr("wskaż folder w Ustawieniach"), tr("obrazy")))
     rows.append(_program("WebEngine", uimode.engine_available(), uimode.INSTALL_HINT, tr("podgląd makiet UI")))
     rows.append(_program(tr("nagrywanie"), voice.recorder(), "sudo dnf install pipewire-utils", tr("mikrofon")))
-    rows.append(_program("whisper.cpp", voice.binary(), "sudo dnf install whisper-cpp", tr("dyktowanie")))
+    rows.append(_program("whisper.cpp", voice.engine(), "sudo dnf install python3-pywhispercpp", tr("dyktowanie")))
     rows.append(_program(tr("model mowy"), voice.model(cfg.get("voice", {}).get("model", "")),
                          tr("Więcej → Dyktowanie → Pobierz"), tr("dyktowanie")))
     log = unitycheck.log_path("")

@@ -6,7 +6,7 @@ W aplikacji skróconą instrukcję otwiera **F1**. [English version](manual.en.m
 - Fedora, Python 3.10+, `python3-pyqt6`.
 - `llama-server` (llama.cpp) i model w formacie GGUF. Grafit sam szuka obu.
 - Dodatkowo, według potrzeb: `git`, `bubblewrap` (piaskownica), `libsecret` (tokeny), KiCad 8+ (ERC/DRC),
-  ComfyUI (obrazy), Blender (propy), `whisper-cpp` i `pipewire-utils` (dyktowanie).
+  ComfyUI (obrazy), Blender (propy), `python3-pywhispercpp` i `pipewire-utils` (dyktowanie).
 
 ## Pierwsze kroki
 1. Kliknij **Wybierz model** przy polu czatu i wskaż model. Wczyta się sam.
@@ -44,7 +44,7 @@ Zwykłe polecenia w folderze projektu. Model nie ma do niego dostępu. **Przeka�
 do pola czatu. Programy, które o coś pytają (np. `sudo`), tu nie zadziałają.
 
 ## Dyktowanie
-1. `sudo dnf install whisper-cpp pipewire-utils`
+1. `sudo dnf install python3-pywhispercpp pipewire-utils`
 2. **Więcej → Dyktowanie → Pobierz model mowy** (ok. 500 MB).
 3. Kliknij mikrofon, mów, kliknij ponownie. Sprawdź tekst i wyślij.
 

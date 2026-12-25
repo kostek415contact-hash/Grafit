@@ -7,7 +7,7 @@ The language is chosen in **Settings → Appearance** and applies after a restar
 - Fedora, Python 3.10+, `python3-pyqt6`.
 - `llama-server` (llama.cpp) and a GGUF model. Grafit looks for both.
 - Optional: `git`, `bubblewrap` (sandbox), `libsecret` (tokens), KiCad 8+ (ERC/DRC), ComfyUI (images),
-  Blender (props), `whisper-cpp` and `pipewire-utils` (dictation).
+  Blender (props), `python3-pywhispercpp` and `pipewire-utils` (dictation).
 
 ## First steps
 1. Click **Choose model** by the chat box. The model loads by itself.
@@ -33,7 +33,7 @@ Models are downloaded in the **Model hub**. The gear next to a model opens its s
 - The Terminal page is yours; the model has no access to it. Programs that ask questions do not work there.
 
 ## Dictation
-`sudo dnf install whisper-cpp pipewire-utils`, then **More → Dictation** and download the speech model.
+`sudo dnf install python3-pywhispercpp pipewire-utils`, then **More → Dictation** and download the speech model.
 Recordings stay on your computer and are deleted after transcription.
 
 ## Shortcuts

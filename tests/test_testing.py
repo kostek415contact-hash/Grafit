@@ -98,3 +98,18 @@ def test_cut_off_download_is_refused(monkeypatch):
     with pytest.raises(RuntimeError):
         voice.download_model()
     assert voice.model() is None and not list(voice.models_dir().glob("*.part"))
+
+
+def test_dictation_through_python_bindings(tmp_path, monkeypatch):
+    pkg = tmp_path / "lib" / "pywhispercpp"
+    pkg.mkdir(parents=True)
+    (pkg / "__init__.py").write_text("")
+    (pkg / "model.py").write_text(
+        "class Seg:\n    text = ' zażółć '\n\n\nclass Model:\n    def __init__(self, path, **kw): pass\n"
+        "    def transcribe(self, path, language): return [Seg(), Seg()]\n")
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path / "lib"))
+    monkeypatch.syspath_prepend(str(tmp_path / "lib"))
+    monkeypatch.setattr(voice, "binary", lambda: None)
+    sound = tmp_path / "a.wav"
+    sound.write_bytes(b"x" * 8000)
+    assert voice.transcribe(sound, tmp_path / "m.bin", "pl") == "zażółć zażółć" and not sound.exists()

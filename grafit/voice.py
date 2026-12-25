@@ -1,9 +1,11 @@
 """Dictation on your computer: record the microphone, turn it into text with whisper.cpp.
 The recording is deleted right after."""
+import importlib.util
 import os
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.request
@@ -27,8 +29,32 @@ def recorder():
     return None
 
 
+# Fedora's whisper-cpp package has only libraries; the program comes through its Python bindings.
+# Run apart from the window, so the memory is freed and a crash in the library cannot close Grafit.
+BINDINGS = """import sys
+from pywhispercpp.model import Model
+options = dict(redirect_whispercpp_logs_to=None, print_progress=False, print_realtime=False)
+try:
+    model = Model(sys.argv[1], context_params={"use_gpu": False}, **options)
+except TypeError:
+    model = Model(sys.argv[1], **options)
+text = " ".join(s.text.strip() for s in model.transcribe(sys.argv[2], language=sys.argv[3]))
+sys.stdout.buffer.write(text.encode("utf-8", "replace"))
+"""
+
+
 def binary():
     return next((shutil.which(n) for n in BINARIES if shutil.which(n)), None)
+
+
+def engine() -> list:
+    """The command that turns (model, recording, language) into text; [] when nothing can."""
+    if binary():
+        return [binary()]
+    importlib.invalidate_caches()                      # it may have been installed a moment ago
+    if importlib.util.find_spec("pywhispercpp"):
+        return [sys.executable, "-c", BINDINGS]
+    return []
 
 
 def models_dir() -> Path:
@@ -48,8 +74,8 @@ def missing(configured: str = "") -> list:
     out = []
     if not recorder():
         out.append(tr("program do nagrywania (sudo dnf install pipewire-utils)"))
-    if not binary():
-        out.append("whisper.cpp (sudo dnf install whisper-cpp)")
+    if not engine():
+        out.append("whisper.cpp (sudo dnf install python3-pywhispercpp)")
     if not model(configured):
         out.append(tr("model mowy (przycisk „Pobierz model” na tej stronie)"))
     return out
@@ -82,8 +108,12 @@ def transcribe(path: Path, model_file: Path, language: str = "pl") -> str:
     try:
         if not path.is_file() or path.stat().st_size < 4000:
             raise RuntimeError(tr("nagranie jest puste, sprawdź mikrofon"))
-        r = subprocess.run([binary(), "-m", str(model_file), "-f", str(path), "-l", language, "-nt", "-np", "-ng"],
-                           capture_output=True, timeout=600, stdin=subprocess.DEVNULL)
+        command = engine()
+        if len(command) > 1:
+            command += [str(model_file), str(path), language]
+        else:
+            command += ["-m", str(model_file), "-f", str(path), "-l", language, "-nt", "-np", "-ng"]
+        r = subprocess.run(command, capture_output=True, timeout=600, stdin=subprocess.DEVNULL)
         if r.returncode:
             lines = r.stderr.decode("utf-8", "replace").strip().splitlines()
             raise RuntimeError(lines[-1][-200:] if lines else tr("whisper: błąd %d") % r.returncode)

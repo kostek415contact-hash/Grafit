@@ -10,7 +10,7 @@ Recommends: python3-pyqt6-webengine
 Recommends: bubblewrap
 Recommends: git
 Recommends: libsecret
-Suggests:   whisper-cpp
+Recommends: python3-pywhispercpp
 Obsoletes:  kod-lokalny < 1.0
 
 %description

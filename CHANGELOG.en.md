@@ -1,5 +1,8 @@
 # Grafit changes
 
+## 0.19.3
+- Dictation works with the python3-pywhispercpp package (Fedora's whisper-cpp has no program)
+
 ## 0.19.2
 - Dictation: download progress bar, Stop, no more double downloads
 

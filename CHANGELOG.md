@@ -1,5 +1,8 @@
 # Zmiany w Grafit
 
+## 0.19.3
+- Dyktowanie działa z pakietem python3-pywhispercpp (whisper-cpp z Fedory nie ma programu)
+
 ## 0.19.2
 - Dyktowanie: pasek postępu pobierania, „Przerwij”, koniec z podwójnym pobieraniem
 
