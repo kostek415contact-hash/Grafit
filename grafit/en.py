@@ -823,7 +823,7 @@ EN = {
         'Nothing to summarise yet or the model is not running.',
     'Nie ma jeszcze projektów. Kliknij „+ Dodaj folder”.':
         'No projects yet. Click "+ Add folder".',
-    'Nie masz jeszcze modeli GGUF. Pobierz któryś w zakładce „Do pobrania”.':
+    'Nie masz jeszcze modeli GGUF. Pobierz któryś w zakładce „Odkrywaj”.':
         'You have no GGUF models yet. Download one in the "Discover" tab.',
     'Nie masz jeszcze pluginów z centrum. Zajrzyj do „Odkrywaj”.':
         'You have no plugins from the hub yet. Look in "Discover".',
@@ -2371,4 +2371,7 @@ EN = {
         'Refresh the model list',
     'Centrum modeli obrazów':
         'Image model centre',
+    'Usuń z dysku': 'Delete from disk',
+    'Usunąć %s z dysku (%.1f GB)? Tego nie da się cofnąć.': 'Delete %s from disk (%.1f GB)? This cannot be undone.',
+    'Nie usunąłem: %s': 'Not deleted: %s',
 }

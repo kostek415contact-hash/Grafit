@@ -52,3 +52,6 @@ With 230 V nets only the parts are placed.
 ## Images
 **Create**: describe the picture in English and click **Generate**. **Models**: the image model centre (Hugging Face);
 these are not the chat models. **Use** selects a model and sets a fitting size, steps and CFG.
+
+## Deleting models
+**On this computer** → the bin icon on a model → **Delete**. The file is removed from disk for good.

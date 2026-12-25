@@ -9,6 +9,7 @@ from PyQt6.QtWidgets import (QComboBox, QDialog, QFrame, QGridLayout, QHBoxLayou
 
 from .discovery import find_mmproj
 from .i18n import tr
+from .icons import icon
 
 QUANT = re.compile(r"(?i)(?:^|[-_.])((?:UD-)?(?:IQ\d\w*|Q\d\w*|BF16|F16|F32))(?=$|[-.])")
 SIZE = re.compile(r"(?<![A-Za-z0-9.])(\d+(?:\.\d+)?[BM])(?![A-Za-z0-9])", re.I)
@@ -99,14 +100,48 @@ class Segmented(QFrame):
             b.setChecked(i == index)
 
 
+class ConfirmBar(QFrame):
+    """"Delete this?" inside the page, not in a window of its own."""
+
+    def __init__(self):
+        super().__init__(objectName="modelcard")
+        h = QHBoxLayout(self)
+        h.setContentsMargins(12, 8, 10, 8)
+        self.text = _label("")
+        self.text.setWordWrap(True)
+        h.addWidget(self.text, 1)
+        self.yes = QPushButton(tr("Usuń"), objectName="danger")
+        self.no = QPushButton(tr("Anuluj"))
+        for b in (self.yes, self.no):
+            b.setAutoDefault(False)
+            h.addWidget(b)
+        self.action = None
+        self.yes.clicked.connect(self._do)
+        self.no.clicked.connect(self.hide)
+        self.hide()
+
+    def ask(self, text: str, action):
+        self.text.setText(text)
+        self.action = action
+        self.show()
+
+    def _do(self):
+        action, self.action = self.action, None
+        self.hide()
+        if action:
+            action()
+
+
 class ModelHub(QDialog):
     """Models: what can be downloaded ("Odkrywaj") and what is on this computer."""
 
-    def __init__(self, rows: list, cfg, current: str = "", parent=None, download=None, resources: list = ()):
+    def __init__(self, rows: list, cfg, current: str = "", parent=None, download=None, resources: list = (),
+                 on_delete=None):
         super().__init__(parent)
         self.cfg, self.current = cfg, current
         self.groups = group(rows)
         self.selected, self.configure = None, False
+        self.on_delete = on_delete           # path -> error text or ""
         self.on_settings = None              # set by the window: settings open here, not over the chat
         self.settings_frame = None
         outer = QVBoxLayout(self)
@@ -117,7 +152,9 @@ class ModelHub(QDialog):
         titles.addWidget(_label(tr("Modele do czatu i kodu. Modele do obrazów pobierzesz na stronie Obrazy."), "muted"))
         head.addLayout(titles)
         head.addStretch(1)
-        for text in [tr("%d na dysku") % len(self.groups)] + list(resources):
+        self.count = _label(tr("%d na dysku") % len(self.groups), "tag")
+        head.addWidget(self.count)
+        for text in resources:
             head.addWidget(_label(text, "tag"))
         outer.addLayout(head)
         bar = QHBoxLayout()
@@ -153,6 +190,8 @@ class ModelHub(QDialog):
             head.addWidget(b)
             self.toggles.append((columns, b))
         v.addLayout(head)
+        self.confirm = ConfirmBar()
+        v.addWidget(self.confirm)
         self.area = QScrollArea()
         self.area.setWidgetResizable(True)
         self.area.setFrameShape(QFrame.Shape.NoFrame)
@@ -253,7 +292,7 @@ class ModelHub(QDialog):
                 grid.addWidget(self._card(g, g["key"] in fav), i // self.columns, i % self.columns)
             v.addLayout(grid)
         if not self.groups:
-            empty = _label(tr("Nie masz jeszcze modeli GGUF. Pobierz któryś w zakładce „Do pobrania”."), "muted")
+            empty = _label(tr("Nie masz jeszcze modeli GGUF. Pobierz któryś w zakładce „Odkrywaj”."), "muted")
             empty.setWordWrap(True)
             v.addWidget(empty)
         v.addStretch(1)
@@ -323,6 +362,13 @@ class ModelHub(QDialog):
         h.addWidget(card.play)
         h.addWidget(card.star)
         h.addWidget(card.gear)
+        card.trash = None
+        if self.on_delete is not None:
+            card.trash = QPushButton("", objectName="iconbtn")
+            card.trash.setIcon(icon("trash", "#9a9a9a", 14))
+            card.trash.setToolTip(tr("Usuń z dysku"))
+            card.trash.clicked.connect(lambda: self.ask_delete(path()))
+            h.addWidget(card.trash)
         repo = variants[0].get("repo")
         if self.download is not None and repo:       # the card opens the description, ▶ runs
             card.clicked.connect(lambda: self.open_model(g))
@@ -330,6 +376,21 @@ class ModelHub(QDialog):
             card.clicked.connect(lambda: self.choose(path()))
         self.cards.append(card)
         return card
+
+    def ask_delete(self, path: str):
+        model = next(m for g in self.groups for m in g["variants"] if m["path"] == path)
+        self.confirm.ask(tr("Usunąć %s z dysku (%.1f GB)? Tego nie da się cofnąć.")
+                         % (model["name"], model["size"] / 1024 ** 3), lambda: self.delete(path))
+
+    def delete(self, path: str):
+        error = self.on_delete(path)
+        if error:
+            self.confirm.ask(tr("Nie usunąłem: %s") % error, None)
+            return
+        rows = [m for g in self.groups for m in g["variants"] if m["path"] != path]
+        self.groups = group(rows)
+        self.count.setText(tr("%d na dysku") % len(self.groups))
+        self.render_cards()
 
     def choose(self, path: str, configure: bool = False):
         self.selected, self.configure = path, configure

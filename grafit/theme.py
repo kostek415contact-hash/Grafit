@@ -128,6 +128,7 @@ QPushButton#chip { border: none; border-radius: 12px; padding: 5px 10px; color: 
 QPushButton#chip:hover { background: #333333; }
 QPushButton#chip:disabled { color: #5f5f5f; }
 QPushButton#iconbtn { border: none; border-radius: 10px; padding: 6px; }
+QPushButton#danger, #modelcard QPushButton#danger { background: #8c3b3b; color: #ffffff; border: none; }
 QLabel#title { font-size: 20px; font-weight: 600; }
 #status, #status QWidget { background: #2a2a2a; }
 #status { border-radius: 14px; }

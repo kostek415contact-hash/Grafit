@@ -8,14 +8,29 @@ import heapq
 import json
 import math
 import sys
+import time
 
 PITCH = 0.2                      # routing grid, mm
 TRACK, CLEARANCE = 0.25, 0.2
 VIA, DRILL = 0.6, 0.3
 EDGE = 0.6                       # copper to board edge
 VIA_COST, TURN_COST = 12.0, 0.2
+SLACK = 0.05                     # a diagonal cuts a little closer than its cells
+BUDGET = 150                     # seconds of routing; what is left then is for KiCad
 MAX_CELLS = 400_000
 STEPS = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1))
+
+
+def fine_pitch(footprints: list) -> bool:
+    """A chip with pads 0.5 mm apart? footprints: a list of [(number, x, y)] per part."""
+    return any(na != nb and math.hypot(ax - bx, ay - by) < 0.6
+               for pads in footprints for k, (na, ax, ay) in enumerate(pads) for nb, bx, by in pads[k + 1:])
+
+
+def use_fine_rules():
+    """Thinner tracks on a grid that 0.5 mm pads sit on; the clearance stays KiCad's 0.2 mm."""
+    global PITCH, TRACK, SLACK
+    PITCH, TRACK, SLACK = 0.25, 0.2, 0.02
 
 
 # ---------- placement
@@ -92,37 +107,79 @@ class Grid:
                 yield i, j
 
 
-def _blocked(grid: Grid, pads: list, done: list, net: str) -> tuple:
-    """(cells a track of this net may not use, cells where it may not put a via)."""
-    track, via = set(), set()
-    edge = EDGE + TRACK / 2
-    for i in range(grid.nx):
-        for j in range(grid.ny):
-            x, y = i * PITCH, j * PITCH
-            if x < edge or y < edge or x > grid.w - edge or y > grid.h - edge:
-                track.add((i, j, 0))
-                track.add((i, j, 1))
-                via.add((i, j))
-    slack = 0.05                                            # a diagonal cuts a little closer than its cells
-    for p in pads:
-        foreign = p["net"] != net or not net
-        if foreign:
-            for i, j in grid.cells(p["box"], TRACK / 2 + CLEARANCE + slack):
-                for layer in p["layers"]:
-                    track.add((i, j, layer))
-        via.update(grid.cells(p["box"], VIA / 2 + (CLEARANCE if foreign else 0.05) + slack))
-    for other, segments, vias in done:
-        if other == net:
-            continue
+class Blocked:
+    """What is in the way. Every pad and every routed net is drawn onto the grid once."""
+
+    def __init__(self, grid: Grid, pads: list, keepouts: list = ()):
+        self.grid = grid
+        self.edge_track, self.edge_via = set(), set()
+        edge = EDGE + TRACK / 2
+        for i in range(grid.nx):
+            for j in range(grid.ny):
+                x, y = i * PITCH, j * PITCH
+                if x < edge or y < edge or x > grid.w - edge or y > grid.h - edge:
+                    self.edge_track.update(((i, j, 0), (i, j, 1)))
+                    self.edge_via.add((i, j))
+        for box in keepouts:                                 # an antenna keeps copper away on both sides
+            for i, j in grid.cells(box, TRACK / 2 + SLACK):
+                self.edge_track.update(((i, j, 0), (i, j, 1)))
+            self.edge_via.update(grid.cells(box, VIA / 2 + SLACK))
+        self.pads = []                                       # (net, track cells, via cells around it)
+        for p in pads:
+            near = {(i, j, layer) for i, j in grid.cells(p["box"], TRACK / 2 + CLEARANCE + SLACK)
+                    for layer in p["layers"]}
+            self.pads.append((p["net"], near, set(grid.cells(p["box"], VIA / 2 + CLEARANCE + SLACK)),
+                              set(grid.cells(p["box"], VIA / 2 + 0.05 + SLACK))))
+        self.nets = {}                                       # net -> (track cells, via cells)
+
+    def add(self, net: str, segments: list, vias: list):
+        grid, track, via = self.grid, set(), set()
         for a, b, layer in segments:
-            track.update((i, j, layer) for i, j in grid.near_line(a, b, TRACK + CLEARANCE + slack))
-            via.update(grid.near_line(a, b, VIA / 2 + TRACK / 2 + CLEARANCE + slack))
+            track.update((i, j, layer) for i, j in grid.near_line(a, b, TRACK + CLEARANCE + SLACK))
+            via.update(grid.near_line(a, b, VIA / 2 + TRACK / 2 + CLEARANCE + SLACK))
         for c in vias:
-            for i, j in grid.near_line(c, c, VIA / 2 + TRACK / 2 + CLEARANCE + slack):
-                track.add((i, j, 0))
-                track.add((i, j, 1))
-            via.update(grid.near_line(c, c, VIA + CLEARANCE + slack))
-    return track, via
+            for i, j in grid.near_line(c, c, VIA / 2 + TRACK / 2 + CLEARANCE + SLACK):
+                track.update(((i, j, 0), (i, j, 1)))
+            via.update(grid.near_line(c, c, VIA + CLEARANCE + SLACK))
+        self.nets[net] = (track, via)
+
+    def fixed(self, net: str) -> tuple:
+        """Only what cannot be moved: the edge, keepouts and pads of other nets."""
+        track, via = set(self.edge_track), set(self.edge_via)
+        for other, near, far, own in self.pads:
+            if other != net or not net:
+                track |= near
+                via |= far
+            else:
+                via |= own
+        return track, via
+
+    def crossed(self, net: str, segments: list, vias: list) -> tuple:
+        """(other nets this path runs into, the cells where it does)."""
+        cells = set()
+        for a, b, layer in segments:
+            steps = max(abs(b[0] - a[0]), abs(b[1] - a[1]))
+            cells.update((a[0] + round((b[0] - a[0]) * k / steps), a[1] + round((b[1] - a[1]) * k / steps), layer)
+                         for k in range(steps + 1))
+        spots = set(vias)
+        nets, where = [], set()
+        for other, (track, via) in self.nets.items():
+            if other == net:
+                continue
+            hit = (cells & track) | {(i, j, layer) for i, j in spots & via for layer in (0, 1)}
+            if hit:
+                nets.append(other)
+                where |= hit
+        return nets, where
+
+    def for_net(self, net: str) -> tuple:
+        """(cells a track of this net may not use, cells where it may not put a via)."""
+        track, via = self.fixed(net)
+        for other, (t, v) in self.nets.items():
+            if other != net:
+                track |= t
+                via |= v
+        return track, via
 
 
 def _spots(grid: Grid, pad: dict) -> set:
@@ -134,12 +191,20 @@ def _spots(grid: Grid, pad: dict) -> set:
     return {(i, j, layer) for i, j in found for layer in pad["layers"]}
 
 
-def _search(grid: Grid, starts: set, goals: set, track: set, via: set):
+def _search(grid: Grid, starts: set, goals: set, track: set, via: set, dear: dict = {}):
     """Cheapest path from any start to any goal: list of (i, j, layer), or None."""
+    left, right = min(g[0] for g in goals), max(g[0] for g in goals)
+    top, bottom = min(g[1] for g in goals), max(g[1] for g in goals)
+
+    def ahead(i, j):                                         # never more than what is really left
+        dx = left - i if i < left else i - right if i > right else 0
+        dy = top - j if j < top else j - bottom if j > bottom else 0
+        return max(dx, dy) + 0.414 * min(dx, dy)
     best = {s: 0.0 for s in starts}
-    came, heap = {}, [(0.0, s, None) for s in sorted(starts)]
+    came, heap = {}, [(ahead(s[0], s[1]), 0.0, s, None) for s in sorted(starts)]
+    heapq.heapify(heap)
     while heap:
-        cost, cell, heading = heapq.heappop(heap)
+        _, cost, cell, heading = heapq.heappop(heap)
         if cost > best[cell]:
             continue
         if cell in goals:
@@ -155,13 +220,13 @@ def _search(grid: Grid, starts: set, goals: set, track: set, via: set):
                 step = (1.414 if di and dj else 1.0) + (TURN_COST if heading not in (None, (di, dj)) else 0)
                 moves.append(((a, b, layer), step, (di, dj)))
         if (i, j) not in via:
-            moves.append(((i, j, 1 - layer), VIA_COST, None))
+            moves.append(((i, j, 1 - layer), VIA_COST + 4 * dear.get((i, j, 1 - layer), 0), None))
         for nxt, step, direction in moves:
-            total = cost + step
+            total = cost + step + dear.get(nxt, 0)
             if nxt not in track and total < best.get(nxt, 1e18):
                 best[nxt] = total
                 came[nxt] = cell
-                heapq.heappush(heap, (total, nxt, direction))
+                heapq.heappush(heap, (total + ahead(nxt[0], nxt[1]), total, nxt, direction))
     return None
 
 
@@ -181,18 +246,20 @@ def _segments(path: list) -> tuple:
     return segments, vias
 
 
-def route_net(grid: Grid, pads: list, done: list, net: str):
-    """(segments, vias, stubs) joining every pad of the net, or None."""
+def route_net(grid: Grid, pads: list, blocked: Blocked, net: str, dear: dict = None):
+    """(segments, vias, stubs) joining every pad of the net, or None.
+
+    With "dear" other routes may be crossed, at that price per cell (they are then routed again)."""
     mine = [p for p in pads if p["net"] == net]
     if len(mine) < 2:
         return [], [], []
-    track, via = _blocked(grid, pads, done, net)
+    track, via = blocked.for_net(net) if dear is None else blocked.fixed(net)
     tree = _spots(grid, mine[0])
     centre = lambda p: ((p["box"][0] + p["box"][2]) / 2, (p["box"][1] + p["box"][3]) / 2)
     waiting = sorted(mine[1:], key=lambda p: math.dist(centre(p), centre(mine[0])))
     segments, vias, stubs = [], [], []
     for pad in waiting:
-        path = _search(grid, tree, _spots(grid, pad), track, via)
+        path = _search(grid, tree, _spots(grid, pad), track, via, dear or {})
         if path is None:
             return None
         s, v = _segments(path)
@@ -207,7 +274,7 @@ def route_net(grid: Grid, pads: list, done: list, net: str):
     return segments, vias, stubs
 
 
-def route(width: float, height: float, pads: list, nets: list) -> tuple:
+def route(width: float, height: float, pads: list, nets: list, keepouts: list = (), until: float = 0) -> tuple:
     """(routed: [(net, segments, vias, stubs)], names of nets left unrouted)."""
     grid = Grid(width, height)
     if grid.nx * grid.ny > MAX_CELLS:
@@ -218,22 +285,36 @@ def route(width: float, height: float, pads: list, nets: list) -> tuple:
         ys = [p["box"][1] for p in pads if p["net"] == net]
         return (max(xs) - min(xs)) + (max(ys) - min(ys)) if xs else 0
     queue = sorted(nets, key=lambda n: (n.upper().endswith("GND"), span(n)))
+    blocked = Blocked(grid, pads, keepouts)
+    routed, waiting, dropped = {}, list(queue), []
+    history = {}                                       # how often a cell was fought over
     best = None
-    for _attempt in range(6):
-        done, out, failed = [], [], []
-        for net in queue:
-            found = route_net(grid, pads, done, net)
-            if found is None:
-                failed.append(net)
+    rounds = 30 * len(queue) + 50
+    while waiting and rounds and not (until and time.monotonic() > until):
+        rounds -= 1
+        net = waiting.pop(0)
+        found = route_net(grid, pads, blocked, net)
+        if found is None:                              # push others out of the way and redo them later
+            dear = {}
+            for other, (track, _via) in blocked.nets.items():
+                for cell in track:
+                    dear[cell] = 6.0 * (1 + history.get(cell, 0))
+            found = route_net(grid, pads, blocked, net, dear)
+            if found is None:                          # its own pads cannot be reached at all
+                dropped.append(net)
                 continue
-            done.append((net, found[0], found[1]))
-            out.append((net,) + found)
-        if best is None or len(failed) < len(best[1]):
-            best = (out, failed)
-        if not failed:
-            break
-        queue = failed + [n for n in queue if n not in failed]      # the ones that did not fit go first
-    return best
+            others, where = blocked.crossed(net, found[0], found[1])
+            for cell in where:
+                history[cell] = history.get(cell, 0) + 1
+            for other in others:
+                del blocked.nets[other], routed[other]
+                waiting.append(other)
+        blocked.add(net, found[0], found[1])
+        routed[net] = (net,) + found
+        if best is None or len(routed) > len(best):
+            best = dict(routed)
+    best = best or {}
+    return [best[n] for n in queue if n in best], [n for n in queue if n not in best]
 
 
 # ---------- KiCad
@@ -266,7 +347,23 @@ def build(job: dict, target: str) -> dict:
         except TypeError:
             b = fp.GetBoundingBox(False)
         return tuple(pcbnew.ToMM(v) for v in (b.GetLeft(), b.GetTop(), b.GetRight(), b.GetBottom()))
-    shapes = {ref: outline(fp) for ref, fp in parts.items()}
+    fine = fine_pitch([[(p.GetNumber(), pcbnew.ToMM(p.GetPosition().x), pcbnew.ToMM(p.GetPosition().y))
+                        for p in fp.Pads() if p.GetNumber()] for fp in parts.values()])
+    if fine:
+        use_fine_rules()
+
+    def rule_areas(fp):
+        """Places a footprint keeps free of tracks (the antenna of a radio module)."""
+        try:
+            return [box(z) for z in fp.Zones() if z.GetIsRuleArea() and z.GetDoNotAllowTracks()]
+        except AttributeError:
+            return []
+
+    def whole(fp):
+        boxes = [outline(fp)] + rule_areas(fp)
+        return (min(b[0] for b in boxes), min(b[1] for b in boxes),
+                max(b[2] for b in boxes), max(b[3] for b in boxes))
+    shapes = {ref: whole(fp) for ref, fp in parts.items()}
     sizes = {ref: (s[2] - s[0], s[3] - s[1]) for ref, s in shapes.items()}
     sequence = order(list(parts), nets)
     wired = [n for n, nodes in nets.items() if len(nodes) > 1]
@@ -276,13 +373,19 @@ def build(job: dict, target: str) -> dict:
         centres, width, height = place(sizes, sequence, gap)
         for ref, fp in parts.items():
             s, (cx, cy) = shapes[ref], centres[ref]        # measured at (0, 0): the origin is rarely the middle
-            fp.SetPosition(point(origin[0] + cx - (s[0] + s[2]) / 2, origin[1] + cy - (s[1] + s[3]) / 2))
+            x, y = cx - (s[0] + s[2]) / 2, cy - (s[1] + s[3]) / 2
+            if fine:                                       # so that the pads fall on the grid
+                x, y = round(x / PITCH) * PITCH, round(y / PITCH) * PITCH
+            fp.SetPosition(point(origin[0] + x, origin[1] + y))
         return width, height
     by_node = {node: name for name, nodes in nets.items() for node in nodes}
     result = None
-    for gap in (2.0, 3.5, 6.0):                            # roomier rows when something does not fit
+    until = time.monotonic() + BUDGET
+    for gap in ((5.0, 7.0) if fine else (2.0, 3.5, 6.0)):   # roomier rows when something does not fit
         width, height = arrange(gap)
         pads = []
+        keepouts = [(b[0] - origin[0], b[1] - origin[1], b[2] - origin[0], b[3] - origin[1])
+                    for fp in parts.values() for b in rule_areas(fp)]
         for ref, fp in parts.items():
             for pad in fp.Pads():
                 b = box(pad)
@@ -292,15 +395,17 @@ def build(job: dict, target: str) -> dict:
                 if layers:
                     pads.append({"net": by_node.get((ref, pad.GetNumber()), ""), "layers": layers,
                                  "box": (b[0] - origin[0], b[1] - origin[1], b[2] - origin[0], b[3] - origin[1])})
-        routed, failed = route(width, height, pads, wired) if job.get("route", True) else ([], wired)
+        routed, failed = route(width, height, pads, wired, keepouts, until) if job.get("route", True) \
+            else ([], wired)
         if result is None or len(failed) < len(result[1]):
             result = (routed, failed, gap)
-        if not failed or not job.get("route", True):
+        if not failed or not job.get("route", True) or time.monotonic() > until:
             break
     routed, failed, gap = result
     width, height = arrange(gap)
 
     board = pcbnew.BOARD()
+    board.GetDesignSettings().m_MinThroughDrill = mm(0.2)      # thermal vias under modules are this small
     infos = {}
     for name in nets:
         infos[name] = pcbnew.NETINFO_ITEM(board, name)

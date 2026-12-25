@@ -1,5 +1,10 @@
 # Grafit changes
 
+## 0.19.7
+- Delete models from disk: a bin button in “On this computer” (chat and image models)
+- PCB: much better routing (many times faster, moves earlier tracks when something does not fit)
+- PCB: keeps out of antenna areas (e.g. ESP32) and handles fine-pitch chips (0.5 mm pins)
+
 ## 0.19.6
 - Images → Models: an image model centre like the chat one (“Discover” and “On this computer”, search, description, download)
 - Picking a model sets a fitting size, steps and CFG

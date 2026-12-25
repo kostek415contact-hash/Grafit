@@ -46,3 +46,16 @@ def test_old_complaint_goes_away(monkeypatch):
     monkeypatch.setattr(testplan, "__version__", "99")
     testplan.mark("T10", "ok", "lista pusta")
     assert testplan.results()["T10"]["note"] == ""
+
+
+def test_fine_pitch_is_noticed():
+    assert pcb_board.fine_pitch([[("1", 0, 0), ("2", 0, 0.5)]])
+    assert not pcb_board.fine_pitch([[("1", 0, 0), ("2", 0, 1.27)], [("39", 0, 0), ("39", 0, 0.1)]])
+
+
+def test_a_keepout_is_not_crossed():
+    pads = [{"net": "A", "layers": [0], "box": (2, 5, 3, 6)}, {"net": "A", "layers": [0], "box": (17, 5, 18, 6)}]
+    routed, failed = pcb_board.route(20, 12, pads, ["A"], [(9, 0, 11, 9)])
+    assert not failed
+    cells = [(a, b) for a, b, _ in routed[0][1]]
+    assert max(max(a[1], b[1]) for a, b in cells) * pcb_board.PITCH > 9        # went around

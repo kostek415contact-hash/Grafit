@@ -243,7 +243,7 @@ Ma być: plik HTML po zatwierdzeniu i obraz podglądu (wymaga WebEngine).
 ### T35 Płytka PCB
 1. Przełącz na „PCB”.
 ```
-Dzielnik napięcia z dwóch rezystorów 10k z 5 V na 2,5 V, ze złączem 3 pinowym.
+Biegnące światło: układ NE555 taktuje licznik CD4017, który zapala po kolei 10 diod LED (każda z rezystorem). Zasilanie 5 V przez złącze 2 pinowe, kondensator odsprzęgający przy układach.
 ```
 Ma być: netlista, lista części i płytka .kicad_pcb ze ścieżkami w folderze pcb; pytanie o otwarcie w KiCad. Bez bibliotek KiCad będą błędy footprintów. Potem wróć na „Kod”.
 

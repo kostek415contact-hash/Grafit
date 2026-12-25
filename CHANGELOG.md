@@ -1,5 +1,10 @@
 # Zmiany w Grafit
 
+## 0.19.7
+- Usuwanie modeli z dysku: przycisk kosza w „Na tym komputerze” (modele czatu i obrazów)
+- PCB: dużo lepsze prowadzenie ścieżek (kilkanaście razy szybciej, przesuwa wcześniejsze ścieżki, gdy coś się nie mieści)
+- PCB: omija strefę anteny (np. ESP32) i radzi sobie z gęstymi układami (nóżki co 0,5 mm)
+
 ## 0.19.6
 - Obrazy → Modele: centrum modeli obrazów jak dla czatu („Odkrywaj” i „Na tym komputerze”, wyszukiwanie, opis, pobieranie)
 - Po wybraniu modelu Grafit sam ustawia rozmiar, kroki i CFG

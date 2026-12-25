@@ -6,7 +6,8 @@ from PyQt6.QtWidgets import QHBoxLayout, QSizePolicy, QStackedWidget, QVBoxLayou
 from . import comfy, market, sysinfo
 from .hubparts import Avatar, Grid, background, button, hub_card, label, scroller, strip
 from .i18n import tr
-from .modelhub import NameLabel, Segmented
+from .icons import icon
+from .modelhub import ConfirmBar, NameLabel, Segmented
 from .store import GIB, SORTS, DownloadPanel, best_choice, fit_note
 
 
@@ -127,6 +128,7 @@ class ImagePanel(DownloadPanel):
 class ImageModels(QWidget):
     """Both tabs of the centre."""
     chosen = pyqtSignal(str)                          # use this checkpoint
+    removed = pyqtSignal(str)
 
     def __init__(self, win):
         super().__init__()
@@ -152,8 +154,14 @@ class ImageModels(QWidget):
         outer.addLayout(bar)
         self.stack = QStackedWidget()                 # 0 discover, 1 on this computer
         self.stack.addWidget(self.panel)
+        on_disk = QWidget()
+        lv = QVBoxLayout(on_disk)
+        lv.setContentsMargins(0, 0, 0, 0)
+        self.confirm = ConfirmBar()
+        lv.addWidget(self.confirm)
         self.local = scroller()
-        self.stack.addWidget(self.local)
+        lv.addWidget(self.local, 1)
+        self.stack.addWidget(on_disk)
         outer.addWidget(self.stack, 1)
         self.stars, self.cards = {}, {}
         win.downloads.watchers.append(self.sync)
@@ -215,6 +223,9 @@ class ImageModels(QWidget):
             self.stars[name] = button("★" if "image:" + name in fav else "☆",
                                       lambda name=name: self.toggle_favorite(name), "iconbtn", tr("Ulubiony"))
             row.addWidget(self.stars[name])
+            trash = button("", lambda name=name: self.ask_delete(name), "iconbtn", tr("Usuń z dysku"))
+            trash.setIcon(icon("trash", "#9a9a9a", 14))
+            row.addWidget(trash)
             box.addLayout(row)
             self.cards[name] = card
         if self.cards:
@@ -225,6 +236,29 @@ class ImageModels(QWidget):
                               tr("Nie znaleziono ComfyUI. Wskaż folder w Ustawienia → Narzędzia."), "muted", True))
         v.addStretch(1)
         self.local.setWidget(page)
+
+    def ask_delete(self, name: str):
+        path = comfy.checkpoint_folder(self.panel.comfy_folder()) / name
+        try:
+            size = path.stat().st_size
+        except OSError:
+            size = 0
+        self.confirm.ask(tr("Usunąć %s z dysku (%.1f GB)? Tego nie da się cofnąć.") % (name, size / GIB),
+                         lambda: self.delete(name))
+
+    def delete(self, name: str):
+        try:
+            (comfy.checkpoint_folder(self.panel.comfy_folder()) / name).unlink()
+        except OSError as e:
+            self.confirm.ask(tr("Nie usunąłem: %s") % e, None)
+            return
+        data = self.win.cfg.data
+        data.get("image_repos", {}).pop(name, None)
+        if data.get("image", {}).get("checkpoint") == name:
+            data["image"]["checkpoint"] = ""
+        self.win.cfg.save()
+        self.render_local()
+        self.removed.emit(name)
 
     def describe(self, name: str, repo: str):
         self.show_tab(0)

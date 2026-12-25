@@ -177,6 +177,7 @@ class ImagesPage(QDialog):
         if index and self.models is None:    # made when first asked for: it goes to the internet
             self.models = ImageModels(self.win)
             self.models.chosen.connect(self.use)
+            self.models.removed.connect(lambda _: self.refresh_models())
             self.stack.addWidget(self.models)
         self.stack.setCurrentIndex(index)
         self.seg.set_current(index)

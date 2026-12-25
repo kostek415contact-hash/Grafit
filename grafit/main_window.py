@@ -21,7 +21,7 @@ from PyQt6.QtWidgets import (QApplication, QComboBox, QFrame, QHBoxLayout, QLabe
 
 from . import pictures
 from .pictures import PicturePage, PictureStrip
-from . import (__version__, agents, attach, budget, comfy, diagnostics, discovery, docs, engine, ext, keyring, kicad, market, pcb, plugins, props, remote,
+from . import (__version__, agents, attach, budget, comfy, diagnostics, discovery, docs, engine, ext, keyring, kicad, market, pcb, plugins, props, remote, remove,
                tasks, uimode, updater, web)
 from . import server as srv
 from .client import StreamWorker
@@ -1094,6 +1094,7 @@ class MainWindow(QMainWindow):
 
     def _update_model_chip(self):
         path = self.profile().get("model_path", "")
+        path = path if path and Path(path).is_file() else ""      # a deleted model is not offered
         st = self.server.state
         asleep = self.hibernated is not None and st in (srv.STOPPED, srv.ERROR)
         name = Path(path).stem.split("-00001-of-")[0] if path else ""
@@ -1192,13 +1193,28 @@ class MainWindow(QMainWindow):
         self.lbl_ctx.setText(tr("kontekst %.1fk / %.1fk (%d%%)") % (self.ctx_used / 1000, n_ctx / 1000, pct))
         self.lbl_ctx.setStyleSheet("color:" + theme.c("#e3c58a") if pct >= 80 else "")
 
+    def delete_model(self, path: str) -> str:
+        """Remove a downloaded model from the disk; returns why not, or ""."""
+        if self.busy:
+            return tr("Poczekaj, aż model skończy pracę, albo kliknij Stop.")
+        if self.launched and self.launched.get("model_path") == path \
+                and self.server.state in (srv.LOADING, srv.READY):
+            self.hibernated = None
+            self.server.stop()
+        try:
+            remove.delete_gguf(path, discovery.default_model_roots(self.cfg.data["models_dir"]))
+        except OSError as e:
+            return str(e)
+        self._update_model_chip()
+        return ""
+
     def open_library(self):
         if self.busy:
             return
         cores = os.cpu_count() or 0
         ram = ram_gb()
         dlg = ModelHub(model_rows(self.cfg), self.cfg, self.profile().get("model_path", ""), self,
-                       download=DownloadPanel(self),
+                       download=DownloadPanel(self), on_delete=self.delete_model,
                        resources=["%.0f GB VRAM" % self.gpu_total if self.gpu_total else "VRAM —",
                                   "%.0f GB RAM" % ram[1] if ram else "RAM —", tr("%d wątków CPU") % cores])
 
