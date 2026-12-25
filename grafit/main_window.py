@@ -14,14 +14,14 @@ from pathlib import Path
 
 from PyQt6 import sip
 from PyQt6.QtCore import QProcess, QSize, QTimer, Qt, pyqtSignal
-from PyQt6.QtGui import QFont, QFontMetrics, QKeySequence, QShortcut
+from PyQt6.QtGui import QCursor, QFont, QFontMetrics, QKeySequence, QShortcut
 from PyQt6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QListWidget, QLineEdit, QListWidgetItem,
                              QMainWindow, QPlainTextEdit, QPushButton, QSplitter,
                              QStackedWidget, QTextBrowser, QVBoxLayout, QWidget)
 
 from . import pictures
 from .pictures import PicturePage, PictureStrip
-from . import (__version__, agents, attach, budget, comfy, diagnostics, discovery, docs, engine, ext, keyring, kicad, loopguard, market, pcb, plugins, props, remote, remove,
+from . import (__version__, agents, attach, budget, comfy, diagnostics, discovery, docs, engine, ext, keyring, kicad, kicad_symbols, loopguard, market, pcb, plugins, props, remote, remove,
                tasks, uimode, updater, web)
 from . import server as srv
 from .client import StreamWorker
@@ -43,12 +43,13 @@ from .project import Project, ToolError, is_unity
 from .project_dialog import ProjectDialog
 from .overlay import Overlay
 from .rows import PillCombo
+from .statspop import StatsPopup
 from .store import DownloadPanel, Downloads, PluginPage
 from .downloads_page import DownloadsPage
 from .sessions import Session, SessionStore, markdown
 from .sysinfo import GpuPoller, ram_gb
 from . import theme
-from .chatview import ChatView
+from .chatview import stats_rows, thousands, ChatView
 from .tools import PendingEdit, ToolBox
 from .git_page import GitPage
 from . import news, playlog, restore, unitycheck, workkind
@@ -79,7 +80,8 @@ EDIT_STATUS = {"pending": tr("⏳ oczekuje"), "applied": tr("✓ zastosowano"), 
                "undone": tr("↶ cofnięto"), "failed": tr("! błąd")}
 
 
-PLAN_TOOLS = ("list_dir", "api_summary", "read_file", "search", "find_code", "read_log", "use_skill")
+PLAN_TOOLS = ("kicad_pins", "list_dir", "api_summary", "read_file", "search", "find_code", "read_log", "use_skill")
+THINK_LIMIT = 6000           # tokens of thinking for one step before it is asked again without
 PLAN_PROMPT = ("PLAN MODE. Do not change any file. Read what you need, then answer with a short numbered plan: "
                "which files change and how, and what could go wrong. Then stop and wait.")
 
@@ -306,13 +308,17 @@ class MainWindow(QMainWindow):
         self.chat.setFrameShape(QFrame.Shape.NoFrame)
         self.chat.setOpenLinks(False)
         self.chat.anchorClicked.connect(self._link)
+        self.stats_card = StatsPopup(self)
         self.chat.document().setDefaultStyleSheet(theme.chat_css())
         c.addWidget(self.chat, 100)
         self.follow, self.rendering, self.rendered = True, False, None
-        self.viewing, self.view_note, self.edit_question = None, "", ""
+        self.viewing, self.view_note = None, ""
+        self.think_note, self.thinking_off, self.overthought, self.think_tokens = "", False, False, 0
+        self.prompt_progress, self.t_first = {}, 0.0
         bar = self.chat.verticalScrollBar()
         bar.valueChanged.connect(self._chat_scrolled)
         bar.rangeChanged.connect(self._chat_grew)
+        bar.sliderReleased.connect(self._chat_released)
 
         column = QWidget()
         column.setMaximumWidth(860)
@@ -602,18 +608,11 @@ class MainWindow(QMainWindow):
 
     @property
     def auto_edits(self) -> bool:
-        trusted = bool(self.session and self.session.data.get("web_trust"))
-        return self.mode_box.currentIndex() == 1 and (not self.web_tainted or trusted)
-
-    @property
-    def auto_held(self) -> bool:
-        """Automatic approval is chosen, but web text in the chat holds it back."""
-        return self.mode_box.currentIndex() == 1 and not self.auto_edits
+        """"Automatically" covers file changes. Going to the internet is asked about on its own."""
+        return self.mode_box.currentIndex() == 1
 
     def _mode_short(self) -> str:
-        if self.mode_box.currentIndex() == 0:
-            return tr("pytaj")
-        return tr("pytaj (internet)") if self.auto_held else tr("auto")
+        return tr("auto") if self.mode_box.currentIndex() == 1 else tr("pytaj")
 
     def _toggle(self, name: str, tip: str) -> QPushButton:
         """An on/off pill: filled and ticked when on, only an outline when off."""
@@ -632,38 +631,9 @@ class MainWindow(QMainWindow):
             b.setFixedWidth(QFontMetrics(font).horizontalAdvance("✓ " + name) + 30)
 
     def _mode_picked(self, _index):
-        edit = self.awaiting[1] if self.awaiting else None
-        if isinstance(edit, PendingEdit):
-            if self.auto_edits:                         # "auto" chosen while a change waits: apply it too
-                self._decide(True)
-            elif self.auto_held:
-                self._ask_held()
+        if self.auto_edits and self.awaiting and isinstance(self.awaiting[1], PendingEdit):
+            self._decide(True)                          # "auto" chosen while a change waits: apply it too
         self.mode_box.refresh()
-
-    def _ask_held(self):
-        """Say why the change still waits although automatic approval is on."""
-        call_id = self.awaiting[0]["id"]
-
-        def waiting():
-            return bool(self.awaiting and self.awaiting[0]["id"] == call_id)
-
-        def once(_):
-            if waiting():
-                self._decide(True)
-
-        def trust(_):
-            if waiting():
-                self.session.data["web_trust"] = True
-                self.mode_box.refresh()
-                self._decide(True)
-
-        def no(_):
-            if waiting():
-                self._decide(False)
-        self.edit_question = tr("Ta zmiana czeka, choć wybrane jest „Automatycznie”: w tym czacie są treści "
-                                "z internetu, które mogą próbować sterować modelem. Sprawdź ją w panelu po prawej.")
-        self.ask.ask(self.edit_question, [(tr("Zatwierdź tę zmianę"), once),
-                                          (tr("Zatwierdzaj same w tym czacie"), trust), (tr("Odrzuć"), no)])
 
     # ---------- looking at another chat while the model works
     @property
@@ -2409,6 +2379,8 @@ class MainWindow(QMainWindow):
             found = agents.agents(self._proj_key() or None)
             if found and self.toolbox:
                 tools.append(agents.schema(found))
+            if self.toolbox and self.work_kind() == workkind.PCB and kicad_symbols.symbol_dirs():
+                tools.append(kicad_symbols.SCHEMA)
             if self.toolbox and self.work_kind() == workkind.PCB and kicad.find_cli():
                 tools.append(kicad.SCHEMA)
         if self.planning:
@@ -2423,8 +2395,15 @@ class MainWindow(QMainWindow):
         sampling = copy.deepcopy(p)
         if self.loop_retried:
             sampling.update(loopguard.penalties(sampling))
+        note, self.think_note = self.think_note, ""
+        self.thinking_off, self.overthought, self.think_tokens = bool(note), False, 0
+        self.prompt_progress, self.t_first = {}, 0.0
+        if note and msgs:                               # the retry after too much thinking
+            sampling["no_think"] = True
+            msgs[-1] = dict(msgs[-1], content="%s\n\n%s" % (msgs[-1].get("content") or "", note))
         w = StreamWorker(p["host"], p["port"], mode, msgs, partial, sampling, self, tools, far)
         w.chunk.connect(self.on_chunk)
+        w.progress.connect(self.on_progress)
         w.done.connect(self.on_done)
         self.request_ctx = n_ctx
         w.failed.connect(self.on_failed)
@@ -2437,10 +2416,68 @@ class MainWindow(QMainWindow):
         if self.loop_guard.add(kind, text) and self.worker and not self.looped:
             self.looped = True
             self.worker.stop()
+        if not self.t_first:
+            self.t_first = time.monotonic()
+        if kind == "reasoning":
+            self.think_tokens += 1
+            limit = self.think_limit
+            if (limit and self.think_tokens > limit and self.worker and not (self.thinking_off or self.overthought
+                    or self.looped or self.session.messages[-1].get("content"))):
+                self.overthought = True
+                self.worker.stop()
         if kind != "tool":
             self.session.append_assistant(kind, text)
         self.chunks += 1
         self.dirty = True
+
+    def on_progress(self, data: dict):
+        self.prompt_progress = data
+
+    @property
+    def think_limit(self) -> int:
+        """Tokens of thinking allowed for one step; 0 = no limit."""
+        return int((self.cfg.data.get("chat") or {}).get("think_limit", THINK_LIMIT))
+
+    def _progress_text(self) -> str:
+        """How far the model is with reading the prompt ("" when unknown or done)."""
+        d = self.prompt_progress
+        if not d or self.chunks:
+            return ""
+        total, done, cached = (int(d.get(k) or 0) for k in ("total", "processed", "cache"))
+        if total <= cached:
+            return ""
+        share = min(100, max(0, 100 * (done - cached) // (total - cached)))
+        return tr("Przetwarzam prompt… %d%% (%s tokenów, %s z pamięci)") % (share, thousands(total), thousands(cached))
+
+    def _cut_thinking(self):
+        """Thinking went on and on: the same step once more, without it."""
+        tail = (self.session.messages[-1].get("reasoning") or "")[-1500:]
+        self.think_note = ("[Grafit: you have thought about this step for too long. The end of your notes:\n%s\n"
+                           "Do not deliberate any further. Act now with your best choice and say what is "
+                           "unverified.]" % tail)
+        self.lbl_stats.setText(tr("Myślenie przekroczyło limit. Pytam jeszcze raz bez myślenia."))
+        self._save_now()
+        self._begin("chat")
+
+    def _keep_run(self, info: dict):
+        """Numbers of one request, kept with the answer and shown under it."""
+        msg = self.session.messages[-1] if self.session.messages else None
+        if not msg or msg["role"] != "assistant":
+            return
+        tm = info.get("timings") or {}
+        run = {"tokens": int(tm.get("predicted_n") or info.get("tokens") or 0),
+               "seconds": round(max(0.0, time.monotonic() - self.t_start), 1),
+               "tps": round(float(tm.get("predicted_per_second") or info.get("tps") or 0), 1),
+               "prompt_n": int(tm.get("prompt_n") or 0), "cache_n": int(tm.get("cache_n") or 0),
+               "prompt_s": round(float(tm.get("prompt_ms") or 0) / 1000, 1),
+               "ctx": int(info.get("ctx_used") or 0),
+               "gen_s": round(float(tm.get("predicted_ms") or 0) / 1000, 2),
+               "first_s": round(float(info.get("first_token_s") or 0), 2),
+               "chunks": int(info.get("tokens") or 0),
+               "draft_n": int(tm.get("draft_n") or 0), "draft_ok": int(tm.get("draft_n_accepted") or 0),
+               "finish": "stopped" if info.get("stopped") else str(info.get("finish") or "")}
+        if run["tokens"] or run["prompt_n"]:
+            msg.setdefault("runs", []).append(run)
 
     def _end_worker(self):
         w, self.worker = self.worker, None
@@ -2482,8 +2519,12 @@ class MainWindow(QMainWindow):
     def on_done(self, info):
         self._end_worker()
         self._log_request(info)
+        self._keep_run(info)
         if self.looped and not self.cancel_run:
             self._break_loop()
+            return
+        if self.overthought and not self.cancel_run:
+            self._cut_thinking()
             return
         calls = info.get("tool_calls") or []
         if info.get("tokens"):
@@ -2632,6 +2673,14 @@ class MainWindow(QMainWindow):
                 if self._web_start(call, name, args):
                     return
                 continue
+            if name == "kicad_pins":
+                part = str(args.get("part", ""))[:80]
+                try:
+                    text = kicad_symbols.describe(part)
+                    self._tool_result(call, text, tr("znalezione") if "Pins (" in text else tr("brak w bibliotece"))
+                except OSError as e:
+                    self._tool_result(call, "Error: %s" % e, tr("błąd"))
+                continue
             if name == "use_skill":
                 found = plugins.skills(self._proj_key() or None).get(str(args.get("name", "")))
                 self._tool_result(call, found["body"][:8000] if found else "Error: no such skill.",
@@ -2658,8 +2707,6 @@ class MainWindow(QMainWindow):
                     return
                 else:
                     self.awaiting = (call, res)
-                    if self.auto_held:
-                        self._ask_held()
                     self.lbl_stats.setText(tr("Czeka na Twoją decyzję: zmiana w prawym panelu."))
                     self._notify(tr("Zmiana w pliku czeka na Twoją decyzję."))
                     self._update_edit_buttons()
@@ -3103,8 +3150,6 @@ class MainWindow(QMainWindow):
 
     def _decide(self, approve: bool, note: str = "", ui: str = ""):
         call, edit = self.awaiting
-        if not self.ask.isHidden() and self.ask.label.text() == self.edit_question:
-            self.ask.close_bar()                        # decided in the panel: the question is answered
         if approve:
             try:
                 self.toolbox.apply_edit(edit)
@@ -3555,9 +3600,11 @@ class MainWindow(QMainWindow):
     def _link(self, url):
         s = url.toString()
         shown = self.shown_session
-        if self.viewing is not None and not s.startswith(("open:", "img:")):
+        if self.viewing is not None and not s.startswith(("open:", "img:", "stats:")):
             return                                      # looking only: nothing here acts on a chat
-        if s.startswith("msg:"):
+        if s.startswith("stats:"):
+            self._show_stats(int(s[6:]))
+        elif s.startswith("msg:"):
             self.edit_message(int(s[4:]))
         elif s == "regen:":
             self.regenerate()
@@ -3593,8 +3640,12 @@ class MainWindow(QMainWindow):
         if self.worker:
             if self.viewing is None:
                 self.render()
-            self.lbl_stats.setText(tr("Generowanie… %d tokenów, %.0f s") %
-                                   (self.chunks, time.monotonic() - self.t_start))
+            now = time.monotonic()
+            speed = self.chunks / max(now - self.t_first, .5) if self.t_first and self.chunks > 5 else 0
+            self.lbl_stats.setText(self._progress_text() + "  %.0f s" % (now - self.t_start)
+                                   if self._progress_text() else
+                                   tr("Generowanie… %d tokenów, %.0f s") % (self.chunks, now - self.t_start)
+                                   + ("  ·  %.1f tok/s" % speed if speed else ""))
         self._update_mem()
 
     def _update_buttons(self):
@@ -3633,14 +3684,33 @@ class MainWindow(QMainWindow):
             self.follow = value >= self.chat.verticalScrollBar().maximum() - 4
 
     def _chat_grew(self, _low, high):
-        if self.follow:                     # long code blocks are measured a moment later
+        if self.follow and not self.chat.verticalScrollBar().isSliderDown():   # long blocks are measured later
             self.chat.verticalScrollBar().setValue(high)
+
+    def _show_stats(self, start: int):
+        """The card with the numbers of the answer that begins at message "start"."""
+        shown = self.shown_session
+        runs = []
+        for m in (shown.messages[start:] if shown else []):
+            if m["role"] == "user":
+                break
+            runs += m.get("runs") or []
+        if runs:
+            self.stats_card.toggle("%s:%d" % (shown.id, start), stats_rows(runs),
+                                   self.mapFromGlobal(QCursor.pos()))
+
+    def _chat_released(self):
+        self._chat_scrolled(self.chat.verticalScrollBar().value())
+        self.render()
 
     def render(self):
         bar = self.chat.verticalScrollBar()
         old = bar.value()
         shown = self.shown_session
+        if bar.isSliderDown() and shown is self.rendered:
+            return                                      # redrawing would tear the slider out of your hand
         if shown is not self.rendered:
+            self.stats_card.close_card()
             self.rendered, self.follow = shown, True
         if not shown or not shown.messages:
             self.chat.clear()
@@ -3659,7 +3729,7 @@ class MainWindow(QMainWindow):
         view = ChatView(shown, self.chat_open, bool(self.worker) and not other,
                         self.awaiting[0]["id"] if self.awaiting and not other else "",
                         opts.get("steps", "auto"), bool(opts.get("thinking", False)), self.project,
-                        cols, other)
+                        cols, other, self._progress_text() if self.worker else "")
         self.rendering = True
         try:
             self.chat.setHtml(view.html())

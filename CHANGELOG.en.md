@@ -1,5 +1,14 @@
 # Grafit changes
 
+## 0.19.13
+- “Automatic” approves file changes also after the internet was used; the internet is still asked about
+- The model reads the pins of any part from the KiCad libraries on this computer (instead of remembering or searching); power pins and package are checked the same way
+- Removed the pins of particular parts that had been written into the instructions
+- Thinking limit: when exceeded, the model is asked again without thinking (Settings → Appearance → Chat)
+- Prompt reading progress in percent; under each answer a tok/s button that opens a card with the full statistics over the chat
+- The chat scrollbar can be dragged while an answer is being written
+- PCB: when one pin cannot be reached, the rest of the net still gets tracks
+
 ## 0.19.12
 - PCB: screw terminals on the top and bottom edge of the board, relays right behind them
 - PCB: wider supply tracks (up to 1 mm) and tracks to screw terminals (up to 2 mm), where there is room

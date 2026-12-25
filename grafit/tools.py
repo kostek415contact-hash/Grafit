@@ -86,6 +86,8 @@ def describe_call(name: str, args: dict) -> str:
         return tr("lista zadań")
     if name == "run_agent":
         return tr("pomocnik %s") % args.get("name", "")
+    if name == "kicad_pins":
+        return tr("piny z KiCad: %s") % args.get("part", "")
     if name == "kicad_check":
         return tr("sprawdzam w KiCad (ERC/DRC)")
     if name == "read_log":

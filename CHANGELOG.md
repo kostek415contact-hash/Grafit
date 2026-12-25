@@ -1,5 +1,14 @@
 # Zmiany w Grafit
 
+## 0.19.13
+- „Automatycznie” zatwierdza zmiany w plikach także po użyciu internetu; o internet pyta jak dotąd
+- Piny dowolnego układu model czyta z bibliotek KiCad na komputerze (zamiast pamiętać je lub szukać w sieci); tak samo sprawdzane jest zasilanie i obudowa
+- Usunięte piny konkretnych układów, wpisane wcześniej na sztywno
+- Limit myślenia: po przekroczeniu model jest pytany jeszcze raz bez myślenia (Ustawienia → Wygląd → Czat)
+- Postęp czytania promptu w procentach; pod każdą odpowiedzią przycisk z tok/s, który otwiera nakładkę z pełnymi statystykami
+- Suwak czatu można przeciągać także w trakcie pisania odpowiedzi
+- PCB: gdy jednej nóżki nie da się podłączyć, reszta sieci i tak dostaje ścieżki
+
 ## 0.19.12
 - PCB: złącza śrubowe na górnej i dolnej krawędzi płytki, przekaźniki tuż za nimi
 - PCB: szersze ścieżki zasilania (do 1 mm) i do złączy śrubowych (do 2 mm), tam gdzie jest miejsce

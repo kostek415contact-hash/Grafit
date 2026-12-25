@@ -1,4 +1,7 @@
 """Looking at another chat while the model works, the held auto approval, the steady thinking box."""
+from PyQt6.QtCore import QUrl
+from PyQt6.QtWidgets import QLabel
+
 from grafit import chatview
 from grafit.sessions import Session
 from grafit.tools import PendingEdit
@@ -48,22 +51,69 @@ def test_another_chat_can_be_read_while_the_model_works(env):
     assert win.session is not working and not win.session.messages
 
 
-def test_web_text_holds_auto_approval_and_says_so(env):
+def test_automatic_means_automatic_even_after_the_internet(env):
     win, proj, _H = env
     win.session = Session.new(win._proj_key())
     win.session.add_user("x")
-    win.mode_box.setCurrentIndex(1)
-    assert win.auto_edits and not win.auto_held and win._mode_short() == "auto"
     win.session.data["web"] = True
-    assert not win.auto_edits and win.auto_held and "internet" in win._mode_short()
+    win.mode_box.setCurrentIndex(1)
+    assert win.auto_edits and win._mode_short() == "auto"
     decided = []
     win._decide = lambda ok, *a: decided.append(ok)
     win.awaiting = ({"id": "c1"}, PendingEdit.__new__(PendingEdit))
-    win._mode_picked(1)
-    assert not decided and not win.ask.isHidden()
-    win.ask.buttons[1].click()                        # "approve by itself in this chat"
-    assert decided == [True] and win.auto_edits and win.session.data["web_trust"]
+    win._mode_picked(1)                              # chosen while a change waits
+    assert decided == [True] and win.ask.isHidden()
     win.awaiting = None
+    win.mode_box.setCurrentIndex(0)
+    assert not win.auto_edits
+
+
+def test_statistics_are_shown_under_an_answer(env):
+    win, _proj, _H = env
+    win._begin = lambda _: None
+    win.input.setPlainText("policz")
+    win.send()
+    win.t_start = 0
+    win.session.append_assistant("content", "gotowe")
+    win._keep_run({"tokens": 100, "tps": 25.0, "ctx_used": 5000,
+                   "timings": {"predicted_n": 100, "predicted_per_second": 25.0, "prompt_n": 1200,
+                               "cache_n": 3800, "prompt_ms": 3000}})
+    win.session.finish()
+    win.render()
+    before = win.chat.toPlainText()
+    assert "25.0 tok/s" in before and "3 800" not in before          # only the button with the speed
+    win._link(QUrl("stats:1"))
+    card = win.stats_card
+    shown = " ".join(x.text() for x in card.findChildren(QLabel) if not x.isHidden())
+    assert not card.isHidden() and card.window() is win              # a card over the chat, not a window
+    assert "400.0 tok/s" in shown and "3 800" in shown and "5 000" in shown and "3.00 s" in shown
+    assert win.chat.toPlainText() == before                          # nothing in the chat moved
+    win._link(QUrl("stats:1"))
+    assert card.isHidden()
+    assert all("runs" not in m for m in win.session.api_messages())
+
+
+def test_too_much_thinking_is_asked_again_without_it(env):
+    win, _proj, _H = env
+    begun, stopped = [], []
+    win._begin = begun.append
+    win.cfg.data["chat"] = {"think_limit": 5}
+    win.input.setPlainText("zrób")
+    win.send()
+    win.worker = type("W", (), {"stop": lambda self: stopped.append(1), "wait": lambda self, ms: None,
+                                "deleteLater": lambda self: None})()
+    for _ in range(9):
+        win.on_chunk("reasoning", "hmm ")
+    assert stopped == [1] and win.overthought
+    win.on_done({"finish": None, "stopped": True, "tokens": 9, "tps": 1.0, "tool_calls": []})
+    assert len(begun) == 2 and "Act now" in win.think_note
+
+
+def test_prompt_progress(env):
+    win, _proj, _H = env
+    win.chunks = 0
+    win.on_progress({"total": 1000, "cache": 200, "processed": 600})
+    assert "50%" in win._progress_text()
 
 
 def test_switches_look_on_and_off(env):
@@ -74,3 +124,23 @@ def test_switches_look_on_and_off(env):
     win.btn_plan.setChecked(False)
     assert win.btn_plan.text() == "Plan" and win.btn_plan.width() == width
     assert [a.text().strip() for a in win.mode_box.menu().actions()][0].startswith("✓")
+
+
+def test_dragging_the_scrollbar_is_not_interrupted(env):
+    win, _proj, _H = env
+    win.session = Session.new(win._proj_key())
+    for i in range(60):
+        win.session.add_user("linia %d" % i)
+    win.resize(900, 600)
+    win.show()
+    win.render()
+    bar = win.chat.verticalScrollBar()
+    assert wait(lambda: bar.maximum() > 0)
+    bar.setSliderDown(True)
+    bar.setValue(10)
+    win.session.add_user("nowe słowa w trakcie przeciągania")
+    win.render()
+    assert bar.value() == 10 and "przeciągania" not in win.chat.toPlainText()
+    bar.setSliderDown(False)
+    win._chat_released()
+    assert "przeciągania" in win.chat.toPlainText() and bar.value() == 10 and not win.follow

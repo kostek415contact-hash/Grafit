@@ -2442,4 +2442,56 @@ EN = {
         '\nThese tracks to the screw terminals are narrow in places, check that they can carry the current: %s',
     '\nTa płytka nie jest do 230 V: nie ma odstępów wymaganych dla napięcia sieciowego.':
         '\nThis board is not for mains voltage: it lacks the spacing that mains requires.',
+    'Przetwarzam prompt… %d%% (%s tokenów, %s z pamięci)':
+        'Reading the prompt… %d%% (%s tokens, %s from cache)',
+    'Myślenie przekroczyło limit. Pytam jeszcze raz bez myślenia.':
+        'Thinking went over the limit. Asking again without it.',
+    'Limit myślenia (tokeny)':
+        'Thinking limit (tokens)',
+    'Gdy model myśli dłużej nad jednym krokiem, Grafit przerywa i pyta jeszcze raz bez myślenia. Chroni przed kręceniem się w kółko.':
+        'When the model thinks longer than this about one step, Grafit stops it and asks again without thinking. This guards against going round in circles.',
+    'prompt: %s przeczytane w %.0f s, %s z pamięci':
+        'prompt: %s read in %.0f s, %s from cache',
+    'kontekst %s':
+        'context %s',
+    'kroków modelu: %d':
+        'model steps: %d',
+    'sprawdził piny':
+        'checked pins',
+    'piny z KiCad: %s':
+        'pins from KiCad: %s',
+    'znalezione':
+        'found',
+    'brak w bibliotece':
+        'not in the library',
+    'Koniec tury':
+        'End of turn',
+    'Limit długości':
+        'Length limit',
+    'Wywołanie narzędzia':
+        'Tool call',
+    'Przerwane':
+        'Stopped',
+    'Ewaluacja promptu':
+        'Prompt eval',
+    'Szybkość promptu':
+        'Prompt speed',
+    'Szybkość':
+        'Speed',
+    'Tokeny':
+        'Tokens',
+    'Zaakceptowane szkice':
+        'Accepted drafts',
+    'Trafienia w pamięci podręcznej':
+        'Cache hits',
+    'Łącznie':
+        'Total',
+    'Kroki modelu':
+        'Model steps',
+    'Fragmenty':
+        'Chunks',
+    'Powód zatrzymania':
+        'Stop reason',
+    'statystyki':
+        'statistics',
 }

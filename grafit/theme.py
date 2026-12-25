@@ -155,6 +155,9 @@ QPushButton#toggle { border: 1px solid #3d3d3d; border-radius: 14px; padding: 0 
     background: transparent; min-height: 26px; max-height: 26px; }
 QPushButton#toggle:checked { color: #111418; background: #6f8fb0; border-color: #6f8fb0; font-weight: 600; }
 QFrame#barline { background: #3a3a3a; border: none; }
+QFrame#statspop { background: #111111; border: 1px solid #3a3a3a; border-radius: 12px; }
+QFrame#statspop QLabel { background: transparent; font-size: 13px; }
+QFrame#statsline { background: #333333; border: none; }
 QPushButton#toggle:!checked:hover { background: #333333; }
 QLabel#user { background: #4a6d94; border-radius: 15px; font-weight: 700; color: #ffffff; }
 QMenu { background: #262626; border: 1px solid #353535; border-radius: 10px; padding: 4px; }
@@ -278,8 +281,10 @@ QCheckBox::indicator, QListWidget::indicator { width: 14px; height: 14px; border
 QCheckBox::indicator:checked, QListWidget::indicator:checked { background: #6f8fb0; border-color: #6f8fb0; }
 #side QPushButton#primary:disabled { background: #2f3a46; color: #77828e; border-color: #2f3a46; }
 #status QLabel#muted { background: transparent; }
-QScrollBar:vertical { background: transparent; width: 10px; }
-QScrollBar::handle:vertical { background: #3a3a3a; border-radius: 5px; min-height: 30px; }
+QScrollBar:vertical { background: transparent; width: 13px; }
+QScrollBar::handle:vertical { background: #4a4a4a; border-radius: 5px; min-height: 48px; margin: 0 2px; }
+QScrollBar::handle:vertical:hover, QScrollBar::handle:vertical:pressed { background: #6a6a6a; }
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
 """
 

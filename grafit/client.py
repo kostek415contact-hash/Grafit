@@ -50,6 +50,9 @@ def chat_body(messages: list, profile: dict, tools: list | None = None) -> dict:
     if tools:
         body["tools"] = tools
     body.update(sampling_params(profile))
+    body["return_progress"] = True                     # how far the prompt has been read
+    if profile.get("no_think"):
+        body["chat_template_kwargs"] = {"enable_thinking": False}
     if profile.get("max_tokens", 0) > 0:
         body["max_tokens"] = profile["max_tokens"]
     return body
@@ -70,6 +73,7 @@ class StreamWorker(QThread):
     chunk = pyqtSignal(str, str)   # kind ("content" | "reasoning"), text
     done = pyqtSignal(dict)        # {"finish": str|None, "stopped": bool, "tokens": int, "tps": float}
     failed = pyqtSignal(str)
+    progress = pyqtSignal(dict)    # {"total", "cache", "processed", "time_ms"} while the prompt is read
 
     def __init__(self, host, port, mode, messages, partial, profile, parent=None, tools=None, endpoint=None):
         super().__init__(parent)
@@ -109,7 +113,8 @@ class StreamWorker(QThread):
             if e:
                 body = {k: v for k, v in body.items()
                         if k not in ("cache_prompt", "id_slot", "top_k", "min_p", "repeat_penalty",
-                                     "dry_multiplier", "dry_allowed_length", "dry_penalty_last_n")}   # llama.cpp only
+                                     "dry_multiplier", "dry_allowed_length", "dry_penalty_last_n",
+                                     "return_progress", "chat_template_kwargs")}   # llama.cpp only
                 body["messages"] = [{k: v for k, v in m.items() if k != "reasoning_content"}
                                     for m in body["messages"]]
                 body["model"], path = e["model"], e["path"]
@@ -126,6 +131,8 @@ class StreamWorker(QThread):
             for obj in iter_sse(resp):
                 if self._stop:
                     break
+                if obj.get("prompt_progress"):
+                    self.progress.emit(obj["prompt_progress"])
                 if "choices" in obj:
                     ch = obj["choices"][0] if obj["choices"] else {}
                     d = ch.get("delta") or {}

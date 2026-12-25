@@ -77,7 +77,7 @@ def fake_run(name, args, search_url="", allow_private=False):
     return "PAGE " + args.get("url", args.get("query", "")), "1k znaków"
 
 
-def test_web_needs_permission_and_taints_chat(env, monkeypatch):
+def test_web_needs_permission_but_auto_edits_stay_auto(env, monkeypatch):
     win, proj, H = env
     monkeypatch.setattr(web, "run", fake_run)
     win.cfg.data["web"] = {"mode": "ask", "allowed": [], "searx": ""}
@@ -88,11 +88,10 @@ def test_web_needs_permission_and_taints_chat(env, monkeypatch):
     assert wait(lambda: not win.ask.isHidden() and win.web_call is not None)
     assert "docs.python.org" in win.ask.label.text() and win.web_worker is None and win.busy
     win.ask.buttons[1].click()                                   # always for this domain
-    assert wait(lambda: win.awaiting is not None), "after web use, auto-accept must not apply edits"
+    assert wait(lambda: not win.busy), "the internet is asked about; file changes in auto mode are not"
+    assert win.awaiting is None and "Run" in (proj.root / "Assets/Scripts/Player.cs").read_text()
     assert "docs.python.org" in win.cfg.data["web"]["allowed"] and win.web_tainted
     assert "PAGE https://docs.python.org/3/" in [m for m in win.session.messages if m["role"] == "tool"][0]["content"]
-    win.approve_edit()
-    assert wait(lambda: not win.busy)
 
 
 def test_web_refused_off_and_stop(env, monkeypatch):

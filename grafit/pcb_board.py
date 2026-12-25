@@ -366,10 +366,11 @@ def _segments(path: list) -> tuple:
     return segments, vias
 
 
-def route_net(grid: Grid, pads: list, blocked: Blocked, net: str, dear: dict = None):
+def route_net(grid: Grid, pads: list, blocked: Blocked, net: str, dear: dict = None, missed: list = None):
     """(segments, vias, stubs) joining every pad of the net, or None.
 
-    With "dear" other routes may be crossed, at that price per cell (they are then routed again)."""
+    With "dear" other routes may be crossed, at that price per cell (they are then routed again).
+    With "missed" a pad that cannot be reached is put there and the others are still joined."""
     mine = [p for p in pads if p["net"] == net]
     if len(mine) < 2:
         return [], [], []
@@ -381,7 +382,10 @@ def route_net(grid: Grid, pads: list, blocked: Blocked, net: str, dear: dict = N
     for pad in waiting:
         path = _search(grid, tree, _spots(grid, pad), track, via, dear or {})
         if path is None:
-            return None
+            if missed is None:
+                return None
+            missed.append(pad)
+            continue
         s, v = _segments(path)
         segments += s
         vias += v
@@ -406,7 +410,7 @@ def route(width: float, height: float, pads: list, nets: list, keepouts: list = 
         return (max(xs) - min(xs)) + (max(ys) - min(ys)) if xs else 0
     queue = sorted(nets, key=lambda n: (n.upper().endswith("GND"), span(n)))
     blocked = Blocked(grid, pads, keepouts)
-    routed, waiting, dropped = {}, list(queue), []
+    routed, waiting = {}, list(queue)
     history = {}                                       # how often a cell was fought over
     best = None
     rounds = 30 * len(queue) + 50
@@ -420,8 +424,7 @@ def route(width: float, height: float, pads: list, nets: list, keepouts: list = 
                 for cell in track:
                     dear[cell] = 6.0 * (1 + history.get(cell, 0))
             found = route_net(grid, pads, blocked, net, dear)
-            if found is None:                          # its own pads cannot be reached at all
-                dropped.append(net)
+            if found is None:                          # some of its pads cannot be reached at all
                 continue
             others, where = blocked.crossed(net, found[0], found[1])
             for cell in where:
@@ -434,7 +437,18 @@ def route(width: float, height: float, pads: list, nets: list, keepouts: list = 
         if best is None or len(routed) > len(best):
             best = dict(routed)
     best = best or {}
-    return [best[n] for n in queue if n in best], [n for n in queue if n not in best]
+    missing = [n for n in queue if n not in best]
+    blocked.nets = {}
+    for n, found in best.items():
+        blocked.add(n, found[1], found[2])
+    for net in missing:                                # join what can be joined, leave the rest to KiCad
+        if until and time.monotonic() > until + 10:
+            break
+        found = route_net(grid, pads, blocked, net, missed=[])
+        if found and found[0]:
+            blocked.add(net, found[0], found[1])
+            best[net] = (net,) + found
+    return [best[n] for n in queue if n in best], missing
 
 
 # ---------- KiCad
@@ -487,10 +501,19 @@ def build(job: dict, target: str) -> dict:
     sequence = order(list(parts), nets)
     bands = screw_bands(terminals, {}, nets, sequence) if len(terminals) >= 2 else None
     if bands:                          # wire entries face outwards, relay contacts face their terminals
-        for band, angle in ((bands[0], 180), (bands[1], 90), (bands[3], 270)):
+        for ref in bands[0]:
+            parts[ref].SetOrientationDegrees(180)
+        outer = {n for n, nodes in nets.items() if any(r in terminals for r, _ in nodes)}
+        for band, up in ((bands[1], -1), (bands[3], 1)):    # KiCad's y grows downwards
             for ref in band:
-                if angle == 180 or "Relay_SPDT_SANYOU_SRD" in job["components"][ref]["footprint"]:
-                    parts[ref].SetOrientationDegrees(angle)
+                switched = {p for n in outer for r, p in nets[n] if r == ref}
+
+                def towards(angle, fp=parts[ref]):
+                    fp.SetOrientationDegrees(angle)
+                    pads = [(p.GetNumber(), p.GetPosition().y) for p in fp.Pads()]
+                    near = [y for n, y in pads if n in switched]
+                    return up * (sum(near) / len(near) - sum(y for _, y in pads) / len(pads)) if near else 0
+                parts[ref].SetOrientationDegrees(max((0, 90, 180, 270), key=towards))
     shapes = {ref: whole(fp) for ref, fp in parts.items()}
     sizes = {ref: (s[2] - s[0], s[3] - s[1]) for ref, s in shapes.items()}
     wired = [n for n, nodes in nets.items() if len(nodes) > 1]

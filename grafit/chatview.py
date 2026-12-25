@@ -63,6 +63,43 @@ def plural(n: int, one: str, few: str, many: str) -> str:
     return "%d %s" % (n, word)
 
 
+def thousands(n: int) -> str:
+    return "{:,}".format(int(n)).replace(",", " ")
+
+
+def speed_of(runs: list) -> float:
+    """Tokens per second over all requests of one answer (0 if the server did not say)."""
+    timed = [(r["tokens"], r["tps"]) for r in runs if r.get("tps") and r.get("tokens")]
+    return sum(t for t, _ in timed) / sum(t / s for t, s in timed) if timed else 0.0
+
+
+def stats_rows(runs: list) -> list:
+    """Groups of (name, value): what one answer cost. Empty values are left out."""
+    total = lambda key: sum(r.get(key, 0) for r in runs)
+    prompt_s, prompt_n, speed = total("prompt_s"), total("prompt_n"), speed_of(runs)
+    gen_s = sum(r.get("gen_s") or (r["tokens"] / r["tps"] if r.get("tps") else 0) for r in runs)
+    drafted = total("draft_n")
+    why = {"stop": tr("Koniec tury"), "length": tr("Limit długości"), "tool_calls": tr("Wywołanie narzędzia"),
+           "stopped": tr("Przerwane")}
+    first = [
+        (tr("Ewaluacja promptu"), "%.2f s" % prompt_s if prompt_s else ""),
+        (tr("Szybkość promptu"), "%.1f tok/s" % (prompt_n / prompt_s) if prompt_s and prompt_n else ""),
+        (tr("Generowanie"), "%.2f s" % gen_s if gen_s else ""),
+        (tr("Szybkość"), "%.1f tok/s" % speed if speed else ""),
+        (tr("Tokeny"), thousands(total("tokens"))),
+        (tr("Zaakceptowane szkice"), "%s / %s (%d%%)" % (thousands(total("draft_ok")), thousands(drafted),
+                                                       100 * total("draft_ok") // drafted) if drafted else ""),
+        (tr("Pierwszy token"), "%.2f s" % runs[0]["first_s"] if runs[0].get("first_s") else ""),
+        (tr("Trafienia w pamięci podręcznej"), thousands(total("cache_n")) if total("cache_n") else "")]
+    last = [
+        (tr("Łącznie"), "%.2f s" % total("seconds")),
+        (tr("Kontekst"), thousands(runs[-1]["ctx"]) if runs[-1].get("ctx") else ""),
+        (tr("Kroki modelu"), str(len(runs)) if len(runs) > 1 else ""),
+        (tr("Fragmenty"), thousands(total("chunks")) if total("chunks") else ""),
+        (tr("Powód zatrzymania"), why.get(runs[-1].get("finish"), runs[-1].get("finish", "")))]
+    return [[(k, v) for k, v in group if v] for group in (first, last)]
+
+
 def used_line(calls: list) -> str:
     """One line saying which tools and plugins an answer used."""
     names = [call["function"]["name"] for call in calls]
@@ -71,6 +108,7 @@ def used_line(calls: list) -> str:
                                 (tr("szukał"), ("search", "find_code"), (tr("raz"), tr("razy"), tr("razy"))),
                                 (tr("listował"), ("list_dir",), ("folder", tr("foldery"), tr("folderów"))),
                                 (tr("zmieniał"), EDIT_TOOLS, (tr("plik"), tr("pliki"), tr("plików"))),
+                                (tr("sprawdził piny"), ("kicad_pins",), (tr("raz"), tr("razy"), tr("razy"))),
                                 ("internet", tuple(web.NAMES), (tr("raz"), tr("razy"), tr("razy")))):
         hits = [call for call in calls if call["function"]["name"] in group]
         if hits:
@@ -86,7 +124,8 @@ def used_line(calls: list) -> str:
 
 class ChatView:
     def __init__(self, session, opened: dict, live: bool, awaiting: str, mode: str = "auto",
-                 thinking: bool = False, project=None, cols: int = 90, readonly: bool = False):
+                 thinking: bool = False, project=None, cols: int = 90, readonly: bool = False, progress: str = ""):
+        self.progress = progress
         self.project = project
         self.cols, self.readonly = cols, readonly          # readonly: another chat is being worked on
         self.session, self.opened = session, opened
@@ -173,6 +212,13 @@ class ChatView:
             inner += "".join(self.step(x) if kind == "call" else self.thought(*x) for kind, x in items)
         return self.card(inner)
 
+    def stats(self, i: int, runs: list) -> str:
+        """A small button with the speed under an answer; the numbers open on a card over the chat."""
+        speed = speed_of(runs)
+        label = "%.1f tok/s" % speed if speed else tr("statystyki")
+        return ('<table cellspacing="0" cellpadding="6" style="margin-top:6px"><tr><td bgcolor="%s">'
+                '<a class="step" href="stats:%d">&nbsp;%s&nbsp;</a></td></tr></table>' % (c("#262626"), i, label))
+
     def changes(self, i: int, calls: list) -> str:
         key = "f%d" % i
         opened = self.is_open(key, True)
@@ -237,6 +283,10 @@ class ChatView:
         flush()
         if edits:
             out.append(self.changes(start, edits))
+        if not current:
+            runs = [r for _i, m in msgs for r in m.get("runs") or []]
+            if runs:
+                out.append(self.stats(start, runs))
         return "".join(out)
 
     def activity(self) -> str:
@@ -251,7 +301,7 @@ class ChatView:
         elif last.get("reasoning"):
             text = tr("Myśli…")
         else:
-            text = tr("Przetwarzam prompt…")
+            text = html.escape(self.progress) or tr("Przetwarzam prompt…")
         return '<div class="now">● %s</div>' % text
 
     def pictures(self, i: int, m: dict) -> str:

@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from grafit import pcb, pcb_board
+from grafit import kicad_symbols, pcb, pcb_board
 
 R = "Resistor_SMD:R_0805_2012Metric"
 
@@ -61,10 +61,13 @@ def test_a_keepout_is_not_crossed():
     assert max(max(a[1], b[1]) for a, b in cells) * pcb_board.PITCH > 9        # went around
 
 
-def test_known_chips_are_checked():
-    bad = {"components": [{"ref": "U1", "value": "NE555", "footprint": "Package_DIP:DIP-14_W7.62mm"}],
-           "nets": {"GND": ["U1.1", "U1.4"], "VCC": ["U1.8", "U1.2"]}}
-    errors = pcb.check(bad, [])[0]
-    assert len(errors) == 1 and "8-pin" in errors[0]
-    bad["components"][0] = {"ref": "U1", "value": "CD4017", "footprint": "Package_DIP:DIP-16_W7.62mm"}
-    assert "pin 16 (VDD)" in pcb.check(bad, [])[0][0]
+def test_known_parts_are_checked_against_the_kicad_symbols():
+    symbols = kicad_symbols.symbol_dirs()
+    if not symbols:
+        pytest.skip("no KiCad symbol libraries")
+    bad = {"components": [{"ref": "U1", "value": "NE555", "footprint": "Package_DIP:DIP-6_W7.62mm"}],
+           "nets": {"GND": ["U1.1", "U1.4"], "VCC": ["U1.6", "U1.2"]}}
+    errors = pcb.check(bad, [], symbols)[0]
+    assert len(errors) == 1 and "has 8 pins" in errors[0]
+    bad["components"][0] = {"ref": "U1", "value": "CD4017BE", "footprint": "Package_DIP:DIP-16_W7.62mm"}
+    assert "VDD" in pcb.check(bad, [], symbols)[0][0]

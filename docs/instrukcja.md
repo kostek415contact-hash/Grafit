@@ -32,7 +32,9 @@ Przy 8 GB VRAM zacznij od kontekstu 16 tys.
 - Zablokowane dla modelu: sceny, prefaby, `.meta`, `.asset` Unity, `ProjectSettings`, folder `.git`
   oraz pliki z reguł projektu.
 
-Przy polu czatu włączony przełącznik (Plan, Szukaj, Narzędzia) jest wypełniony i ma ✓. Jeśli w czacie są treści z internetu, „Automatycznie” jest wstrzymane (widać „Zmiany: pytaj (internet)”); możesz je dopuścić przyciskiem przy pytaniu o zmianę.
+Przy polu czatu włączony przełącznik (Plan, Szukaj, Narzędzia) jest wypełniony i ma ✓. „Automatycznie” dotyczy zmian w plikach; o wejście do internetu Grafit pyta osobno. Treści z sieci mogą próbować sterować modelem, więc przy zadaniach z internetem warto zajrzeć w zmiany (każdą można cofnąć).
+
+Pod odpowiedzią jest przycisk z tok/s. Kliknij go, a nad czatem pojawi się karta z czasami, tokenami, promptem, kontekstem i powodem zatrzymania. Klik obok lub Esc ją zamyka.
 
 Gdy model pracuje, możesz oglądać inne czaty. Baner „Wróć do niego” przenosi z powrotem.
 
