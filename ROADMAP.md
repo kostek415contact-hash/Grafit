@@ -47,3 +47,5 @@
       z Hugging Face w Centrum modeli
 - [x] 0.15.1: Centrum modeli jak w Unslocie (na topie, lista w dwóch kolumnach, strona modelu z wyborem
       kwantyzacji i opisem), pluginy w kartach, katalog pluginów wczytuje się od razu
+- [x] 0.15.2: opis modelu z zakładki „Na tym komputerze” (▶ uruchamia od razu), ustawienia modelu
+  wewnątrz Centrum modeli, zdjęcia w opisach, strona pluginu z listą komend i umiejętności.

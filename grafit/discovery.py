@@ -82,7 +82,14 @@ def _repo_of(path: Path) -> str:
     for part in path.parts:
         if part.startswith("models--"):
             return part[len("models--"):].replace("--", "/")
-    return ""
+    try:                                   # downloaded by Grafit: the folder says where from
+        repo = (path.parent / ".grafit-repo").read_text(encoding="utf-8").strip()
+        if re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
+            return repo
+    except OSError:
+        pass
+    owner, name = path.parent.parent.name, path.parent.name       # owner/Name-GGUF/file.gguf
+    return "%s/%s" % (owner, name) if name.upper().endswith("-GGUF") and owner else ""
 
 
 def find_models(roots, max_depth: int = 7) -> list:

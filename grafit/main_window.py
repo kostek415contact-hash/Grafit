@@ -30,7 +30,7 @@ from .paths import data_dir
 from . import estimate
 from .runner import CommandRunner
 from .widgets import ActionBar, MentionList, TaskCard
-from .dialogs import LogsDialog, SettingsDialog, model_rows
+from .dialogs import ModelSettingsDialog, LogsDialog, SettingsDialog, model_rows
 from .modelhub import ModelHub
 from . import sidepanel
 from .sidepanel import SidePanel
@@ -882,6 +882,21 @@ class MainWindow(QMainWindow):
         loaded = bool(self.launched) and self.launched.get("model_path") == path
         self.model_panel.show_settings(path, self.composer, self.measured if loaded else None)
 
+    def settings_in_hub(self, hub, path: str):
+        """A model's settings inside the model hub, without leaving it."""
+        loaded = bool(self.launched) and self.launched.get("model_path") == path
+        d = ModelSettingsDialog(self.cfg, hub, self.measured if loaded else None, path)
+        d.setWindowFlags(Qt.WindowType.Widget)
+        for b in d.findChildren(QPushButton):
+            b.setAutoDefault(False)
+
+        def applied(mode):
+            self.apply_model_settings(d, mode)
+            if mode == "load":
+                d.status.setText("Wczytuję model…")
+        d.applied.connect(applied)
+        hub.show_settings(d)
+
     def apply_model_settings(self, d, mode: str):
         """Store what the settings view holds; with "load" also load the model with the shown profile."""
         drafts, chosen = d.profiles_to_save()
@@ -1050,6 +1065,8 @@ class MainWindow(QMainWindow):
                        download=DownloadPanel(self),
                        resources=["%.0f GB VRAM" % self.gpu_total if self.gpu_total else "VRAM —",
                                   "%.0f GB RAM" % ram[1] if ram else "RAM —", "%d wątków CPU" % cores])
+
+        dlg.on_settings = self.settings_in_hub
 
         def done(result):
             if not (result and dlg.selected):

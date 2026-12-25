@@ -106,6 +106,8 @@ class ModelHub(QDialog):
         self.cfg, self.current = cfg, current
         self.groups = group(rows)
         self.selected, self.configure = None, False
+        self.on_settings = None              # set by the window: settings open here, not over the chat
+        self.settings_frame = None
         outer = QVBoxLayout(self)
         outer.setSpacing(8)
         head = QHBoxLayout()
@@ -131,7 +133,12 @@ class ModelHub(QDialog):
         else:
             self.seg.hide()
             bar.addStretch(1)
-        outer.addLayout(bar)
+        self.bar = QWidget()
+        bar.setContentsMargins(0, 0, 0, 0)
+        self.bar.setLayout(bar)
+        self.seg.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        bar.setAlignment(Qt.AlignmentFlag.AlignLeft)
+        outer.addWidget(self.bar)
         outer.addWidget(self.stack, 1)
         v = QVBoxLayout(local)
         v.setContentsMargins(0, 0, 0, 0)
@@ -160,6 +167,45 @@ class ModelHub(QDialog):
         if save:
             self.cfg.data["hub_tab"] = index
             self.cfg.save()
+
+    def open_model(self, group_: dict):
+        """The model's page (description, versions), from a card of this computer."""
+        self.show_tab(1, save=False)
+        self.download.open_local(group_)
+
+    def configure_model(self, path: str):
+        if self.on_settings is None:
+            self.choose(path, True)
+        else:
+            self.on_settings(self, path)
+
+    def show_settings(self, view: QWidget):
+        self.close_settings()
+        self.before_settings = self.stack.currentIndex()
+        frame = self.settings_frame = QWidget()
+        h = QHBoxLayout(frame)
+        h.setContentsMargins(0, 0, 0, 0)
+        card = QFrame(objectName="mpanel")
+        card.setMaximumWidth(860)
+        inner = QVBoxLayout(card)
+        inner.setContentsMargins(5, 5, 5, 5)
+        inner.addWidget(view)
+        h.addStretch(1)
+        h.addWidget(card, 100)
+        h.addStretch(1)
+        view.finished.connect(lambda _=0: self.close_settings())
+        self.stack.addWidget(frame)
+        self.stack.setCurrentWidget(frame)
+        self.bar.hide()
+
+    def close_settings(self):
+        frame, self.settings_frame = self.settings_frame, None
+        if frame is None:
+            return
+        self.stack.setCurrentIndex(self.before_settings)
+        self.stack.removeWidget(frame)
+        frame.deleteLater()
+        self.bar.show()
 
     def keyPressEvent(self, e):
         d = self.download
@@ -269,10 +315,18 @@ class ModelHub(QDialog):
         card.star.clicked.connect(lambda: self.toggle_favorite(g["key"]))
         card.gear = QPushButton("⚙", objectName="iconbtn")
         card.gear.setToolTip("Ustawienia tego modelu")
-        card.gear.clicked.connect(lambda: self.choose(path(), True))
+        card.gear.clicked.connect(lambda: self.configure_model(path()))
+        card.play = QPushButton("▶", objectName="iconbtn")
+        card.play.setToolTip("Uruchom ten model")
+        card.play.clicked.connect(lambda: self.choose(path()))
+        h.addWidget(card.play)
         h.addWidget(card.star)
         h.addWidget(card.gear)
-        card.clicked.connect(lambda: self.choose(path()))
+        repo = variants[0].get("repo")
+        if self.download is not None and repo:       # the card opens the description, ▶ runs
+            card.clicked.connect(lambda: self.open_model(g))
+        else:
+            card.clicked.connect(lambda: self.choose(path()))
         self.cards.append(card)
         return card
 

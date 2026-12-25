@@ -15,6 +15,7 @@ from pathlib import Path
 
 from PyQt6.QtCore import QThread, pyqtSignal
 
+from . import plugins
 from .paths import data_dir
 from .plugins import installed_dir
 
@@ -85,29 +86,70 @@ def search_models(text: str, sort: str = "downloads", limit: int = 30, author: s
     if author:
         query["author"] = author
     rows = json.loads(fetch("%s/api/models?%s" % (HF, urllib.parse.urlencode(query))))
-    out = []
-    for r in rows:
-        repo, task = str(r.get("id", "")), str(r.get("pipeline_tag") or "")
-        if not REPO.match(repo) or task not in TEXT_TASKS:
-            continue
-        tags = [str(t) for t in r.get("tags") or []]
-        base = next((t[11:] for t in tags if t.startswith("base_model:") and REPO.match(t[11:])), "")
-        out.append({"repo": repo, "downloads": int(r.get("downloads") or 0), "likes": int(r.get("likes") or 0),
-                    "task": task, "base": base, "updated": str(r.get("lastModified") or r.get("createdAt") or ""),
-                    "thinks": "reasoning" in tags, "gated": bool(r.get("gated"))})
-    return out
+    return [row for row in map(_row, rows) if row and row["task"] in TEXT_TASKS]
+
+
+def _row(r: dict):
+    repo = str(r.get("id", ""))
+    if not REPO.match(repo):
+        return None
+    tags = [str(t) for t in r.get("tags") or []]
+    base = next((t[11:] for t in tags if t.startswith("base_model:") and REPO.match(t[11:])), "")
+    return {"repo": repo, "downloads": int(r.get("downloads") or 0), "likes": int(r.get("likes") or 0),
+            "task": str(r.get("pipeline_tag") or ""), "base": base,
+            "updated": str(r.get("lastModified") or r.get("createdAt") or ""),
+            "thinks": "reasoning" in tags, "gated": bool(r.get("gated"))}
+
+
+def model_info(repo: str) -> dict:
+    if not REPO.match(repo):
+        raise ValueError("zła nazwa repozytorium")
+    row = _row(dict(json.loads(fetch("%s/api/models/%s" % (HF, repo))), id=repo))
+    return row
+
+
+def clean_markdown(text: str, base: str) -> str:
+    """A README as plain Markdown: no front matter or HTML, pictures and links with full addresses."""
+    def full(address: str) -> str:
+        address = address.strip()
+        if address.startswith(("http://", "https://", "#", "mailto:")):
+            return address
+        return base + urllib.parse.quote(address.lstrip("./"), safe="/?=&%#")
+
+    def html_tags(line: str) -> str:
+        if "<" not in line:
+            return line
+        line = re.sub(r"<img\b[^>]*?\bsrc\s*=\s*[\"']([^\"']+)[\"'][^>]*>", lambda m: "![](%s)" % m.group(1).strip().replace(" ", "%20"), line, flags=re.I)
+        line = re.sub(r"<a\b[^>]*?\bhref\s*=\s*[\"']([^\"']+)[\"'][^>]*>([^<]*)</a>", r"[\2](\1)", line, flags=re.I)
+        return re.sub(r"</?[A-Za-z][^>\n]*>", "", line).strip()        # indented HTML is not a code block
+
+    text = re.sub(r"\A---\s*\n.*?\n---\s*\n", "", text, flags=re.S)
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+    parts = re.split(r"(```.*?```)", text, flags=re.S)          # code stays as it is
+    for i in range(0, len(parts), 2):
+        part = "\n".join(html_tags(line) for line in parts[i].split("\n"))
+        part = re.sub(r"\]\(\s*([^)\s]+)(\s+\"[^\"]*\")?\s*\)", lambda m: "](%s)" % full(m.group(1)), part)
+        parts[i] = re.sub(r"(?<!!)\[\s*\]\([^)]*\)", "", part)
+    return re.sub(r"\n{3,}", "\n\n", "".join(parts)).strip()[:40000]
+
+
+def pictures(markdown: str) -> list:
+    """Addresses of the pictures a cleaned README shows."""
+    return list(dict.fromkeys(re.findall(r"!\[[^\]]*\]\(([^)\s]+)\)", markdown)))[:24]
+
+
+def picture(url: str) -> bytes:
+    if not url.startswith(("https://", HF + "/", RAW + "/")):
+        raise ValueError("adres obrazka musi być https")
+    return fetch(url, 6_000_000)
 
 
 def readme(repo: str) -> str:
-    """The model card as plain Markdown: no front matter, HTML or pictures."""
+    """The model card."""
     if not REPO.match(repo):
         raise ValueError("zła nazwa repozytorium")
     text = fetch("%s/%s/raw/main/README.md" % (HF, repo), 1_000_000).decode("utf-8", "replace")
-    text = re.sub(r"\A---\s*\n.*?\n---\s*\n", "", text, flags=re.S)
-    text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", text)
-    text = re.sub(r"<!--.*?-->|<[^>\n]+>", "", text, flags=re.S)
-    text = re.sub(r"\[\s*\]\([^)]*\)", "", text)            # links that only held a picture
-    return re.sub(r"\n{3,}", "\n\n", text).strip()[:30000]
+    return clean_markdown(text, "%s/%s/resolve/main/" % (HF, repo))
 
 
 def avatar(org: str) -> str:
@@ -201,6 +243,7 @@ class Download(QThread):
     def run(self):
         try:
             self.folder.mkdir(parents=True, exist_ok=True)
+            (self.folder / ".grafit-repo").write_text(self.repo, encoding="utf-8")
             free = shutil.disk_usage(self.folder).free
             if self.missing() + 500_000_000 > free and self.total > 10_000_000:
                 raise ValueError("za mało miejsca na dysku: trzeba %.1f GB, wolne %.1f GB"
@@ -342,8 +385,8 @@ def plugin_id(entry: dict) -> str:
     return re.sub(r"[^\w.-]", "-", "%s--%s" % (entry["market"].split("/")[0], entry["name"])).lstrip(".")
 
 
-def install_plugin(entry: dict) -> dict:
-    """Copy the text parts (commands and skills) of a plugin. Hooks, MCP servers and programs stay out."""
+def _collect(entry: dict) -> tuple:
+    """(archive, {file in Grafit: name in the archive}, left out, README name, address of the folder)."""
     found = source_of(entry, entry["market"])
     if not found:
         raise ValueError("tego źródła nie umiem pobrać")
@@ -369,8 +412,58 @@ def install_plugin(entry: dict) -> dict:
             if wanted:
                 skill = re.sub(r"[^\w.-]", "-", parts[-2] if len(parts) > 1 else entry["name"]).lstrip(".")
                 files["skills/%s/SKILL.md" % (skill or "skill")] = name
+    readme_name = inside.get("README.md")
+    if readme_name and z.getinfo(readme_name).file_size > 1_000_000:
+        readme_name = None
+    where = "%s/%s/%s" % (repo, ref or "HEAD", folder + "/" if folder else "")
+    return z, files, sorted(skipped), readme_name, where
+
+
+def _readme_of(z, name: str, where: str) -> str:
+    if not name:
+        return ""
+    return clean_markdown(z.read(name).decode("utf-8", "replace"), "%s/%s" % (RAW, where))
+
+
+def _front_lines(files: list) -> dict:
+    """{"commands": [(name, description)], "skills": [...]} from (path in Grafit, text) pairs."""
+    out = {"commands": [], "skills": []}
+    for rel, text in sorted(files):
+        meta, body = plugins._front(text)
+        kind = rel.split("/")[0]
+        if kind not in out:
+            continue
+        name = Path(rel).stem if kind == "commands" else (meta.get("name") or rel.split("/")[1])
+        first = next((x.strip("# ") for x in body.splitlines() if x.strip()), "")
+        out[kind].append((name, (meta.get("description") or first)[:300]))
+    return out
+
+
+def describe_plugin(entry: dict) -> dict:
+    """What a catalog entry would add, without installing it."""
+    z, files, skipped, readme_name, where = _collect(entry)
+    out = _front_lines([(rel, z.read(name).decode("utf-8", "replace")) for rel, name in files.items()])
+    repo, ref, folder = where.split("/")[0] + "/" + where.split("/")[1], where.split("/")[2], where.split("/", 3)[3]
+    return dict(out, skipped=skipped, readme=_readme_of(z, readme_name, where),
+                url="https://github.com/%s/tree/%s/%s" % (repo, ref, folder))
+
+
+def describe_installed(pid: str) -> dict:
+    """The same for an installed plugin, read from disk."""
+    root = installed_dir() / pid
+    meta = json.loads((root / "plugin.json").read_text(encoding="utf-8"))
+    files = [(f.relative_to(root).as_posix(), f.read_text(encoding="utf-8", errors="replace"))
+             for f in root.rglob("*.md")]
+    readme_file = root / "README.md"
+    return dict(_front_lines(files), skipped=meta.get("skipped", []), url=meta.get("url", ""),
+                readme=readme_file.read_text(encoding="utf-8") if readme_file.is_file() else "")
+
+
+def install_plugin(entry: dict) -> dict:
+    """Copy the text parts (commands and skills) of a plugin. Hooks, MCP servers and programs stay out."""
+    z, files, skipped, readme_name, where = _collect(entry)
     if not files:
-        what = ", ".join(sorted(skipped)) or "programy"
+        what = ", ".join(skipped) or "programy"
         raise ValueError("nie ma tu komend ani umiejętności (%s), Grafit tego nie obsługuje" % what)
     if len(files) > MAX_FILES:
         raise ValueError("plugin ma zbyt wiele plików")
@@ -381,9 +474,14 @@ def install_plugin(entry: dict) -> dict:
         out = fresh / rel
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_bytes(z.read(name))
-    meta = {"name": entry["name"], "description": entry.get("description", ""), "market": entry["market"],
+    owner, repo, ref, folder = where.split("/", 3)
+    text = _readme_of(z, readme_name, where)
+    if text:
+        (fresh / "README.md").write_text(text, encoding="utf-8")
+    meta = {"url": "https://github.com/%s/%s/tree/%s/%s" % (owner, repo, ref, folder),
+            "name": entry["name"], "description": entry.get("description", ""), "market": entry["market"],
             "commands": sum(r.startswith("commands/") for r in files),
-            "skills": sum(r.startswith("skills/") for r in files), "skipped": sorted(skipped)}
+            "skills": sum(r.startswith("skills/") for r in files), "skipped": skipped}
     (fresh / "plugin.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
     shutil.rmtree(target, ignore_errors=True)
     fresh.rename(target)

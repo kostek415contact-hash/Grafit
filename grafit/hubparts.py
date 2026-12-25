@@ -2,10 +2,10 @@
 import zlib
 
 from PyQt6 import sip
-from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QPainter, QPainterPath, QPixmap
+from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtGui import QImage, QPainter, QPainterPath, QPixmap, QTextDocument
 from PyQt6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout,
-                             QWidget)
+                             QTextBrowser, QWidget)
 
 from . import market
 from .modelhub import AVATARS, Card
@@ -142,3 +142,49 @@ def strip(cards: list, height: int) -> QScrollArea:
     area.setFixedHeight(height)
     area.setWidget(row)
     return area
+
+
+class Readme(QTextBrowser):
+    """Markdown with its pictures, which are fetched in the background."""
+    cache = {}                     # address -> QImage (empty when it cannot be shown)
+
+    def __init__(self):
+        super().__init__(objectName="about")
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setOpenExternalLinks(True)
+        self.text = ""
+        self.again = QTimer(self, singleShot=True, interval=250)
+        self.again.timeout.connect(self._render)
+
+    def show_markdown(self, text: str):
+        self.text = text
+        self._render()
+        for url in market.pictures(text):
+            if url not in self.cache:
+                background(self, lambda data, error, url=url: self._arrived(url, data), market.picture, url)
+
+    def _arrived(self, url: str, data):
+        img = QImage.fromData(data) if data else QImage()
+        if img.width() > 720:
+            img = img.scaledToWidth(720, Qt.TransformationMode.SmoothTransformation)
+        if img.isNull():
+            img = QImage(1, 1, QImage.Format.Format_ARGB32)
+            img.fill(Qt.GlobalColor.transparent)
+        self.cache[url] = img
+        self.again.start()                  # several arrive close together: draw once
+
+    def _render(self):
+        keep = self.verticalScrollBar().value()
+        self.document().clear()
+        self.setMarkdown(self.text)
+        self.verticalScrollBar().setValue(keep)
+
+    def loadResource(self, kind, url):
+        if kind == QTextDocument.ResourceType.ImageResource.value:
+            found = self.cache.get(url.toString())
+            if found is not None:
+                return found
+            blank = QImage(1, 1, QImage.Format.Format_ARGB32)
+            blank.fill(Qt.GlobalColor.transparent)
+            return blank
+        return None                          # nothing else is ever read from disk or network

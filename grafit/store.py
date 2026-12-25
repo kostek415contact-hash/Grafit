@@ -6,11 +6,11 @@ import re
 from PyQt6 import sip
 from PyQt6.QtCore import Qt, QTimer, QUrl
 from PyQt6.QtGui import QDesktopServices
-from PyQt6.QtWidgets import (QApplication, QDialog, QFrame, QHBoxLayout, QLineEdit, QProgressBar, QStackedWidget,
-                             QTextBrowser, QVBoxLayout, QWidget)
+from PyQt6.QtWidgets import (QSizePolicy, QApplication, QDialog, QFrame, QHBoxLayout, QLineEdit, QProgressBar, QStackedWidget,
+                             QVBoxLayout, QWidget)
 
 from . import market, plugins, sysinfo
-from .hubparts import Avatar, Grid, background, button, hub_card, label, scroller, strip
+from .hubparts import Avatar, Grid, Readme, background, button, hub_card, label, scroller, strip
 from .modelhub import SIZE, NameLabel, Segmented, quant_of
 from .rows import Combo, Switch
 
@@ -133,6 +133,7 @@ class DownloadPanel(QWidget):
         self.row, self.readmes = None, {}    # the model whose page is open
         self.searched = False
         self.asked = None
+        self.from_local = False              # the page was opened from "Na tym komputerze"
         ram = sysinfo.ram_gb()
         self.ram = ram[1] if ram else 0.0
 
@@ -184,7 +185,7 @@ class DownloadPanel(QWidget):
         super().showEvent(e)
         if not self.searched:
             self.searched = True
-            QTimer.singleShot(0, self.run_search)
+            QTimer.singleShot(0, lambda: self.run_search(keep_page=True))
 
     def stop(self):
         if self.sync in self.win.downloads.watchers:
@@ -204,10 +205,12 @@ class DownloadPanel(QWidget):
                 self._update_pick()
 
     # ---------- the list
-    def run_search(self):
+    def run_search(self, keep_page: bool = False):
         self.searched = True
-        self.status.setText("Czytam listę z Hugging Face…")
-        self.back()
+        self.status.setText("" if keep_page and self.row else "Czytam listę z Hugging Face…")
+        if not keep_page:
+            self.from_local = False
+            self.back()
         query, sort, author = self.search.text().strip(), self.sort.currentData(), self.author.currentData()
         asked = self.asked = (query, sort, author)
         background(self, lambda rows, error: self._found(rows, error, asked),
@@ -302,6 +305,21 @@ class DownloadPanel(QWidget):
     def back(self):
         self.row = None
         self.stack.setCurrentIndex(0)
+        if self.from_local:
+            self.from_local = False
+            self.hub.show_tab(0, save=False)
+
+    def open_local(self, group: dict):
+        repo = group["variants"][0]["repo"]
+        self.from_local = True
+        row = next((r for r in self.rows + self.trending if r["repo"] == repo), None)
+        self.open_model(row or {"repo": repo})
+        if row is None:                      # fill in the numbers and tags when they arrive
+            background(self, lambda info, error: self._informed(repo, info), market.model_info, repo)
+
+    def _informed(self, repo, info):
+        if info and self.row and self.row["repo"] == repo:
+            self.open_model(info)
 
     def open_model(self, row: dict):
         repo = row["repo"]
@@ -312,7 +330,7 @@ class DownloadPanel(QWidget):
         v.setContentsMargins(0, 0, 8, 0)
         v.setSpacing(10)
         line = QHBoxLayout()
-        line.addWidget(button("‹  Wróć do listy", self.back))
+        line.addWidget(button("‹  Wróć do moich modeli" if self.from_local else "‹  Wróć do listy", self.back))
         line.addStretch(1)
         v.addLayout(line)
         head = QHBoxLayout()
@@ -332,7 +350,8 @@ class DownloadPanel(QWidget):
         self.tags = QHBoxLayout()
         for tag in (TASKS.get(row.get("task"), ""), "Wizja" if row.get("task") == "image-text-to-text" else "",
                     "Myślenie" if row.get("thinks") else "", "Baza " + row["base"] if row.get("base") else "",
-                    "↓ " + _short(row["downloads"]), "♡ " + _short(row["likes"])):
+                    "↓ " + _short(row["downloads"]) if row.get("downloads") else "",
+                    "♡ " + _short(row["likes"]) if row.get("likes") else ""):
             if tag:
                 self.tags.addWidget(label(tag, "tag"))
         self.tags.addStretch(1)
@@ -359,9 +378,7 @@ class DownloadPanel(QWidget):
         p.addWidget(self.run)
         v.addWidget(picker)
 
-        self.about = QTextBrowser(objectName="about")
-        self.about.setFrameShape(QFrame.Shape.NoFrame)
-        self.about.setOpenExternalLinks(True)
+        self.about = Readme()
         self.about.setMinimumHeight(340)
         v.addWidget(self.about, 1)
         self.detail.setWidget(page)
@@ -382,36 +399,43 @@ class DownloadPanel(QWidget):
             if error:
                 self.about.setPlainText("Brak opisu (%s)." % error)
             else:
-                self.about.setMarkdown(text)
+                self.about.show_markdown(text)
 
     def _listed(self, repo, found, error):
         self.files[repo] = found if not error else {"error": error}
         if self.row and self.row["repo"] == repo:
             self._fill_files()
 
+    def local_variants(self, repo: str) -> list:
+        return [v for g in (self.hub.groups if self.hub else []) for v in g["variants"] if v.get("repo") == repo]
+
     def local_path(self, repo: str, model: dict) -> str:
         """Where this file already is on the computer ("" when it is not)."""
-        for g in (self.hub.groups if self.hub else []):
-            for variant in g["variants"]:
-                if variant.get("repo") == repo and variant["name"] == model["label"]:
-                    return variant["path"]
+        for variant in self.local_variants(repo):
+            if variant["name"] == model["label"]:
+                return variant["path"]
         folder = market.model_folder(self.win.cfg.data["models_dir"], repo)
         paths = [folder / f["path"].rsplit("/", 1)[-1] for f in model["files"]]
-        return str(paths[0]) if all(x.is_file() for x in paths) else ""
+        return str(paths[0]) if paths and all(x.is_file() for x in paths) else ""
 
     def _fill_files(self):
         repo = self.row["repo"]
         found = self.files.get(repo)
         self.quant.blockSignals(True)
         self.quant.clear()
-        models = (found or {}).get("models", [])
+        models = list((found or {}).get("models", []))
+        listed = {m["label"] for m in models}          # what is on disk can be run even without the internet
+        models += [{"label": v["name"], "size": v["size"], "files": []}
+                   for v in self.local_variants(repo) if v["name"] not in listed]
         for m in models:
             self.quant.addItem("%s     %.1f GB%s" % (quant_of(m["label"]), m["size"] / GIB,
                                                      "     ● na dysku" if self.local_path(repo, m) else ""), m)
         if models:
-            on_disk = next((i for i, m in enumerate(models) if self.local_path(repo, m)), None)
-            self.quant.setCurrentIndex(best_choice(models, self.win.gpu_total, self.ram)
-                                       if on_disk is None else on_disk)
+            on_disk = [i for i, m in enumerate(models) if self.local_path(repo, m)]
+            current = self.win.profile().get("model_path", "")
+            on_disk.sort(key=lambda i: self.local_path(repo, models[i]) != current)
+            self.quant.setCurrentIndex(on_disk[0] if on_disk
+                                       else best_choice(models, self.win.gpu_total, self.ram))
         elif found is None:
             self.quant.addItem("Czytam listę plików…")
         else:
@@ -452,7 +476,7 @@ class DownloadPanel(QWidget):
         m = self._chosen()
         path = self.local_path(self.row["repo"], m) if m else ""
         if path:
-            self.hub.choose(path, True)
+            self.hub.configure_model(path)
 
 
 def _short(n: int) -> str:
@@ -485,6 +509,8 @@ class PluginPage(QDialog):
         self.btn_refresh = button("↻", lambda: self.load(True), "iconbtn", "Wczytaj katalog od nowa")
         bar.addWidget(self.btn_add)
         bar.addWidget(self.btn_refresh)
+        self.seg.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        bar.addStretch(0)                    # the switch keeps its size when the search is hidden
         v.addLayout(bar)
         self.add_row = QWidget()
         add = QHBoxLayout(self.add_row)
@@ -503,10 +529,14 @@ class PluginPage(QDialog):
         self.loading.setFixedHeight(4)
         self.loading.hide()
         v.addWidget(self.loading)
-        self.stack = QStackedWidget()                # 0 installed, 1 catalog
+        self.stack = QStackedWidget()                # 0 installed, 1 catalog, 2 one plugin
         self.mine, self.store_area = scroller(), scroller()
         self.stack.addWidget(self.mine)
         self.stack.addWidget(self.store_area)
+        self.stack.addWidget(self._build_detail())
+        self.shown = None                    # (id, catalog entry or None) of the open plugin
+        self.details = {}
+        self.before_detail = 1
         v.addWidget(self.stack, 1)
         self.render_installed()
         self.show_tab(0 if market.installed() else 1)
@@ -516,6 +546,7 @@ class PluginPage(QDialog):
         return list(market.MARKETS) + [m for m in extra if m not in market.MARKETS]
 
     def show_tab(self, index: int):
+        self.shown = None
         self.stack.setCurrentIndex(index)
         self.seg.set_current(1 - index)
         for w in (self.search, self.market_box, self.btn_add, self.btn_refresh):
@@ -570,10 +601,110 @@ class PluginPage(QDialog):
         self.note[pid] = "Nie zainstalowano: " + error if error else "Zainstalowano: %s." % _parts(meta)
         self.render_installed()
         self.render_store()
+        if self.shown and self.shown[0] == pid:
+            self._fill_detail()
+
+    # ---------- one plugin
+    def _build_detail(self) -> QWidget:
+        page = QWidget()
+        v = QVBoxLayout(page)
+        v.setContentsMargins(0, 0, 0, 0)
+        line = QHBoxLayout()
+        line.addWidget(button("‹  Wróć do listy", self.close_detail))
+        line.addStretch(1)
+        v.addLayout(line)
+        head = QHBoxLayout()
+        head.setSpacing(12)
+        self.d_avatar = QHBoxLayout()
+        head.addLayout(self.d_avatar)
+        names = QVBoxLayout()
+        self.d_name = label("", "bigname")
+        self.d_from = label("", "muted")
+        names.addWidget(self.d_name)
+        names.addWidget(self.d_from)
+        head.addLayout(names, 1)
+        self.d_link = button("↗", lambda: QDesktopServices.openUrl(QUrl(self.d_url)), "iconbtn",
+                             "Otwórz źródło w przeglądarce")
+        head.addWidget(self.d_link)
+        self.d_remove = button("Usuń", lambda: self.remove(self.shown[0]))
+        head.addWidget(self.d_remove)
+        self.d_install = button("Zainstaluj", lambda: self.install(self.shown[1]), "primary")
+        head.addWidget(self.d_install)
+        v.addLayout(head)
+        self.d_note = label("", "", True)
+        v.addWidget(self.d_note)
+        self.d_text = Readme()
+        v.addWidget(self.d_text, 1)
+        self.d_url = ""
+        return page
+
+    def open_plugin(self, pid: str, entry: dict = None, meta: dict = None):
+        """What the plugin does: its commands, skills and README."""
+        info = entry or meta
+        if self.shown is None:
+            self.before_detail = self.stack.currentIndex()
+        self.shown = (pid, entry)
+        while self.d_avatar.count():
+            self.d_avatar.takeAt(0).widget().deleteLater()
+        self.d_avatar.addWidget(Avatar(info["name"], "", 56))
+        self.d_name.setText(info["name"])
+        self.d_from.setText("  ·  ".join(x for x in (info.get("category", ""), info.get("market", "")) if x))
+        self.stack.setCurrentIndex(2)
+        for w in (self.search, self.market_box, self.btn_add, self.btn_refresh, self.add_row):
+            w.hide()
+        self._fill_detail()
+        if pid not in self.details or meta:
+            if meta:
+                background(self, lambda d, error: self._described(pid, d, error), market.describe_installed, pid)
+            else:
+                background(self, lambda d, error: self._described(pid, d, error), market.describe_plugin, entry)
+
+    def close_detail(self):
+        self.show_tab(self.before_detail)
+
+    def _described(self, pid, found, error):
+        self.details[pid] = found if not error else {"error": error}
+        if self.shown and self.shown[0] == pid:
+            self._fill_detail()
+
+    def _fill_detail(self):
+        pid, entry = self.shown
+        have = {p["id"]: p for p in market.installed()}
+        info = entry or have.get(pid) or {}
+        found = self.details.get(pid)
+        usable = bool(found and (found.get("commands") or found.get("skills")))
+        parts = [info.get("description", "")]
+        self.d_url = (found or {}).get("url", "")
+        if found is None:
+            parts.append("*Czytam, co zawiera plugin…*")
+        elif found.get("error"):
+            parts.append("**Nie udało się pobrać zawartości:** %s" % found["error"])
+        else:
+            for title, key, mark in (("Komendy (wpisujesz w czacie)", "commands", "/"),
+                                     ("Umiejętności (model sięga po nie sam)", "skills", "")):
+                if found[key]:
+                    parts.append("### %s: %d" % (title, len(found[key])))
+                    parts.append("\n".join("- **%s%s** – %s" % (mark, n, " ".join(d.split()))
+                                           for n, d in found[key]))
+            if found.get("skipped"):
+                parts.append("*Grafit pomija: %s.*" % ", ".join(found["skipped"]))
+            if not usable:
+                parts.append("**W Grafit ten plugin nic nie doda** (nie ma komend ani umiejętności).")
+            if found.get("readme"):
+                parts.append("---\n\n" + found["readme"])
+        self.d_text.show_markdown("\n\n".join(x for x in parts if x))
+        self.d_link.setVisible(bool(self.d_url))
+        self.d_remove.setVisible(pid in have)
+        busy = self.note.get(pid) == "Instaluję…"
+        self.d_install.setVisible(entry is not None)
+        self.d_install.setText("Instaluję…" if busy else "Zainstaluj ponownie" if pid in have else "Zainstaluj")
+        self.d_install.setEnabled(not busy and usable)
+        self.d_note.setText("" if busy else self.note.get(pid, ""))
 
     def _entry(self, e: dict, have: set, small: bool = False):
         pid = market.plugin_id(e)
-        card, box = hub_card()
+        card, box = hub_card(lambda: self.open_plugin(pid, e))
+        self.cards[e["name"]] = card
         head = QHBoxLayout()
         head.setSpacing(10)
         head.addWidget(Avatar(e["name"], "", 36), 0, Qt.AlignmentFlag.AlignTop)
@@ -626,6 +757,12 @@ class PluginPage(QDialog):
         self.store_area.setWidget(page)
         self.store_area.verticalScrollBar().setValue(keep)
 
+    def keyPressEvent(self, e):
+        if e.key() == Qt.Key.Key_Escape and self.shown is not None:
+            self.close_detail()                  # Esc leaves the plugin's page first
+            return
+        super().keyPressEvent(e)
+
     def toggle(self, pid: str, on: bool):
         market.set_enabled(pid, on)
         self.render_installed()
@@ -635,6 +772,12 @@ class PluginPage(QDialog):
         self.note.pop(pid, None)
         self.render_installed()
         self.render_store()
+        if self.shown and self.shown[0] == pid:
+            self.details.pop(pid, None) if self.shown[1] is None else None
+            if self.shown[1] is None:
+                self.close_detail()
+            else:
+                self._fill_detail()
 
     def render_installed(self):
         page = QWidget()
@@ -643,7 +786,8 @@ class PluginPage(QDialog):
         self.switches = {}
         cards = []
         for p in market.installed():
-            card, box = hub_card()
+            card, box = hub_card(lambda p=p: self.open_plugin(p["id"], None, p))
+            self.cards[p["id"]] = card
             head = QHBoxLayout()
             head.setSpacing(10)
             head.addWidget(Avatar(p["name"], "", 36))
