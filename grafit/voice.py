@@ -5,6 +5,7 @@ import shutil
 import signal
 import subprocess
 import tempfile
+import time
 import urllib.request
 from pathlib import Path
 
@@ -91,23 +92,37 @@ def transcribe(path: Path, model_file: Path, language: str = "pl") -> str:
         path.unlink(missing_ok=True)
 
 
-def download_model() -> Path:
+def download_model(progress=None, stop=None) -> Path:
+    """progress(bytes done, bytes in total or 0); stop() returning True ends the download."""
     target = models_dir() / "ggml-small.bin"
-    part = target.with_suffix(".part")
-    with urllib.request.urlopen(urllib.request.Request(MODEL_URL, headers={"User-Agent": "Grafit"}),
-                                timeout=60) as r, open(part, "wb") as f:
-        total = 0
-        while True:
-            block = r.read(1 << 20)
-            if not block:
-                break
-            total += len(block)
-            if total > MODEL_LIMIT:
-                raise RuntimeError(tr("plik jest za duży"))
-            f.write(block)
-    with open(part, "rb") as f:
-        if f.read(4) != b"lmgg" or total < 1_000_000:
-            part.unlink()
-            raise RuntimeError(tr("pobrany plik to nie model whisper.cpp"))
-    part.replace(target)
+    for old in target.parent.glob("*.part"):                  # left over from a download that was cut off
+        if time.time() - old.stat().st_mtime > 3600:
+            old.unlink(missing_ok=True)
+    fd, name = tempfile.mkstemp(dir=target.parent, suffix=".part")
+    part = Path(name)
+    try:
+        with urllib.request.urlopen(urllib.request.Request(MODEL_URL, headers={"User-Agent": "Grafit"}),
+                                    timeout=60) as r, os.fdopen(fd, "wb") as f:
+            expected = int(r.headers.get("Content-Length") or 0)
+            total = 0
+            while True:
+                if stop and stop():
+                    raise RuntimeError(tr("przerwane"))
+                block = r.read(1 << 18)
+                if not block:
+                    break
+                total += len(block)
+                if total > MODEL_LIMIT:
+                    raise RuntimeError(tr("plik jest za duży"))
+                f.write(block)
+                if progress:
+                    progress(total, expected)
+        if expected and total != expected:
+            raise RuntimeError(tr("połączenie przerwało się w trakcie, spróbuj jeszcze raz"))
+        with open(part, "rb") as f:
+            if f.read(4) != b"lmgg" or total < 1_000_000:
+                raise RuntimeError(tr("pobrany plik to nie model whisper.cpp"))
+        part.replace(target)
+    finally:
+        part.unlink(missing_ok=True)
     return target

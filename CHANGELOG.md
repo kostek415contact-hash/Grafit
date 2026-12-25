@@ -1,5 +1,8 @@
 # Zmiany w Grafit
 
+## 0.19.2
+- Dyktowanie: pasek postępu pobierania, „Przerwij”, koniec z podwójnym pobieraniem
+
 ## 0.19.1
 - Więcej → Testy: lista testów z gotowymi promptami i osobnym projektem testowym
 - „Sprawdź wszystko”: czego brakuje i jak to doinstalować

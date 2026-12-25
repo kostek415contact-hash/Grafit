@@ -3172,6 +3172,10 @@ class MainWindow(QMainWindow):
             self.web_worker.wait(3000)
         self.cancel_run = True
         self.shell.stop()
+        download = getattr(self, "voice_download", None)
+        if download and download.isRunning():
+            download.requestInterruption()
+            download.wait(5000)
         if self.recording:
             self.record_timer.stop()
             self.recording.discard()

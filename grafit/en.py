@@ -1,6 +1,14 @@
 """English texts of the interface. The key is the Polish text as written in the code."""
 
 EN = {
+    'przerwane':
+        'stopped',
+    'połączenie przerwało się w trakcie, spróbuj jeszcze raz':
+        'the connection was cut off, try again',
+    'Przerwij pobieranie':
+        'Stop the download',
+    'Pobieram model z Hugging Face: %d z %d MB (%d%%)':
+        'Downloading the model from Hugging Face: %d of %d MB (%d%%)',
     'Modele GGUF':
         'GGUF models',
     'RAM wolne %.1f z %.1f GB, dysk wolne %.0f GB':

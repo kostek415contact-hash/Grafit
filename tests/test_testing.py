@@ -1,8 +1,12 @@
 """The testing page, the program check, the report and the test project."""
+import io
 import subprocess
 import sys
+import threading
 
-from grafit import health, report, testplan, testproject
+import pytest
+
+from grafit import health, report, testplan, testproject, voice
 from grafit.__main__ import log_error
 from .test_agent import app, ask, env, roles, wait          # noqa: F401
 
@@ -57,3 +61,40 @@ def test_page(env, tmp_path, monkeypatch):
     win.page_widget.save_report()
     assert wait(lambda: list((tmp_path / "raporty").glob("*.txt")))
     assert "coś nie tak" in next((tmp_path / "raporty").glob("*.txt")).read_text()
+
+
+def test_speech_model_download_is_one_and_shows_progress(env, monkeypatch):
+    win, _proj, _H = env
+    data = b"lmgg" + b"x" * 5_000_000
+    gate, opened = threading.Event(), []
+
+    class Reply(io.BytesIO):
+        headers = {"Content-Length": str(len(data))}
+
+        def read(self, n=-1):
+            if self.tell() >= 2_000_000:
+                gate.wait(10)
+            return super().read(n)
+
+    monkeypatch.setattr(voice.urllib.request, "urlopen", lambda *a, **k: opened.append(1) or Reply(data))
+    win.open_voice()
+    win.page_widget.btn.click()
+    assert wait(lambda: not win.page_widget.bar.isHidden() and win.page_widget.bar.value() > 0)
+    win.close_page()
+    win.open_voice()                                      # back on the page while it still runs
+    assert not win.page_widget.btn.isEnabled() and not win.page_widget.bar.isHidden()
+    win.page_widget.download()
+    gate.set()
+    assert wait(lambda: win.page_widget.bar.isHidden() and voice.model())
+    assert len(opened) == 1 and voice.model().stat().st_size == len(data)
+    assert not list(voice.models_dir().glob("*.part"))
+
+
+def test_cut_off_download_is_refused(monkeypatch):
+    class Reply(io.BytesIO):
+        headers = {"Content-Length": "9000000"}
+
+    monkeypatch.setattr(voice.urllib.request, "urlopen", lambda *a, **k: Reply(b"lmgg" + b"x" * 2_000_000))
+    with pytest.raises(RuntimeError):
+        voice.download_model()
+    assert voice.model() is None and not list(voice.models_dir().glob("*.part"))

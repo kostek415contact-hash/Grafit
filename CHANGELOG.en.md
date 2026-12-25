@@ -1,5 +1,8 @@
 # Grafit changes
 
+## 0.19.2
+- Dictation: download progress bar, Stop, no more double downloads
+
 ## 0.19.1
 - More → Testing: a test list with ready prompts and a separate test project
 - "Check everything": what is missing and how to install it
