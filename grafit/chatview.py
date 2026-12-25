@@ -113,7 +113,7 @@ class ChatView:
         return tr("czeka na decyzję") if self.awaiting == call["id"] else "…"
 
     def mark(self, status: str) -> str:
-        bad = status.startswith((tr("błąd"), tr("ZABLOKOWANE"), tr("odrzucono"), tr("odmow"), tr("odmów"), tr("pętla"), tr("domena")))
+        bad = status.startswith((tr("błąd"), tr("ZABLOKOWANE"), tr("odrzucono"), tr("odmow"), tr("odmów"), tr("pętla"), tr("domena"), tr("wyszukiwarka odmawia")))
         color = "#d4a5a5" if bad else "#e3c58a" if status in ("…", tr("czeka na decyzję")) else "#8fb89a"
         return '<span style="color:%s">%s</span>' % (c(color), html.escape(status))
 

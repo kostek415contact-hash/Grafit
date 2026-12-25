@@ -7,6 +7,7 @@ Placement and routing are plain Python; only load()/save() touch pcbnew.
 import heapq
 import json
 import math
+import re
 import sys
 import time
 
@@ -18,6 +19,8 @@ VIA_COST, TURN_COST = 12.0, 0.2
 SLACK = 0.05                     # a diagonal cuts a little closer than its cells
 BUDGET = 150                     # seconds of routing; what is left then is for KiCad
 MAX_CELLS = 400_000
+POWER_WIDTH, LOAD_WIDTH = 1.0, 2.0          # supply nets; nets that reach a screw terminal
+POWER = re.compile(r"(?i)^([+-]?\d+(v\d*|\.\d+v)|[ad]?gnd|v(cc|dd|in|bus|bat|out|ss|pp)\w*)$")
 STEPS = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1))
 
 
@@ -77,6 +80,123 @@ def place(sizes: dict, sequence: list, gap: float) -> tuple:
             x += sizes[ref][0] + gap
         y += height + gap
     return centres, board_w, y - gap + margin
+
+
+def screw_bands(terminals: list, sizes: dict, nets: dict, sequence: list) -> list:
+    """Screw terminals go to the top and bottom edge, where a wire can be put in; what switches them
+    (relays) sits right behind its terminal and the rest in between. Returns (top, behind_top, middle,
+    behind_bottom, bottom)."""
+    number = lambda ref: [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", ref)]
+    terminals = sorted(terminals, key=number)
+    half = (len(terminals) + 1) // 2
+    top, bottom = terminals[:half], terminals[half:]
+    taken = set(terminals)
+
+    def behind(row):
+        found = []
+        for t in row:
+            for nodes in nets.values():
+                members = {r for r, _ in nodes}
+                if t in members:
+                    for r in sorted(members - taken, key=number):
+                        if r.startswith(("K", "RL")):
+                            found.append(r)
+                            taken.add(r)
+        return found
+    near_top, near_bottom = behind(top), behind(bottom)
+    return [top, near_top, [r for r in sequence if r not in taken], near_bottom, bottom]
+
+
+def place_bands(sizes: dict, bands: list, gap: float) -> tuple:
+    """Like place(), but every band starts its own row and keeps its order."""
+    widest = max(sum(sizes[r][0] + gap for r in band) - gap for k, band in enumerate(bands) if band and k != 2)
+    limit = max(widest, max(w for w, _ in sizes.values()) + gap)
+    rows = []
+    for band in bands:
+        row, used = [], 0.0
+        for ref in band:
+            w = sizes[ref][0]
+            if row and used + gap + w > limit + 0.01:
+                rows.append(row)
+                row, used = [], 0.0
+            used += (gap if row else 0) + w
+            row.append(ref)
+        if row:
+            rows.append(row)
+    margin = 2.0
+    widths = [sum(sizes[r][0] for r in row) + gap * (len(row) - 1) for row in rows]
+    board_w = max(widths) + 2 * margin
+    centres, y = {}, margin
+    for i, row in enumerate(rows):
+        height = max(sizes[r][1] for r in row)
+        spare = board_w - 2 * margin - widths[i]
+        step = gap + spare / len(row)                     # spread evenly: terminals line up with their relays
+        x = margin + spare / len(row) / 2
+        for ref in row:
+            top = ref in bands[0]
+            centres[ref] = (x + sizes[ref][0] / 2, y + (sizes[ref][1] / 2 if top else height - sizes[ref][1] / 2
+                                                        if ref in bands[4] else height / 2))
+            x += sizes[ref][0] + step
+        y += height + gap
+    return centres, board_w, y - gap + margin
+
+
+# ---------- wider tracks, where there is room
+def _point_segment(p, a, b) -> float:
+    vx, vy = b[0] - a[0], b[1] - a[1]
+    length = vx * vx + vy * vy
+    t = 0 if not length else max(0, min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / length))
+    return math.hypot(p[0] - a[0] - t * vx, p[1] - a[1] - t * vy)
+
+
+def segment_distance(a, b, c, d) -> float:
+    side = lambda p, q, r: (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+    if side(a, b, c) * side(a, b, d) < 0 and side(c, d, a) * side(c, d, b) < 0:
+        return 0.0
+    return min(_point_segment(a, c, d), _point_segment(b, c, d), _point_segment(c, a, b), _point_segment(d, a, b))
+
+
+def rect_distance(a, b, box) -> float:
+    x1, y1, x2, y2 = box
+    if any(x1 <= p[0] <= x2 and y1 <= p[1] <= y2 for p in (a, b)):
+        return 0.0
+    corners = ((x1, y1), (x2, y1), (x2, y2), (x1, y2))
+    return min(segment_distance(a, b, c, d) for c, d in zip(corners, corners[1:] + corners[:1]))
+
+
+def widen(tracks: list, vias: list, pads: list, keepouts: list, width: float, height: float, wanted: dict) -> list:
+    """tracks: [(net, a, b, layer)] in mm; wanted: net -> width. Returns [(net, a, b, layer, width)]:
+    wide nets are cut into short pieces and each piece is as wide as the room around it allows."""
+    pieces = []
+    for net, a, b, layer in tracks:
+        n = max(1, math.ceil(math.dist(a, b) / 1.5)) if net in wanted else 1
+        at = lambda k: (a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)
+        pieces += [[net, at(k), at(k + 1), layer, TRACK] for k in range(n)]
+    reach = max(wanted.values(), default=TRACK) + CLEARANCE
+
+    def near(p, box):
+        return (min(p[1][0], p[2][0]) - reach < box[2] and max(p[1][0], p[2][0]) + reach > box[0]
+                and min(p[1][1], p[2][1]) - reach < box[3] and max(p[1][1], p[2][1]) + reach > box[1])
+    bounds = lambda p: (min(p[1][0], p[2][0]), min(p[1][1], p[2][1]), max(p[1][0], p[2][0]), max(p[1][1], p[2][1]))
+    for p in sorted((p for p in pieces if p[0] in wanted), key=lambda p: -wanted[p[0]]):
+        net, a, b, layer, _ = p
+        half = wanted[net] / 2
+        half = min([half] + [min(x, y, width - x, height - y) - EDGE for x, y in (a, b)])
+        for other in pieces:
+            if other[0] != net and other[3] == layer and near(p, bounds(other)):
+                half = min(half, segment_distance(a, b, other[1], other[2]) - other[4] / 2 - CLEARANCE)
+        for owner, x, y in vias:
+            if owner != net and near(p, (x, y, x, y)):
+                half = min(half, _point_segment((x, y), a, b) - VIA / 2 - CLEARANCE)
+        for pad in pads:
+            if pad["net"] != net and layer in pad["layers"] and near(p, pad["box"]):
+                half = min(half, rect_distance(a, b, pad["box"]) - CLEARANCE)
+        for box in keepouts:
+            if near(p, box):
+                half = min(half, rect_distance(a, b, box))
+        full = half >= wanted[net] / 2 - 1e-9
+        p[4] = wanted[net] if full else max(TRACK, math.floor((2 * half - 0.02) * 20) / 20)
+    return [tuple(p) for p in pieces]
 
 
 # ---------- routing
@@ -363,14 +483,21 @@ def build(job: dict, target: str) -> dict:
         boxes = [outline(fp)] + rule_areas(fp)
         return (min(b[0] for b in boxes), min(b[1] for b in boxes),
                 max(b[2] for b in boxes), max(b[3] for b in boxes))
+    terminals = [ref for ref, c in job["components"].items() if "TerminalBlock" in c["footprint"]]
+    sequence = order(list(parts), nets)
+    bands = screw_bands(terminals, {}, nets, sequence) if len(terminals) >= 2 else None
+    if bands:                          # wire entries face outwards, relay contacts face their terminals
+        for band, angle in ((bands[0], 180), (bands[1], 90), (bands[3], 270)):
+            for ref in band:
+                if angle == 180 or "Relay_SPDT_SANYOU_SRD" in job["components"][ref]["footprint"]:
+                    parts[ref].SetOrientationDegrees(angle)
     shapes = {ref: whole(fp) for ref, fp in parts.items()}
     sizes = {ref: (s[2] - s[0], s[3] - s[1]) for ref, s in shapes.items()}
-    sequence = order(list(parts), nets)
     wired = [n for n, nodes in nets.items() if len(nodes) > 1]
     origin = (100.0, 80.0)                                # somewhere in the middle of KiCad's sheet
 
     def arrange(gap):
-        centres, width, height = place(sizes, sequence, gap)
+        centres, width, height = place_bands(sizes, bands, gap) if bands else place(sizes, sequence, gap)
         for ref, fp in parts.items():
             s, (cx, cy) = shapes[ref], centres[ref]        # measured at (0, 0): the origin is rarely the middle
             x, y = cx - (s[0] + s[2]) / 2, cy - (s[1] + s[3]) / 2
@@ -379,13 +506,13 @@ def build(job: dict, target: str) -> dict:
             fp.SetPosition(point(origin[0] + x, origin[1] + y))
         return width, height
     by_node = {node: name for name, nodes in nets.items() for node in nodes}
-    result = None
-    until = time.monotonic() + BUDGET
-    for gap in ((5.0, 7.0) if fine else (2.0, 3.5, 6.0)):   # roomier rows when something does not fit
-        width, height = arrange(gap)
+    local = lambda b: (b[0] - origin[0], b[1] - origin[1], b[2] - origin[0], b[3] - origin[1])
+
+    def areas_of():
+        return [local(b) for fp in parts.values() for b in rule_areas(fp)]
+
+    def pads_of():
         pads = []
-        keepouts = [(b[0] - origin[0], b[1] - origin[1], b[2] - origin[0], b[3] - origin[1])
-                    for fp in parts.values() for b in rule_areas(fp)]
         for ref, fp in parts.items():
             for pad in fp.Pads():
                 b = box(pad)
@@ -394,8 +521,13 @@ def build(job: dict, target: str) -> dict:
                     layers = [0, 1]
                     b = (b[0] - 0.1, b[1] - 0.1, b[2] + 0.1, b[3] + 0.1)     # holes want 0.25 mm, not 0.2
                 if layers:
-                    pads.append({"net": by_node.get((ref, pad.GetNumber()), ""), "layers": layers,
-                                 "box": (b[0] - origin[0], b[1] - origin[1], b[2] - origin[0], b[3] - origin[1])})
+                    pads.append({"net": by_node.get((ref, pad.GetNumber()), ""), "layers": layers, "box": local(b)})
+        return pads
+    result = None
+    until = time.monotonic() + BUDGET
+    for gap in ((5.0, 7.0) if fine else (2.0, 3.5, 6.0)):   # roomier rows when something does not fit
+        width, height = arrange(gap)
+        pads, keepouts = pads_of(), areas_of()
         routed, failed = route(width, height, pads, wired, keepouts, until) if job.get("route", True) \
             else ([], wired)
         if result is None or len(failed) < len(result[1]):
@@ -418,21 +550,14 @@ def build(job: dict, target: str) -> dict:
             if name:
                 pad.SetNet(infos[name])
     at = lambda x, y: point(origin[0] + x, origin[1] + y)
-    tracks = 0
+    wanted = {n: POWER_WIDTH for n in nets if POWER.match(n)}
+    wanted.update({n: LOAD_WIDTH for n, nodes in nets.items() if any(r in terminals for r, _ in nodes)})
+    flat, holes = [], []
     for name, segments, vias, stubs in routed:
         pieces = [((a[0] * PITCH, a[1] * PITCH), (b[0] * PITCH, b[1] * PITCH), layer) for a, b, layer in segments]
         pieces += [((a[0] * PITCH, a[1] * PITCH), c, layer) for a, c, layer in stubs]
-        for a, b, layer in pieces:
-            if math.dist(a, b) < 0.001:
-                continue
-            t = pcbnew.PCB_TRACK(board)
-            t.SetStart(at(*a))
-            t.SetEnd(at(*b))
-            t.SetWidth(int(mm(TRACK)))
-            t.SetLayer(pcbnew.B_Cu if layer else pcbnew.F_Cu)
-            t.SetNet(infos[name])
-            board.Add(t)
-            tracks += 1
+        flat += [(name, a, b, layer) for a, b, layer in pieces if math.dist(a, b) >= 0.001]
+        holes += [(name, v[0] * PITCH, v[1] * PITCH) for v in vias]
         for v in vias:
             via = pcbnew.PCB_VIA(board)
             via.SetPosition(at(v[0] * PITCH, v[1] * PITCH))
@@ -440,6 +565,17 @@ def build(job: dict, target: str) -> dict:
             via.SetWidth(int(mm(VIA)))
             via.SetNet(infos[name])
             board.Add(via)
+    drawn = widen(flat, holes, pads_of(), areas_of(), width, height, wanted)
+    for name, a, b, layer, w in drawn:
+        t = pcbnew.PCB_TRACK(board)
+        t.SetStart(at(*a))
+        t.SetEnd(at(*b))
+        t.SetWidth(int(mm(w)))
+        t.SetLayer(pcbnew.B_Cu if layer else pcbnew.F_Cu)
+        t.SetNet(infos[name])
+        board.Add(t)
+    tracks = len(flat)
+    thin = sorted({p[0] for p in drawn if wanted.get(p[0]) == LOAD_WIDTH and p[4] < 1.0})
     corners = ((0, 0), (width, 0), (width, height), (0, height))
     for a, b in zip(corners, corners[1:] + corners[:1]):          # four lines: the same in every KiCad version
         edge = pcbnew.PCB_SHAPE(board)
@@ -450,7 +586,7 @@ def build(job: dict, target: str) -> dict:
         edge.SetWidth(int(mm(0.1)))
         board.Add(edge)
     pcbnew.SaveBoard(target, board)
-    return {"unrouted": failed, "tracks": tracks, "size": [round(width, 1), round(height, 1)]}
+    return {"unrouted": failed, "tracks": tracks, "size": [round(width, 1), round(height, 1)], "thin": thin}
 
 
 if __name__ == "__main__":

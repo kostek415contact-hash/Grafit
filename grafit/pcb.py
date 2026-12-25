@@ -28,7 +28,11 @@ PCB_PROMPT = (
     "The app checks the file and reports problems; fix them.\n"
     "Facts, do not work them out again: ATmega328P DIP-28: 1 RESET, 7 VCC, 8 GND, 9-10 crystal, 17 MOSI, 18 MISO, "
     "19 SCK, 20 AVCC, 21 AREF, 22 GND. AVR ISP 2x3 header: 1 MISO, 2 VCC, 3 SCK, 4 MOSI, 5 RESET, 6 GND. "
-    "Relay Relay_THT:Relay_SPDT_SANYOU_SRD_Series_Form_C: pads 2 and 5 are the coil, 1 COM, 3 NO, 4 NC.\n"
+    "Relay Relay_THT:Relay_SPDT_SANYOU_SRD_Series_Form_C: pads 2 and 5 are the coil, 1 COM, 3 NO, 4 NC. "
+    "CH340C (no crystal needed): 1 GND, 2 TXD, 3 RXD, 4 V3, 5 D+, 6 D-, 13 DTR, 14 RTS, 16 VCC. ESP32-WROOM-32: "
+    "1,15,38,39 GND, 2 3V3, 3 EN, 25 IO0, 34 RXD0, 35 TXD0. USB-C: A4,A9,B4,B9 VBUS; A1,A12,B1,B12 GND; A5 and "
+    "B5 are CC (5.1k to GND each); A6,B6 D+; A7,B7 D-. ESP auto reset: NPN 1 (base from DTR over 10k, emitter RTS, "
+    "collector EN), NPN 2 (base from RTS over 10k, emitter DTR, collector IO0); SOT-23 NPN: 1 B, 2 E, 3 C.\n"
     "Think briefly. When unsure about a pin, choose the usual one, say so in the description and go on; never "
     "weigh the same question twice.")
 
@@ -232,7 +236,8 @@ def board(source: Path, target: Path, dirs: list | None = None) -> dict:
                               capture_output=True, text=True, timeout=240)
         if done.returncode:
             return {"error": (done.stderr.strip().splitlines() or ["exit %d" % done.returncode])[-1][:300]}
-        return dict(json.loads(done.stdout.strip().splitlines()[-1]), mains=not job["route"])
+        return dict(json.loads(done.stdout.strip().splitlines()[-1]), mains=not job["route"],
+                    relays=any(c["footprint"].startswith("Relay") for c in d["components"].values()))
     except (OSError, subprocess.SubprocessError, ValueError, IndexError) as e:
         return {"error": str(e)[:300]}
 

@@ -1,5 +1,11 @@
 # Grafit changes
 
+## 0.19.12
+- PCB: screw terminals on the top and bottom edge of the board, relays right behind them
+- PCB: wider supply tracks (up to 1 mm) and tracks to screw terminals (up to 2 mm), where there is room
+- PCB: the model is given the CH340C, ESP32-WROOM-32, USB-C pins and the auto reset circuit
+- When the search engine refuses (too many requests), Grafit stops asking it for 10 minutes and tells the model
+
 ## 0.19.11
 - New bar under the chat box: switches that are on are filled and ticked, the choices read “Changes: …” and “Work: …”
 - The model picker moved under the chat box, on the right

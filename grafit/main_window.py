@@ -3020,6 +3020,9 @@ class MainWindow(QMainWindow):
             if self.web_count > web.MAX_PER_REQUEST:
                 raise ToolError("Too many web requests for one task; answer with what you have.")
             url, host = web.target(name, args, cfg.get("searx", ""))
+            if name == "web_search" and not cfg.get("searx") and web.search_paused():
+                self._tool_result(call, web.NO_SEARCH, tr("wyszukiwarka odmawia: za dużo pytań"))
+                return False                        # no point in asking you to allow it
         except ToolError as e:
             self._tool_result(call, "Error: %s" % e, tr("odmowa"))
             return False
@@ -3457,6 +3460,11 @@ class MainWindow(QMainWindow):
                 ", ".join(found["unrouted"][:20])
         else:
             note += tr("\nWszystkie połączenia poprowadzone (dwie warstwy).")
+        if found.get("thin"):
+            note += tr("\nTe ścieżki do złączy śrubowych są miejscami wąskie, sprawdź, czy wytrzymają prąd: %s") % \
+                ", ".join(found["thin"][:20])
+        if found.get("relays") and not found.get("mains"):
+            note += tr("\nTa płytka nie jest do 230 V: nie ma odstępów wymaganych dla napięcia sieciowego.")
         note += tr("\nRozmieszczenie jest proste: sprawdź je i uruchom kontrolę DRC przed zamówieniem.")
         self._add_note(note)
         self.lbl_stats.setText(tr("✓ Płytka gotowa"))

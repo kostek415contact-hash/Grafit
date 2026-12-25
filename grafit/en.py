@@ -2434,4 +2434,12 @@ EN = {
         'The model is working in this chat — stop it first.',
     'Model pracuje w innym czacie. Poczekaj, aż skończy, albo go zatrzymaj.':
         'The model is working in another chat. Wait until it finishes, or stop it.',
+    'wyszukiwarka odmawia: za dużo pytań':
+        'search engine refuses: too many requests',
+    'wyszukiwarka odmawia':
+        'search engine refuses',
+    '\nTe ścieżki do złączy śrubowych są miejscami wąskie, sprawdź, czy wytrzymają prąd: %s':
+        '\nThese tracks to the screw terminals are narrow in places, check that they can carry the current: %s',
+    '\nTa płytka nie jest do 230 V: nie ma odstępów wymaganych dla napięcia sieciowego.':
+        '\nThis board is not for mains voltage: it lacks the spacing that mains requires.',
 }

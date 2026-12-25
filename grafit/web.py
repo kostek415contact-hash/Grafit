@@ -10,6 +10,7 @@ import ipaddress
 import json
 import socket
 import ssl
+import time
 import urllib.parse
 
 from PyQt6.QtCore import QThread, pyqtSignal
@@ -22,6 +23,18 @@ MAX_BYTES = 1_000_000
 MAX_TEXT = 12000
 MAX_PER_REQUEST = 8
 DDG = "https://html.duckduckgo.com/html/"
+PAUSE = 600                     # seconds without searching after the search engine said "too many"
+NO_SEARCH = ("The search engine is refusing requests right now (too many of them). Do not search again in this "
+             "task; answer from what you know and say which facts you could not check.")
+_paused_until = 0.0
+
+
+def search_paused() -> bool:
+    return time.monotonic() < _paused_until
+
+
+class Refused(ToolError):
+    """The server asked to be left alone (rate limit or robot check). It is not asked again for a while."""
 
 SCHEMAS = [
     {"type": "function", "function": {
@@ -97,6 +110,8 @@ def get(url: str, allow_private: bool = False, hops: int = 4) -> tuple:
             if hops <= 0 or other.scheme not in ("http", "https") or strip(other.hostname) != strip(parts.hostname):
                 raise ToolError("The page redirects to %s; fetch that address if you need it." % new)
             return get(new, allow_private, hops - 1)
+        if r.status == 429 or (r.status == 202 and parts.hostname.endswith("duckduckgo.com")):
+            raise Refused("HTTP %d from %s" % (r.status, parts.hostname))
         if r.status != 200:
             raise ToolError("HTTP %d from %s" % (r.status, parts.hostname))
         kind = r.headers.get("Content-Type", "").lower()
@@ -171,8 +186,18 @@ class _Results(html.parser.HTMLParser):
 def run(name: str, args: dict, search_url: str = "", allow_private: bool = False) -> tuple:
     """(text for the model, short status)."""
     url, _host = target(name, args, search_url)
+    global _paused_until
     private = allow_private or (name == "web_search" and bool(search_url))   # the user's own SearXNG
-    kind, body = get(url, private)
+    searching = name == "web_search" and not search_url
+    if searching and search_paused():
+        return NO_SEARCH, tr("wyszukiwarka odmawia: za dużo pytań")
+    try:
+        kind, body = get(url, private)
+    except Refused:
+        if not searching:
+            raise
+        _paused_until = time.monotonic() + PAUSE
+        return NO_SEARCH, tr("wyszukiwarka odmawia: za dużo pytań")
     if name == "web_search":
         if search_url:
             try:

@@ -1,5 +1,11 @@
 # Zmiany w Grafit
 
+## 0.19.12
+- PCB: złącza śrubowe na górnej i dolnej krawędzi płytki, przekaźniki tuż za nimi
+- PCB: szersze ścieżki zasilania (do 1 mm) i do złączy śrubowych (do 2 mm), tam gdzie jest miejsce
+- PCB: model zna piny CH340C, ESP32-WROOM-32, USB-C i układ automatycznego resetu
+- Gdy wyszukiwarka odmawia (za dużo pytań), Grafit przestaje ją pytać na 10 minut i mówi to modelowi
+
 ## 0.19.11
 - Nowy pasek pod polem czatu: włączone przełączniki są wypełnione i mają ✓, wybory to „Zmiany: …” i „Praca: …”
 - Wybór modelu przeniósł się pod pole czatu, na prawo
