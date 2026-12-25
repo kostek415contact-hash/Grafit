@@ -36,3 +36,4 @@
       przez wybór z listy, panel z prawej: roadmapa, zmiany, podglądy
 - [x] 0.14.3: ustawienia w jednej karcie (grupy, wyszukiwarka, przełączniki), strona „Monitor” (model, procesor,
       pamięć, karta graficzna, dysk i sieć, kontekst, ostatnie zapytania)
+- [x] 0.14.4: diagnostyka na jednej stronie w kartach (programy na karcie, hibernacja, pomiar profilu, statystyki)

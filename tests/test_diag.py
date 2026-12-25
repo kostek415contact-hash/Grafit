@@ -94,7 +94,15 @@ def test_benchmark_and_page(env):
     fake_launch(win)
     win.open_diagnostics()
     page = win.page_widget
-    assert isinstance(page, DiagnosticsPage) and page.sections.menu.count() == 4
+    assert isinstance(page, DiagnosticsPage)
+    page.show_processes("<nvidia_smi_log><gpu><fb_memory_usage><total>8192 MiB</total></fb_memory_usage>"
+                        "<processes><process_info><pid>5</pid><process_name>/opt/a&amp;b/Unity</process_name>"
+                        "<used_memory>1024 MiB</used_memory></process_info></processes></gpu></nvidia_smi_log>")
+    assert "Unity" in page.procs.text() and "1.00 z 8.00" in page.vram.text()
+    page.show_processes("")
+    assert "nvidia-smi" in page.procs.text()
+    page.set_period(30)
+    assert page.periods[1][1].isChecked()
     win.run_benchmark()
     assert wait(lambda: win.bench_worker is None)
     assert win.cfg.data["benchmarks"][-1]["gen_tps"] == 38.0 and "38.0" in page.bench_table.text()

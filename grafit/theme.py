@@ -79,6 +79,9 @@ QScrollArea { border: none; }
 #moncard { border: 1px solid #2e2e2e; border-radius: 16px; }
 #moncard QLabel { background: transparent; }
 #moncard QLabel#rowtitle { font-weight: 600; }
+#moncard QLineEdit { background: #2a2a2a; }
+#moncard QPushButton#primary { background: #6f8fb0; }
+#moncard QPushButton#view:checked { background: #2f3a46; }
 QLabel#bignum { font-size: 24px; font-weight: 600; }
 QListWidget#mentions { background: #262626; border: 1px solid #353535; border-radius: 12px; padding: 4px; }
 QTreeView { background: #222222; border: 1px solid #353535; border-radius: 8px; }

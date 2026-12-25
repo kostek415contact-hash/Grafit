@@ -1,40 +1,45 @@
-"""Diagnostics view: live system charts, GPU programs, speed test and usage statistics."""
-from PyQt6.QtCore import QPointF, QTimer, Qt
-from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPen
-from PyQt6.QtWidgets import (QCheckBox, QDialog, QFormLayout, QGridLayout, QLabel, QLineEdit,
-                             QPushButton, QVBoxLayout, QWidget)
+"""Diagnostics: programs on the graphics card, automatic hibernation, speed test and usage."""
+import html
+from datetime import date, timedelta
+
+from PyQt6.QtCore import QProcess, QRectF, Qt, QTimer
+from PyQt6.QtGui import QColor, QPainter
+from PyQt6.QtWidgets import (QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
+                             QScrollArea, QVBoxLayout, QWidget)
 
 from . import diagnostics
-from .sysinfo import ram_gb
-from .widgets import Sections
+from .monitor import ACCENT, Bar, _card, _label
+from .rows import SettingRow, Switch
+
+TILES = (("answers", "Odpowiedzi", 1), ("tokens", "Tokeny wygenerowane", 1), ("seconds", "Minuty generowania", 60),
+         ("edits_ok", "Zmiany zatwierdzone", 1), ("edits_no", "Zmiany odrzucone", 1),
+         ("checks_ok", "Testy udane", 1), ("checks_fail", "Testy nieudane", 1), ("hibernations", "Hibernacje", 1))
+CHART_DAYS = 14
 
 
-class Spark(QWidget):
-    """Tiny line chart of the last values."""
+class Days(QWidget):
+    """One column per day, the newest on the right, with the day of month under it."""
 
-    def __init__(self, maximum=100.0, keep=120):
+    def __init__(self, values):
         super().__init__()
-        self.maximum, self.keep, self.values = maximum, keep, []
-        self.setMinimumHeight(64)
-
-    def push(self, v):
-        self.values = (self.values + [float(v)])[-self.keep:]
-        self.update()
+        self.values = [float(v) for v in values]
+        self.setMinimumHeight(110)
 
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.fillRect(self.rect(), QColor("#222222"))
-        if len(self.values) < 2 or self.maximum <= 0:
-            return
-        w, h = self.width(), self.height() - 4
-        path = QPainterPath()
+        n, top = len(self.values), max(self.values + [1.0])
+        step, floor = self.width() / n, self.height() - 18
+        today = date.today()
         for i, v in enumerate(self.values):
-            pt = QPointF(w * (self.keep - len(self.values) + i) / (self.keep - 1),
-                         2 + h * (1 - min(v / self.maximum, 1.0)))
-            path.moveTo(pt) if i == 0 else path.lineTo(pt)
-        p.setPen(QPen(QColor("#6f8fb0"), 2))
-        p.drawPath(path)
+            x = i * step + step * 0.2
+            h = max(2.0, (floor - 4) * v / top)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(ACCENT if v else "#303030"))
+            p.drawRoundedRect(QRectF(x, floor - h, step * 0.6, h), 3, 3)
+            p.setPen(QColor("#8f8f8f"))
+            p.drawText(QRectF(i * step, floor + 2, step, 16), Qt.AlignmentFlag.AlignCenter,
+                       str((today - timedelta(days=n - 1 - i)).day))
 
 
 class DiagnosticsPage(QDialog):
@@ -43,93 +48,141 @@ class DiagnosticsPage(QDialog):
     def __init__(self, win):
         super().__init__(win)
         self.win = win
-        self.cpu = diagnostics.CpuMeter()
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        self.sections = Sections()
-        lay.addWidget(self.sections)
-        self._system()
-        self._gpu()
-        self._bench()
-        self._stats()
-        self.timer = QTimer(self, interval=1500)
+        self._smi = None
+
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        area = QScrollArea()
+        area.setWidgetResizable(True)
+        area.setFrameShape(QFrame.Shape.NoFrame)
+        outer.addWidget(area)
+        page = QWidget()
+        area.setWidget(page)
+        row = QHBoxLayout(page)
+        row.setContentsMargins(0, 0, 0, 0)
+        column = QWidget()
+        column.setMaximumWidth(1120)
+        row.addStretch(1)
+        row.addWidget(column, 100)
+        row.addStretch(1)
+        v = QVBoxLayout(column)
+        v.setContentsMargins(0, 0, 0, 12)
+        v.setSpacing(10)
+
+        head = QHBoxLayout()
+        head.addWidget(_label("Karta graficzna, hibernacja, pomiar profilu i statystyki."))
+        head.addStretch(1)
+        self.btn_monitor = QPushButton("Monitor")
+        self.btn_monitor.setToolTip("Wykresy na żywo: model, procesor, pamięć, karta, dysk i sieć")
+        self.btn_monitor.clicked.connect(lambda _=False: win.open_monitor())
+        head.addWidget(self.btn_monitor)
+        v.addLayout(head)
+
+        top = QGridLayout()
+        top.setSpacing(10)
+        top.setColumnStretch(0, 1)
+        top.setColumnStretch(1, 1)
+        top.addWidget(self._programs(), 0, 0)
+        top.addWidget(self._hibernation(), 0, 1)
+        v.addLayout(top)
+        v.addWidget(self._bench())
+        v.addWidget(self._stats())
+        v.addStretch(1)
+
+        self.timer = QTimer(self, interval=5000)
         self.timer.timeout.connect(self.refresh)
         self.timer.start()
-        self.ticks = 0
-        self.finished.connect(lambda _: self.timer.stop())
+        self.finished.connect(lambda _: self.stop())
         self.refresh()
 
-    # ---------- system
-    def _system(self):
-        page = QWidget()
-        g = QGridLayout(page)
-        g.setAlignment(Qt.AlignmentFlag.AlignTop)
-        self.charts = {}
-        ram = ram_gb()
-        gpu = diagnostics.gpu_status()
-        for i, (key, name, top) in enumerate((("gpu", "GPU", 100), ("vram", "VRAM", gpu["total"] if gpu else 8),
-                                              ("ram", "RAM", ram[1] if ram else 32), ("cpu", "CPU", 100))):
-            label, chart = QLabel(name), Spark(top)
-            g.addWidget(label, (i // 2) * 2, i % 2)
-            g.addWidget(chart, (i // 2) * 2 + 1, i % 2)
-            self.charts[key] = (label, chart)
-        self.extra = QLabel("")
-        self.extra.setWordWrap(True)
-        g.addWidget(self.extra, 4, 0, 1, 2)
-        self.sections.addTab(page, "System")
+    def stop(self):
+        self.timer.stop()
+        p, self._smi = self._smi, None
+        if p is not None:
+            try:
+                p.disconnect()
+                p.kill()
+                p.waitForFinished(500)
+            except (RuntimeError, TypeError):
+                pass
 
-    def _set(self, key, value, text):
-        label, chart = self.charts[key]
-        label.setText(text)
-        chart.push(value)
+    # ---------- programs on the card
+    def _programs(self):
+        box, b, self.procs_head = _card("Programy na karcie")
+        self.procs = QLabel("Odczytuję…")
+        self.procs.setTextFormat(Qt.TextFormat.RichText)
+        self.procs.setWordWrap(True)
+        b.addWidget(self.procs)
+        b.addStretch(1)
+        self.vram = _label()
+        self.vram_bar = Bar()
+        b.addWidget(self.vram)
+        b.addWidget(self.vram_bar)
+        return box
 
     def refresh(self):
-        cpu = self.cpu.percent()
-        ram = ram_gb()
-        gpu = diagnostics.gpu_status()
-        self._set("cpu", cpu, "CPU  %.0f%%" % cpu)
-        if ram:
-            self._set("ram", ram[0], "RAM  %.1f / %.1f GB" % ram)
-        if gpu:
-            self._set("gpu", gpu["util"], "GPU  %.0f%%" % gpu["util"])
-            self._set("vram", gpu["used"], "VRAM  %.1f / %.1f GB" % (gpu["used"], gpu["total"]))
-        else:
-            self.charts["gpu"][0].setText("GPU  brak odczytu (nvidia-smi)")
-        free = diagnostics.disk_free_gb(self.win.cfg.data["models_dir"])
-        bits = ["swap %.1f GB" % diagnostics.swap_used_gb()]
-        if gpu:
-            bits += ["temperatura GPU %.0f °C" % gpu["temp"], "pobór %.0f W" % gpu["power"]]
-            if gpu["temp"] >= 80:
-                bits.append("UWAGA: karta się grzeje")
-        if free is not None:
-            bits.append("wolne na dysku z modelami %.0f GB" % free)
-        self.extra.setText("  ·  ".join(bits))
-        if self.ticks % 4 == 0:
-            self._refresh_processes()
-        self.ticks += 1
+        if self._smi is not None:
+            return
+        p = QProcess(self)
+        p.finished.connect(lambda *_: self._done(p))
+        p.errorOccurred.connect(lambda err: self._failed(p, err))
+        self._smi = p
+        p.start("nvidia-smi", ["-q", "-x"])
 
-    # ---------- GPU programs and automatic hibernation
-    def _gpu(self):
-        page = QWidget()
-        form = QVBoxLayout(page)
-        form.setAlignment(Qt.AlignmentFlag.AlignTop)
-        self.procs = QLabel("")
-        self.procs.setTextFormat(Qt.TextFormat.PlainText)
-        form.addWidget(QLabel("PROGRAMY KORZYSTAJĄCE Z KARTY"))
-        form.addWidget(self.procs)
+    def _failed(self, p, err):
+        if p is self._smi and err == QProcess.ProcessError.FailedToStart:
+            self._smi = None
+            p.deleteLater()
+            self.show_processes("")
+
+    def _done(self, p):
+        if p is not self._smi:
+            return
+        self._smi = None
+        out = bytes(p.readAllStandardOutput()).decode("utf-8", "replace")
+        p.deleteLater()
+        self.show_processes(out)
+
+    def show_processes(self, xml: str):
+        procs = diagnostics.parse_gpu_processes(xml)
+        rows = "".join("<tr><td>%s</td><td align=right>%d MiB</td></tr>" % (html.escape(p["name"]), p["mib"])
+                       for p in procs[:10])
+        self.procs.setText('<table width="100%%" cellpadding="3">%s</table>' % rows if rows
+                           else "Brak programów albo brak odczytu (nvidia-smi).")
+        self.procs_head.setText("%d" % len(procs) if procs else "")
+        used, total = sum(p["mib"] for p in procs) / 1024, _card_memory(xml) / 1024
+        self.vram.setText("Zajęte przez programy: %.2f z %.2f GiB" % (used, total) if total else "")
+        self.vram.setVisible(bool(total))
+        self.vram_bar.setVisible(bool(total))
+        self.vram_bar.set((used / total if total else 0, ACCENT))
+
+    # ---------- automatic hibernation
+    def _hibernation(self):
+        box, b, _ = _card("Automatyczna hibernacja")
         cfg = self.win.cfg.data
-        form.addWidget(QLabel("OBSERWOWANE PROGRAMY (nazwy plików, po przecinku), np. Unity, blender"))
         self.watch = QLineEdit(cfg.get("watch_programs", ""))
-        self.auto_sleep = QCheckBox("Hibernuj model, gdy któryś z nich wystartuje")
+        self.watch.setPlaceholderText("Unity, blender")
+        self.auto_sleep = Switch()
         self.auto_sleep.setChecked(bool(cfg.get("auto_hibernate")))
-        self.auto_wake = QCheckBox("Wybudź, gdy wszystkie się zamkną")
+        self.auto_wake = Switch()
         self.auto_wake.setChecked(bool(cfg.get("auto_wake")))
-        for w in (self.watch, self.auto_sleep, self.auto_wake):
-            form.addWidget(w)
+        b.addWidget(SettingRow("Obserwowane programy", self.watch_box(),
+                               "Nazwy plików po przecinku, jak na liście obok."))
+        b.addWidget(SettingRow("Hibernuj przy ich starcie", self.auto_sleep, "Model zwalnia VRAM dla programu."))
+        b.addWidget(SettingRow("Wybudź po zamknięciu", self.auto_wake, "Gdy wszystkie się zamkną."))
+        b.addStretch(1)
         self.watch.editingFinished.connect(self._save_watch)
         self.auto_sleep.toggled.connect(self._save_watch)
         self.auto_wake.toggled.connect(self._save_watch)
-        self.sections.addTab(page, "Karta i hibernacja")
+        return box
+
+    def watch_box(self):
+        """The field spans the card, so it goes under its title rather than beside it."""
+        holder = QWidget()
+        h = QHBoxLayout(holder)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.addWidget(self.watch)
+        return holder
 
     def _save_watch(self, *_):
         d = self.win.cfg.data
@@ -139,52 +192,81 @@ class DiagnosticsPage(QDialog):
         self.win.cfg.save()
         self.win.apply_watch_settings()
 
-    def _refresh_processes(self):
-        procs = diagnostics.gpu_processes()
-        self.procs.setText("\n".join("%6d MiB   %s" % (p["mib"], p["name"]) for p in procs[:15])
-                           or "Brak danych (nvidia-smi).")
-
     # ---------- speed test
     def _bench(self):
-        page = QWidget()
-        v = QVBoxLayout(page)
-        v.setAlignment(Qt.AlignmentFlag.AlignTop)
-        info = QLabel("Krótki test na załadowanym modelu: ok. 500 tokenów promptu i 128 tokenów odpowiedzi.")
-        info.setWordWrap(True)
+        box, b, _ = _card("Pomiar profilu")
+        line = QHBoxLayout()
+        line.addWidget(_label("Krótki test na załadowanym modelu: ok. 500 tokenów promptu i 128 tokenów odpowiedzi.",
+                              wrap=True), 1)
         self.bench_btn = QPushButton("Zmierz profil", objectName="primary")
         self.bench_btn.clicked.connect(self.win.run_benchmark)
-        self.bench_status = QLabel("")
-        self.bench_status.setWordWrap(True)
+        line.addWidget(self.bench_btn)
+        b.addLayout(line)
+        self.bench_status = _label(wrap=True)
+        b.addWidget(self.bench_status)
         self.bench_table = QLabel("")
-        self.bench_table.setTextFormat(Qt.TextFormat.PlainText)
-        self.bench_table.setStyleSheet("font-family: monospace")
-        for w in (info, self.bench_btn, self.bench_status, self.bench_table):
-            v.addWidget(w)
+        self.bench_table.setTextFormat(Qt.TextFormat.RichText)
+        self.bench_table.setWordWrap(True)
+        b.addWidget(self.bench_table)
         self.show_benchmarks()
-        self.sections.addTab(page, "Pomiar profilu")
+        return box
 
     def show_benchmarks(self):
         rows = self.win.cfg.data.get("benchmarks", [])
-        head = "%-18s %-8s %10s %10s %10s %8s" % ("profil", "kontekst", "prompt t/s", "odp. t/s", "1. token", "VRAM GB")
-        body = ["%-18s %-8s %10.1f %10.1f %9.2fs %8s" % (r["profile"][:18], r["ctx"] or "auto", r["prompt_tps"],
-                                                       r["gen_tps"], r["first_token_s"], r.get("vram") or "—")
-                for r in reversed(rows)]
-        self.bench_table.setText("\n".join([head] + body) if body else "Brak pomiarów.")
+        if not rows:
+            self.bench_table.setText("Brak pomiarów.")
+            return
+        heads = ("Profil", "Kontekst", "Prompt tok/s", "Odpowiedź tok/s", "Pierwszy token", "VRAM GB", "Data")
+        head = "".join("<td style='color:#8f8f8f'>%s</td>" % h for h in heads)
+        body = "".join("<tr>%s</tr>" % "".join("<td>%s</td>" % c for c in (
+            html.escape(str(r["profile"])[:30]), r["ctx"] or "auto", "%.1f" % r["prompt_tps"], "%.1f" % r["gen_tps"],
+            "%.2f s" % r["first_token_s"], r.get("vram") or "—", html.escape(str(r.get("date", "")))))
+            for r in reversed(rows))
+        self.bench_table.setText('<table width="100%%" cellpadding="4"><tr>%s</tr>%s</table>' % (head, body))
 
     # ---------- usage
     def _stats(self):
-        page = QWidget()
-        form = QFormLayout(page)
-        form.setFormAlignment(Qt.AlignmentFlag.AlignTop)
-        st = self.win.stats
-        week, month = st.total(7), st.total(30)
-        for label, key, fmt in (("Odpowiedzi", "answers", "%d"), ("Tokeny wygenerowane", "tokens", "%d"),
-                                ("Czas generowania (min)", "seconds", "%.0f"), ("Zmiany zatwierdzone", "edits_ok", "%d"),
-                                ("Zmiany odrzucone", "edits_no", "%d"), ("Testy udane", "checks_ok", "%d"),
-                                ("Testy nieudane", "checks_fail", "%d"), ("Hibernacje", "hibernations", "%d")):
-            scale = 60 if key == "seconds" else 1
-            form.addRow(label, QLabel("%s w 7 dni   ·   %s w 30 dni" % (fmt % (week[key] / scale), fmt % (month[key] / scale))))
-        chart = Spark(max(st.series("tokens", 14) + [1]), keep=14)
-        chart.values = [float(v) for v in st.series("tokens", 14)]
-        form.addRow("Tokeny, ostatnie 14 dni", chart)
-        self.sections.addTab(page, "Statystyki")
+        box, b, _ = _card()
+        line = QHBoxLayout()
+        line.addWidget(_label("Statystyki", "rowtitle"))
+        line.addStretch(1)
+        self.periods = []
+        for days in (7, 30):
+            btn = QPushButton("%d dni" % days, objectName="view", checkable=True)
+            btn.clicked.connect(lambda _=False, d=days: self.set_period(d))
+            line.addWidget(btn)
+            self.periods.append((days, btn))
+        b.addLayout(line)
+        grid = QGridLayout()
+        self.tiles = {}
+        for i, (key, title, _scale) in enumerate(TILES):
+            col = QVBoxLayout()
+            col.addWidget(_label(title))
+            value = _label("0", "bignum")
+            col.addWidget(value)
+            grid.addLayout(col, i // 4, i % 4)
+            self.tiles[key] = value
+        for i in range(4):
+            grid.setColumnStretch(i, 1)
+        b.addLayout(grid)
+        b.addSpacing(8)
+        b.addWidget(_label("Tokeny, ostatnie %d dni" % CHART_DAYS))
+        b.addWidget(Days(self.win.stats.series("tokens", CHART_DAYS)))
+        self.set_period(7)
+        return box
+
+    def set_period(self, days: int):
+        total = self.win.stats.total(days)
+        for d, btn in self.periods:
+            btn.setChecked(d == days)
+        for key, _title, scale in TILES:
+            self.tiles[key].setText("%.0f" % (total[key] / scale))
+
+
+def _card_memory(xml: str) -> int:
+    """Total memory of the first card in MiB, 0 when unknown."""
+    try:
+        text = xml.split("<fb_memory_usage>", 1)[1].split("<total>", 1)[1].split("</total>", 1)[0]
+        return int(float(text.split()[0]))
+    except (IndexError, ValueError):
+        return 0
