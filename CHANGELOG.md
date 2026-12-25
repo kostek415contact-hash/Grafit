@@ -1,5 +1,11 @@
 # Zmiany w Grafit
 
+## 0.19.8
+- Nowa strona „Pobieranie”: postęp, prędkość i czas, kolejka, historia i wznawianie
+- O nowej wersji mówi karta w prawym dolnym rogu, także gdy Grafit jest już włączony
+- Menu „Więcej” zniknęło: te strony są w Ustawieniach
+- PCB: kontrola popularnych układów (np. NE555, CD4017): zła obudowa i brak zasilania wracają do modelu jako błąd
+
 ## 0.19.7
 - Usuwanie modeli z dysku: przycisk kosza w „Na tym komputerze” (modele czatu i obrazów)
 - PCB: dużo lepsze prowadzenie ścieżek (kilkanaście razy szybciej, przesuwa wcześniejsze ścieżki, gdy coś się nie mieści)

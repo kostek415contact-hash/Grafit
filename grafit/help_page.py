@@ -19,7 +19,7 @@ SECTIONS = (
         tr("Przy „Pytaj o zmiany” każda zmiana czeka na Twoją zgodę. Obejrzyj ją w panelu z prawej."),
         tr("Plików chronionych (sceny, prefaby i ustawienia Unity, folder .git) model nie zmieni."),
         tr('Przycisk <b>Plan</b>: model najpierw pisze plan i niczego nie zmienia. Pracę zaczyna po Twoim kliknięciu.'),
-        tr('<b>Więcej → Punkty przywracania</b> cofa pliki do stanu sprzed wybranego polecenia.'),
+        tr('<b>Ustawienia → Punkty przywracania</b> cofa pliki do stanu sprzed wybranego polecenia.'),
     )),
     ("Unity", (
         tr("Po zmianie skryptu przełącz się na Unity. Grafit odczyta błędy kompilacji i zapyta, czy je przekazać."),
@@ -31,7 +31,7 @@ SECTIONS = (
     )),
     (tr('Terminal i dyktowanie'), (
         tr('<b>Terminal</b> działa w folderze projektu. Model nie ma do niego dostępu.'),
-        tr('Dyktowanie: otwórz <b>Więcej → Dyktowanie</b>, doinstaluj to, czego brakuje, potem klikaj mikrofon przy polu czatu.'),
+        tr('Dyktowanie: otwórz <b>Ustawienia → Dyktowanie</b>, doinstaluj to, czego brakuje, potem klikaj mikrofon przy polu czatu.'),
     )),
     (tr("Pluginy"), (
         tr("Programy z pluginu (serwery MCP, hooki) działają dopiero, gdy włączysz je na jego stronie. "
@@ -42,10 +42,10 @@ SECTIONS = (
         tr("Ctrl+R odpowiedz jeszcze raz · Ctrl+Shift+A zatwierdź zmianę · Ctrl+Shift+R odrzuć zmianę · F1 instrukcja"),
     )),
     (tr('Język i nowości'), (
-        tr('Język zmienisz w <b>Ustawienia → Wygląd</b> (po ponownym uruchomieniu). <b>Więcej → Co nowego</b> pokazuje zmiany.'),
+        tr('Język zmienisz w <b>Ustawienia → Wygląd</b> (po ponownym uruchomieniu). <b>Ustawienia → Co nowego</b> pokazuje zmiany.'),
     )),
     (tr("Kopia zapasowa"), (
-        tr("Więcej → Kopia zapasowa. Zapisuje ustawienia, profile i czaty. Tokenów i kluczy w niej nie ma."),
+        tr("Ustawienia → Kopia zapasowa. Zapisuje ustawienia, profile i czaty. Tokenów i kluczy w niej nie ma."),
     )),
 )
 

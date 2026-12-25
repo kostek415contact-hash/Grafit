@@ -88,7 +88,7 @@ def check(cfg: dict) -> list:
     rows.append(_program(tr("nagrywanie"), voice.recorder(), "sudo dnf install pipewire-utils", tr("mikrofon")))
     rows.append(_program("whisper.cpp", voice.engine(), "sudo dnf install python3-pywhispercpp", tr("dyktowanie")))
     rows.append(_program(tr("model mowy"), voice.model(cfg.get("voice", {}).get("model", "")),
-                         tr("Więcej → Dyktowanie → Pobierz"), tr("dyktowanie")))
+                         tr("Ustawienia → Dyktowanie → Pobierz"), tr("dyktowanie")))
     log = unitycheck.log_path("")
     rows.append(_program("Unity Editor.log", log and Path(log).is_file(), tr("otwórz raz projekt w Unity"),
                          tr("błędy z Unity")))

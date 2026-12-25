@@ -2,6 +2,7 @@
 main window."""
 import datetime
 import re
+import time
 
 from pathlib import Path
 
@@ -68,32 +69,106 @@ def ago(stamp: str) -> str:
 
 
 class Downloads:
-    """The one running model download. It belongs to the window, so it survives closing the page."""
+    """Model downloads: one runs, the others wait, finished ones stay in the history.
+
+    It belongs to the window, so it survives closing the page."""
+
+    KEEP = 30
 
     def __init__(self, win):
         self.win = win
-        self.job = None
-        self.text, self.done_bytes, self.total = "", 0, 0
-        self.watchers = []
+        self.job = self.active = None
+        self.text, self.done_bytes, self.total, self.speed = "", 0, 0, 0.0
+        self.queue, self.watchers, self.then = [], [], None
+        data = win.cfg.data
+        unfinished = data.pop("downloads_unfinished", [])        # the app closed while these ran or waited
+        for item in unfinished:
+            self._remember(item, "cancelled")
+        if unfinished:
+            win.cfg.save()
 
     @property
     def running(self) -> bool:
         return self.job is not None
 
+    @property
+    def history(self) -> list:
+        return self.win.cfg.data.setdefault("download_history", [])
+
+    def state(self, repo: str, label: str) -> str:
+        """"active", "queued" or "" for one file of one repository."""
+        same = lambda i: i and i["repo"] == repo and i["name"] == label
+        return "active" if same(self.active) else "queued" if any(map(same, self.queue)) else ""
+
     def start(self, repo: str, chosen: dict, vision: dict = None, folder=None, then=None):
-        if self.running:
+        if self.state(repo, chosen["label"]):
             return
         files = chosen["files"] + (vision["files"] if vision else [])
         folder = folder or market.model_folder(self.win.cfg.data["models_dir"], repo)
-        self.then = then
-        self.job = market.Download(repo, files, folder)
-        self.name = chosen["label"]
-        self.done_bytes, self.total = 0, self.job.total
+        item = {"repo": repo, "name": chosen["label"], "files": files, "folder": str(folder),
+                "size": sum(f["size"] for f in files), "then": then}
+        self.queue.append(item)
+        if not self.running:
+            self._next()
+        else:
+            self._save()
+            self._tell()
+
+    def retry(self, entry: dict):
+        """Again from the history; what is already on disk is kept."""
+        self.history.remove(entry)
+        self.start(entry["repo"], {"label": entry["name"], "files": entry["files"]}, folder=entry["folder"])
+        self.win.cfg.save()
+
+    def unqueue(self, item: dict):
+        self.queue.remove(item)
+        self._save()
+        self._tell()
+
+    def move_up(self, item: dict):
+        i = self.queue.index(item)
+        if i:
+            self.queue[i - 1], self.queue[i] = item, self.queue[i - 1]
+            self._tell()
+
+    def forget(self, entry: dict = None):
+        """Take one entry, or all, off the list. Files are not touched."""
+        if entry is None:
+            self.history.clear()
+        else:
+            self.history.remove(entry)
+        self.win.cfg.save()
+        self._tell()
+
+    def _next(self):
+        if not self.queue:
+            self._save()
+            return
+        item = self.active = self.queue.pop(0)
+        self.then = item["then"]
+        self.job = market.Download(item["repo"], item["files"], Path(item["folder"]))
+        self.name = item["name"]
+        self.done_bytes, self.total, self.speed = 0, self.job.total, 0.0
+        self._mark = None
         self.text = tr("Pobieram %s…") % self.name
         self.job.progress.connect(self._progress)
         self.job.done.connect(self._done)
         self.job.start()
+        self._save()
         self._tell()
+
+    def _save(self):
+        waiting = ([self.active] if self.active else []) + self.queue
+        self.win.cfg.data["downloads_unfinished"] = [{k: v for k, v in i.items() if k != "then"} for i in waiting]
+        self.win.cfg.save()
+
+    def _remember(self, item: dict, status: str, error: str = ""):
+        entry = {k: item[k] for k in ("repo", "name", "files", "folder", "size")}
+        entry.update(status=status, error=error, when=time.strftime("%Y-%m-%d %H:%M"))
+        self.history[:] = [e for e in self.history
+                           if (e["repo"], e["name"]) != (entry["repo"], entry["name"])]
+        self.history.insert(0, entry)
+        del self.history[self.KEEP:]
 
     def cancel(self):
         if self.job:
@@ -103,17 +178,27 @@ class Downloads:
 
     def shutdown(self):
         if self.job:
+            self.job.done.disconnect()                # stays in downloads_unfinished for the next start
             self.job.stop.set()
             self.job.wait(5000)
 
     def _progress(self, done, total):
+        now = time.monotonic()
+        if self._mark is None:
+            self._mark = (now, done)
+        elif now - self._mark[0] >= 1.0:
+            rate = (done - self._mark[1]) / (now - self._mark[0])
+            self.speed = rate if not self.speed else 0.7 * self.speed + 0.3 * rate
+            self._mark = (now, done)
         self.done_bytes, self.total = done, total
         self.text = tr("Pobieram %s: %.1f z %.1f GB") % (self.name, done / GIB, total / GIB)
         self._tell()
 
     def _done(self, path: str, error: str):
         job, self.job = self.job, None
+        item, self.active = self.active, None
         job.wait(3000)
+        self._remember(item, "done" if path else "failed" if error else "cancelled", error)
         if path:
             self.text = tr("Pobrano %s. Jest na liście „Wybierz model”.") % self.name
             self.win._notify(self.text)
@@ -123,6 +208,7 @@ class Downloads:
             self.text = (tr("Nie pobrano: %s") % error) if error else \
                 tr("Przerwano. „Pobierz” dokończy od tego samego miejsca.")
         self.win.lbl_stats.setText(self.text)
+        self._next()
         self._tell()
 
     def _tell(self):
@@ -186,7 +272,7 @@ class DownloadPanel(QWidget):
         foot.addWidget(self.bar, 1)
         foot.addWidget(self.btn_cancel)
         v.addLayout(foot)
-        self.was_running = win.downloads.running
+        self.was_running = (id(win.downloads.active), len(win.downloads.queue))
         win.downloads.watchers.append(self.sync)
         self.sync()
 
@@ -208,8 +294,9 @@ class DownloadPanel(QWidget):
         self.bar.setVisible(d.running)
         self.btn_cancel.setVisible(d.running)
         self.bar.setValue(int(1000 * d.done_bytes / d.total) if d.total else 0)
-        if d.running != self.was_running:
-            self.was_running = d.running
+        now = (id(d.active), len(d.queue))
+        if now != self.was_running:
+            self.was_running = now
             if self.row:
                 self._update_pick()
 
@@ -467,9 +554,13 @@ class DownloadPanel(QWidget):
         path = self.local_path(self.row["repo"], m) if m else ""
         self.fit.setText(fit_note(m["size"], self.win.gpu_total, self.ram) if m else "")
         extra = self._missing_vision(path)
-        self.run.setText(tr("Pobierz wizję (%.1f GB)") % (extra["size"] / GIB) if extra else
-                         tr("▶  Uruchom") if path else tr("Pobierz"))
-        self.run.setEnabled(bool(m) and (bool(path) and not extra or not self.win.downloads.running))
+        wanted = extra or m
+        state = self.win.downloads.state(self.row["repo"], wanted["label"]) if wanted and (extra or not path) else ""
+        self.run.setText(tr("Pobieram…") if state == "active" else tr("W kolejce") if state else
+                         tr("Pobierz wizję (%.1f GB)") % (extra["size"] / GIB) if extra else
+                         tr("▶  Uruchom") if path else
+                         tr("Do kolejki") if self.win.downloads.running else tr("Pobierz"))
+        self.run.setEnabled(bool(m) and not state)
         self.gear.setEnabled(bool(path))
 
     def _run_or_get(self):

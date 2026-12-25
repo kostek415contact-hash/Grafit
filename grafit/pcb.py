@@ -48,6 +48,38 @@ def pads(footprint: str, dirs: list):
     return None
 
 
+# chips small models often get wrong: value -> (pin count, pins that must be wired, what they are)
+CHIPS = (
+    (r"(NE|NA|SA|LM)555", 8, {"1": "GND", "4": "RESET", "8": "VCC"}),
+    (r"(CD|HEF|HCF|MC1)4017", 16, {"8": "VSS/GND", "13": "clock enable", "15": "reset", "16": "VDD"}),
+    (r"(CD|HEF|HCF|MC1)4060", 16, {"8": "VSS/GND", "12": "reset", "16": "VDD"}),
+    (r"74(HC|HCT|LS)595", 16, {"8": "GND", "10": "SRCLR", "13": "OE", "16": "VCC"}),
+    (r"74(HC|HCT|LS)(00|04|08|14|32)", 14, {"7": "GND", "14": "VCC"}),
+    (r"(LM)(358|393)", 8, {"4": "GND/V-", "8": "VCC"}),
+    (r"LM324", 14, {"4": "VCC", "11": "GND/V-"}),
+    (r"ULN2003", 16, {"8": "GND"}),
+)
+
+
+def chip_errors(comp: dict, used: dict) -> list:
+    """Wrong package size or missing power on a well-known chip."""
+    value = re.sub(r"[\s_-]", "", comp["value"]).upper()
+    for pattern, count, needed in CHIPS:
+        if not re.match(pattern, value):
+            continue
+        ref, out = comp["ref"], []
+        package = re.search(r"(?:DIP|SOIC|TSSOP|SOP)-(\d+)", comp["footprint"])
+        if package and int(package.group(1)) != count:
+            out.append("%s: %s has %d pins, but the footprint %s has %s. Use the %d-pin package."
+                       % (ref, comp["value"], count, comp["footprint"], package.group(1), count))
+        missing = ["pin %s (%s)" % (p, what) for p, what in needed.items() if "%s.%s" % (ref, p) not in used]
+        if missing:
+            out.append("%s (%s) is not wired on %s: every one of these must be in a net."
+                       % (ref, comp["value"], ", ".join(missing)))
+        return out
+    return []
+
+
 def check(design: dict, dirs: list | None = None) -> tuple:
     """(errors, warnings, normalised design)."""
     dirs = footprint_dirs() if dirs is None else dirs
@@ -96,6 +128,8 @@ def check(design: dict, dirs: list | None = None) -> tuple:
         if len(set(clean)) < 2:
             warnings.append("Net %s connects fewer than two pins." % name)
         nets[str(name)] = sorted(set(clean), key=lambda n: (_natural(n[0]), _natural(n[1])))
+    for c in comps.values():
+        errors += chip_errors(c, used)
     for ref, c in comps.items():
         free = [p for p in (c["pads"] or ()) if "%s.%s" % (ref, p) not in used and "%s.%s" % (ref, p) not in no_connect]
         if free:

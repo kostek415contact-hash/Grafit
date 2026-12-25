@@ -93,7 +93,7 @@ def test_benchmark_and_page(env):
     win, proj, H = env
     fake_launch(win)
     win.open_diagnostics()
-    page = win.page_widget
+    page = win.page_widget.sections.current_widget()
     assert isinstance(page, DiagnosticsPage)
     page.show_processes("<nvidia_smi_log><gpu><fb_memory_usage><total>8192 MiB</total></fb_memory_usage>"
                         "<processes><process_info><pid>5</pid><process_name>/opt/a&amp;b/Unity</process_name>"

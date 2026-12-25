@@ -1,5 +1,11 @@
 # Grafit changes
 
+## 0.19.8
+- New “Downloads” page: progress, speed and time left, a queue, history and resume
+- A card in the bottom right corner announces a new version, also while Grafit is already running
+- The “More” menu is gone: those pages are in Settings
+- PCB: well-known chips (e.g. NE555, CD4017) are checked; a wrong package or missing power goes back to the model as an error
+
 ## 0.19.7
 - Delete models from disk: a bin button in “On this computer” (chat and image models)
 - PCB: much better routing (many times faster, moves earlier tracks when something does not fit)

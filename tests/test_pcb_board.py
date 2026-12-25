@@ -59,3 +59,12 @@ def test_a_keepout_is_not_crossed():
     assert not failed
     cells = [(a, b) for a, b, _ in routed[0][1]]
     assert max(max(a[1], b[1]) for a, b in cells) * pcb_board.PITCH > 9        # went around
+
+
+def test_known_chips_are_checked():
+    bad = {"components": [{"ref": "U1", "value": "NE555", "footprint": "Package_DIP:DIP-14_W7.62mm"}],
+           "nets": {"GND": ["U1.1", "U1.4"], "VCC": ["U1.8", "U1.2"]}}
+    errors = pcb.check(bad, [])[0]
+    assert len(errors) == 1 and "8-pin" in errors[0]
+    bad["components"][0] = {"ref": "U1", "value": "CD4017", "footprint": "Package_DIP:DIP-16_W7.62mm"}
+    assert "pin 16 (VDD)" in pcb.check(bad, [])[0][0]

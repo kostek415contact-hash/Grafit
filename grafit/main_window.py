@@ -42,6 +42,7 @@ from .sidepanel import SidePanel
 from .project import Project, ToolError, is_unity
 from .project_dialog import ProjectDialog
 from .store import DownloadPanel, Downloads, PluginPage
+from .downloads_page import DownloadsPage
 from .sessions import Session, SessionStore, markdown
 from .sysinfo import GpuPoller, ram_gb
 from . import theme
@@ -188,6 +189,8 @@ class MainWindow(QMainWindow):
         self.dirty = False
         self.logs = None
         self.downloads = Downloads(self)
+        self.news_text = ""
+        self.downloads.watchers.append(self._downloads_badge)
         self.gpu_total = 0.0         # GiB of video memory, 0 until it is known
         self.server = srv.LlamaServer(self)
         self.server.state_changed.connect(self.on_state)
@@ -504,22 +507,8 @@ class MainWindow(QMainWindow):
         s.addWidget(self._nav("Git", "git", self.open_git))
         s.addWidget(self._nav("Terminal", "terminal", self.open_terminal))
         s.addWidget(self._nav("Monitor", "chart", self.open_monitor))
-        more = self._nav(tr("Więcej"), "more", lambda: self.more_box.setVisible(self.more_box.isHidden()))
-        s.addWidget(more)
-        self.more_box = QWidget()
-        m = QVBoxLayout(self.more_box)
-        m.setContentsMargins(12, 0, 0, 0)
-        m.setSpacing(2)
-        m.addWidget(self._nav(tr("Logi"), "logs", self.open_logs))
-        m.addWidget(self._nav(tr("Diagnostyka"), "chart", self.open_diagnostics))
-        m.addWidget(self._nav(tr("Punkty przywracania"), "logs", self.open_restore))
-        m.addWidget(self._nav(tr("Co nowego"), "logs", self.open_news))
-        m.addWidget(self._nav(tr("Testy"), "logs", self.open_testing))
-        m.addWidget(self._nav(tr("Dyktowanie"), "mic", self.open_voice))
-        m.addWidget(self._nav(tr("Kopia zapasowa"), "logs", self.open_backup))
-        m.addWidget(self._nav(tr("Instrukcja  (F1)"), "logs", self.open_help))
-        self.more_box.hide()
-        s.addWidget(self.more_box)
+        self.nav_downloads = self._nav(tr("Pobieranie"), "download", self.open_downloads)
+        s.addWidget(self.nav_downloads)
         s.addSpacing(14)
         head = QHBoxLayout()
         head.addWidget(QLabel(tr("Projekty"), objectName="muted"))
@@ -568,7 +557,13 @@ class MainWindow(QMainWindow):
         avatar.setAlignment(Qt.AlignmentFlag.AlignCenter)
         avatar.setFixedSize(30, 30)
         foot.addWidget(avatar)
-        foot.addWidget(QLabel("%s\nGrafit %s" % (user, __version__), objectName="muted"), 1)
+        self.user_name, self.announced = user, ""
+        self.lbl_version = QLabel("%s\nGrafit %s" % (user, __version__), objectName="muted")
+        foot.addWidget(self.lbl_version, 1)
+        self.update_timer = QTimer(self)
+        self.update_timer.timeout.connect(
+            lambda: self.cfg.data.get("check_updates", True) and self.check_updates_quietly())
+        self.update_timer.start(30 * 60 * 1000)
         gear = QPushButton("", objectName="iconbtn")
         gear.setIcon(icon("settings"))
         gear.setToolTip(tr("Ustawienia"))
@@ -841,9 +836,8 @@ class MainWindow(QMainWindow):
         self.show_page("Monitor", MonitorPage(self))
 
     def open_diagnostics(self):
-        self.show_page(tr("Diagnostyka"), DiagnosticsPage(self))
+        self._open_tool(tr("Diagnostyka"))
 
-    # ---------- hibernation
     def _update_sleep_button(self):
         st = self.server.state
         asleep = self.hibernated is not None and st in (srv.STOPPED, srv.ERROR)
@@ -946,7 +940,7 @@ class MainWindow(QMainWindow):
 
     # ---------- speed test
     def run_benchmark(self):
-        page = self.page_widget if isinstance(self.page_widget, DiagnosticsPage) else None
+        page = self._tool_page(DiagnosticsPage)
         if self.busy or self.server.state != srv.READY or not self.launched:
             if page:
                 page.bench_status.setText(tr("Najpierw uruchom model i poczekaj, aż skończy pracę."))
@@ -971,9 +965,10 @@ class MainWindow(QMainWindow):
                           vram=round(gpu["used"], 1) if gpu else None, date=time.strftime("%Y-%m-%d"))
             self.cfg.data["benchmarks"] = (self.cfg.data.get("benchmarks", []) + [result])[-12:]
             self.cfg.save()
-        if isinstance(self.page_widget, DiagnosticsPage):
-            self.page_widget.bench_status.setText(tr("Błąd pomiaru: %s") % error if error else tr("Gotowe."))
-            self.page_widget.show_benchmarks()
+        page = self._tool_page(DiagnosticsPage)
+        if page:
+            page.bench_status.setText(tr("Błąd pomiaru: %s") % error if error else tr("Gotowe."))
+            page.show_benchmarks()
         self._update_buttons()
 
     def open_settings(self, section: str = ""):
@@ -1049,7 +1044,49 @@ class MainWindow(QMainWindow):
         self.load_model(path, reload=bool(running and not same))
 
     def open_logs(self):
-        self.show_page(tr("Logi llama-server"), LogsDialog(self.server, self))
+        self._open_tool(tr("Logi"))
+
+    # ---------- pages that live inside the settings
+    def tool_pages(self) -> list:
+        return [(tr("Co nowego"), "logs", lambda: self._embed(news.NewsPage(self.news_text or news.local(), self))),
+                (tr("Instrukcja"), "logs", lambda: self._embed(HelpPage(self))),
+                (tr("Dyktowanie"), "mic", lambda: self._embed(VoicePage(self))),
+                (tr("Punkty przywracania"), "folder", lambda: self._embed(RestorePage(self))),
+                (tr("Kopia zapasowa"), "folder", lambda: self._embed(BackupPage(self))),
+                (tr("Diagnostyka"), "chart", lambda: self._embed(DiagnosticsPage(self))),
+                (tr("Logi"), "terminal", lambda: self._embed(LogsDialog(self.server, self))),
+                (tr("Testy"), "chart", lambda: self._embed(TestingPage(self)))]
+
+    def _tool_page(self, kind):
+        """The page of this kind, if it is open inside the settings."""
+        if isinstance(self.page_widget, SettingsDialog):
+            return self.page_widget.findChild(kind)
+        return None
+
+    def _embed(self, widget):
+        widget.setWindowFlags(Qt.WindowType.Widget)
+        for b in widget.findChildren(QPushButton):
+            b.setAutoDefault(False)
+        widget.finished.connect(lambda _=0: self.close_page())
+        return widget
+
+    def _open_tool(self, name: str):
+        if isinstance(self.page_widget, SettingsDialog):
+            self.page_widget.sections.open(name)
+        else:
+            self.open_settings(name)
+
+    def open_downloads(self):
+        self.show_page(tr("Pobieranie"), DownloadsPage(self))
+
+    def _downloads_badge(self):
+        d = self.downloads
+        text = tr("Pobieranie")
+        if d.running:
+            text += " · %d%%" % (100 * d.done_bytes / d.total if d.total else 0)
+            if d.queue:
+                text += " (+%d)" % len(d.queue)
+        self.nav_downloads.setText("  " + text)
 
     def _refresh_profiles(self):
         self.profile_box.blockSignals(True)
@@ -1262,6 +1299,10 @@ class MainWindow(QMainWindow):
 
     def _update_found(self, latest, error, changelog=""):
         if not error and updater.newer(latest, __version__):
+            self.lbl_version.setText("%s\n%s" % (self.user_name, tr("⬆ dostępna wersja %s") % latest))
+            if latest == self.announced:            # shown once; "Później" means later
+                return
+            self.announced = latest
             self.lbl_stats.setText(tr("Dostępna aktualizacja %s: Ustawienia → Aktualizacje.") % latest)
             self.show_new_version(latest, changelog)
 
@@ -1836,10 +1877,12 @@ class MainWindow(QMainWindow):
 
     # ---------- manual, backup, shortcuts
     def open_restore(self):
-        self.show_page(tr("Punkty przywracania"), RestorePage(self))
+        self._open_tool(tr("Punkty przywracania"))
 
     def open_news(self, text: str = ""):
-        self.show_page(tr("Co nowego"), news.NewsPage(text or news.local(), self))
+        self.news_text = text if isinstance(text, str) else ""
+        self.close_page()                                   # built again, with this list
+        self._open_tool(tr("Co nowego"))
 
     def _show_card(self, *args):
         if self.news_card is not None and not sip.isdeleted(self.news_card):
@@ -1895,7 +1938,7 @@ class MainWindow(QMainWindow):
         self.show_page("Terminal", TerminalPage(self))
 
     def open_voice(self):
-        self.show_page(tr("Dyktowanie"), VoicePage(self))
+        self._open_tool(tr("Dyktowanie"))
 
     def toggle_dictation(self):
         if self.transcribing:
@@ -1932,13 +1975,13 @@ class MainWindow(QMainWindow):
         background(self, done, voice.transcribe, path, voice.model(conf.get("model", "")), conf.get("language", "pl"))
 
     def open_testing(self):
-        self.show_page(tr("Testy"), TestingPage(self))
+        self._open_tool(tr("Testy"))
 
     def open_help(self):
-        self.show_page(tr("Instrukcja"), HelpPage(self))
+        self._open_tool(tr("Instrukcja"))
 
     def open_backup(self):
-        self.show_page(tr("Kopia zapasowa"), BackupPage(self))
+        self._open_tool(tr("Kopia zapasowa"))
 
     def _shortcuts(self):
         for keys, slot in (("Ctrl+N", self.new_session), ("Ctrl+F", self.toggle_chat_search),

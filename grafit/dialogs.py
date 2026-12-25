@@ -656,8 +656,6 @@ class SettingsDialog(QDialog):
         self.git_auto = self._app_switch("git_auto_message", True)
         f0.addRow(tr("Sam opisuj commity"), self.git_auto,
                   tr("Gdy opis na stronie Git jest pusty, Grafit wpisze nazwy zmienionych plików."))
-        f0.addRow(QLabel(tr("Aktualizacje"), objectName="group"))
-        f0.addRow(UpdatePanel(cfg))
         tabs.addTab(app_tab, tr("Ogólne"), "settings", tr("Preferencje całej aplikacji."))
         tabs.addTab(ContextPanel(cfg), tr("Kontekst"), "logs", tr("Co dzieje się, gdy czat robi się długi."))
         self.appearance = AppearancePanel(cfg, getattr(parent, "apply_theme", None))
@@ -666,6 +664,11 @@ class SettingsDialog(QDialog):
         tabs.addTab(ToolsPanel(cfg), tr("Narzędzia"), "folder", tr("Programy, z których korzysta Grafit."))
         tabs.addTab(InternetPanel(cfg), "Internet", "search", tr("Dostęp modelu do sieci."))
         tabs.addTab(RemotePanel(cfg), tr("Model sieciowy"), "panel", tr("Opcjonalny model zgodny z API OpenAI."))
+
+        tabs.addGroup(tr("Pomoc i programy"))
+        tabs.addTab(UpdatePanel(cfg), tr("Aktualizacje"), "new", tr("Nowe wersje Grafit."))
+        for name, icon_name, factory in getattr(parent, "tool_pages", lambda: [])():
+            tabs.addPage(name, factory, icon_name)
 
         btns = QDialogButtonBox()
         b_save = btns.addButton(tr("Zapisz"), QDialogButtonBox.ButtonRole.AcceptRole)
@@ -687,6 +690,7 @@ class SettingsDialog(QDialog):
         foot.addStretch(1)
         foot.addWidget(btns)
         cv.addLayout(foot)
+        tabs.shown.connect(lambda whole: btns.setVisible(not whole))
         # the close button floats over the top right corner of the card
         self.btn_close.setParent(card)
         self.btn_close.resize(34, 32)
@@ -697,6 +701,9 @@ class SettingsDialog(QDialog):
         lay.addStretch(1)
         lay.addWidget(card, 100)
         lay.addStretch(1)
+
+    def stop(self):
+        self.sections.stop()
 
     def resizeEvent(self, e):
         super().resizeEvent(e)

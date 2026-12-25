@@ -102,9 +102,12 @@ class ImagePanel(DownloadPanel):
     def _update_pick(self):
         m = self._chosen()
         path = self.local_path(self.row["repo"], m) if m else ""
+        state = self.win.downloads.state(self.row["repo"], m["label"]) if m else ""
         self.fit.setText(fit_note(m["size"], self.win.gpu_total, self.ram) if m else "")
-        self.run.setText(tr("▶  Użyj") if path else tr("Pobierz"))
-        self.run.setEnabled(bool(m) and (bool(path) or not self.win.downloads.running))
+        self.run.setText(tr("▶  Użyj") if path else tr("Pobieram…") if state == "active" else
+                         tr("W kolejce") if state else tr("Do kolejki") if self.win.downloads.running
+                         else tr("Pobierz"))
+        self.run.setEnabled(bool(m) and (bool(path) or not state))
 
     def _run_or_get(self):
         m = self._chosen()

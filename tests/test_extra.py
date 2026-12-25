@@ -20,7 +20,7 @@ def test_changelog_and_cards(env):
     win.show_new_version("99.0.0", "## 99.0.0\n- <b>nowe</b>\n")
     assert "<b>nowe</b>" in win.news_card.text.text() and len(win.news_card.buttons) == 3
     win.news_card.buttons[0].click()
-    assert isinstance(win.page_widget, news.NewsPage)
+    assert isinstance(win.page_widget.sections.current_widget(), news.NewsPage)
     win.cfg.data["seen_version"] = "0.18.0"
     win.show_whats_new()
     assert win.news_card.text.text().startswith("• ")
@@ -63,7 +63,7 @@ def test_plan_first_then_work_and_restore(env):
     assert len(restore.points(proj)) == 2                      # the restore can be undone as well
     assert restore.restore(proj, restore.points(proj)[0][0])[0] == 1 and "y();" in script.read_text()
     win.open_restore()
-    assert win.page_widget.list.count() >= 2
+    assert win.page_widget.sections.current_widget().list.count() >= 2
 
 
 def test_find_code(env):
@@ -113,4 +113,4 @@ time.sleep(30)
     assert not path.exists()
     assert voice.missing(str(model)) == []
     win.open_voice()
-    assert "Gotowe" in win.page_widget.state.text()
+    assert "Gotowe" in win.page_widget.sections.current_widget().state.text()

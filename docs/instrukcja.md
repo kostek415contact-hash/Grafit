@@ -27,7 +27,7 @@ Przy 8 GB VRAM zacznij od kontekstu 16 tys.
 ## Zmiany w plikach
 - **Pytaj o zmiany**: każda zmiana czeka na Twoją zgodę. Obejrzyj ją w panelu z prawej.
 - **Plan**: najpierw model czyta i pisze plan, niczego nie zmienia. Pracę zaczyna dopiero po Twoim kliknięciu.
-- **Więcej → Punkty przywracania**: stan plików sprzed każdego polecenia, także po ponownym uruchomieniu.
+- **Ustawienia → Punkty przywracania**: stan plików sprzed każdego polecenia, także po ponownym uruchomieniu.
   Przywrócenie też można cofnąć. Kopie leżą w `.grafit/restore` (30 ostatnich).
 - Zablokowane dla modelu: sceny, prefaby, `.meta`, `.asset` Unity, `ProjectSettings`, folder `.git`
   oraz pliki z reguł projektu.
@@ -48,7 +48,7 @@ do pola czatu. Programy, które o coś pytają (np. `sudo`), tu nie zadziałają
 
 ## Dyktowanie
 1. `sudo dnf install python3-pywhispercpp pipewire-utils`
-2. **Więcej → Dyktowanie → Pobierz model mowy** (ok. 500 MB).
+2. **Ustawienia → Dyktowanie → Pobierz model mowy** (ok. 500 MB).
 3. Kliknij mikrofon, mów, kliknij ponownie. Sprawdź tekst i wyślij.
 
 Nagranie nie wychodzi z komputera i jest kasowane po zamianie na tekst. Liczy je procesor.
@@ -59,7 +59,7 @@ Internet jest domyślnie wyłączony. Po włączeniu wyszukiwanie i strony wymag
 
 ## Wygląd, język, aktualizacje
 - **Ustawienia → Wygląd**: motyw, kolory, rozmiar tekstu, język (po ponownym uruchomieniu).
-- O nowej wersji mówi karta w rogu okna. **Więcej → Co nowego** pokazuje listę zmian.
+- O nowej wersji mówi karta w rogu okna. **Ustawienia → Co nowego** pokazuje listę zmian.
 - Przy instalacji z RPM aplikacja pobiera paczkę i pokazuje komendę do instalacji.
 
 ## Skróty
@@ -82,7 +82,7 @@ Internet jest domyślnie wyłączony. Po włączeniu wyszukiwanie i strony wymag
 | kopie i punkty przywracania | `.grafit/` w projekcie |
 
 ## Gdy coś nie działa
-- **Model się nie wczytuje:** **Więcej → Logi**. Najczęściej brakuje pamięci: zmniejsz kontekst.
+- **Model się nie wczytuje:** **Ustawienia → Logi**. Najczęściej brakuje pamięci: zmniejsz kontekst.
 - **Model źle używa narzędzi:** spróbuj większego modelu albo trybu **Plan**.
 - **Dyktowanie:** strona **Dyktowanie** mówi, czego brakuje.
 
@@ -96,3 +96,6 @@ nie ten od czatu. **Użyj** wybiera model i ustawia pasujący rozmiar, kroki i C
 
 ## Usuwanie modeli
 **Na tym komputerze** → ikona kosza przy modelu → **Usuń**. Plik znika z dysku na stałe.
+
+## Pobieranie
+Strona **Pobieranie** w menu: co się pobiera, kolejka i historia. Przerwane pobieranie dokończysz przyciskiem **Wznów**.

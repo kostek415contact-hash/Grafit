@@ -55,8 +55,8 @@ EN = {
         'dictation',
     'model mowy':
         'speech model',
-    'Więcej → Dyktowanie → Pobierz':
-        'More → Dictation → Download',
+    'Ustawienia → Dyktowanie → Pobierz':
+        'Settings → Dictation → Download',
     'otwórz raz projekt w Unity':
         'open the project in Unity once',
     'błędy z Unity':
@@ -105,18 +105,18 @@ EN = {
         'Test project opened: %s',
     'Przycisk <b>Plan</b>: model najpierw pisze plan i niczego nie zmienia. Pracę zaczyna po Twoim kliknięciu.':
         'The <b>Plan</b> button: the model first writes a plan and changes nothing. It starts work after you click.',
-    '<b>Więcej → Punkty przywracania</b> cofa pliki do stanu sprzed wybranego polecenia.':
-        '<b>More → Restore points</b> puts files back as they were before a chosen request.',
+    '<b>Ustawienia → Punkty przywracania</b> cofa pliki do stanu sprzed wybranego polecenia.':
+        '<b>Settings → Restore points</b> puts files back as they were before a chosen request.',
     'Terminal i dyktowanie':
         'Terminal and dictation',
     '<b>Terminal</b> działa w folderze projektu. Model nie ma do niego dostępu.':
         'The <b>Terminal</b> runs in the project folder. The model has no access to it.',
-    'Dyktowanie: otwórz <b>Więcej → Dyktowanie</b>, doinstaluj to, czego brakuje, potem klikaj mikrofon przy polu czatu.':
-        'Dictation: open <b>More → Dictation</b>, install what is missing, then use the microphone by the chat box.',
+    'Dyktowanie: otwórz <b>Ustawienia → Dyktowanie</b>, doinstaluj to, czego brakuje, potem klikaj mikrofon przy polu czatu.':
+        'Dictation: open <b>Settings → Dictation</b>, install what is missing, then use the microphone by the chat box.',
     'Język i nowości':
         'Language and news',
-    'Język zmienisz w <b>Ustawienia → Wygląd</b> (po ponownym uruchomieniu). <b>Więcej → Co nowego</b> pokazuje zmiany.':
-        "Change the language in <b>Settings → Appearance</b> (after a restart). <b>More → What's new</b> lists the changes.",
+    'Język zmienisz w <b>Ustawienia → Wygląd</b> (po ponownym uruchomieniu). <b>Ustawienia → Co nowego</b> pokazuje zmiany.':
+        "Change the language in <b>Settings → Appearance</b> (after a restart). <b>Settings → What's new</b> lists the changes.",
     'Święta':
         'Christmas',
     'Las':
@@ -1477,8 +1477,8 @@ EN = {
         'Vision is on, but there is no mmproj file next to the model.',
     'Więcej':
         'More',
-    'Więcej → Kopia zapasowa. Zapisuje ustawienia, profile i czaty. Tokenów i kluczy w niej nie ma.':
-        'More → Backup. Saves settings, profiles and chats. Tokens and keys are not in it.',
+    'Ustawienia → Kopia zapasowa. Zapisuje ustawienia, profile i czaty. Tokenów i kluczy w niej nie ma.':
+        'Settings → Backup. Saves settings, profiles and chats. Tokens and keys are not in it.',
     'Wklej wynik ostatniego polecenia do pola czatu':
         'Paste the output of the last command into the chat box',
     'Wolne':
@@ -2374,4 +2374,30 @@ EN = {
     'Usuń z dysku': 'Delete from disk',
     'Usunąć %s z dysku (%.1f GB)? Tego nie da się cofnąć.': 'Delete %s from disk (%.1f GB)? This cannot be undone.',
     'Nie usunąłem: %s': 'Not deleted: %s',
+    'Nowe wersje Grafit.': 'New versions of Grafit.',
+    'Pomoc i programy': 'Help and tools',
+    '%s z %s': '%s of %s',
+    'Folder': 'Folder',
+    'Historia': 'History',
+    'Modele czatu': 'Chat models',
+    'Modele obrazów': 'Image models',
+    'Nic jeszcze nie pobierałeś. Wybierz model w centrum modeli.': 'Nothing downloaded yet. Pick a model in the model hub.',
+    'Pobieranie modeli. Zamknięcie tej strony niczego nie przerywa.': 'Model downloads. Closing this page stops nothing.',
+    'Pobierz ponownie': 'Download again',
+    'Teraz': 'Now',
+    'Usuń z kolejki': 'Remove from the queue',
+    'Usuń z listy (plik zostaje)': 'Remove from the list (the file stays)',
+    'W kolejce': 'Queued',
+    'Wcześniej': 'Earlier',
+    'Wyczyść historię': 'Clear history',
+    'Wznów': 'Resume',
+    'usunięte z dysku': 'deleted from disk',
+    'zostało ok. %.1f godz.': 'about %.1f h left',
+    'zostało ok. %d min': 'about %d min left',
+    'zostało ok. %d s': 'about %d s left',
+    '✓ pobrane': '✓ downloaded',
+    '✗ błąd': '✗ failed',
+    'Do kolejki': 'Add to queue',
+    'Pobieranie': 'Downloads',
+    '⬆ dostępna wersja %s': '⬆ version %s available',
 }

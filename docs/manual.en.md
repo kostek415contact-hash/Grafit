@@ -24,7 +24,7 @@ Models are downloaded in the **Model hub**. The gear next to a model opens its s
 ## File changes
 - Each change waits for your approval unless you switch that off for the session.
 - **Plan**: the model only reads and writes a plan; it starts work after you confirm.
-- **More → Restore points**: the files as they were before each request. Kept in `.grafit/restore` (last 30).
+- **Settings → Restore points**: the files as they were before each request. Kept in `.grafit/restore` (last 30).
 - The model can never change Unity scenes, prefabs, `.meta`, `.asset`, `ProjectSettings`, `.git`
   or files protected by the project rules.
 
@@ -34,7 +34,7 @@ Models are downloaded in the **Model hub**. The gear next to a model opens its s
 - The Terminal page is yours; the model has no access to it. Programs that ask questions do not work there.
 
 ## Dictation
-`sudo dnf install python3-pywhispercpp pipewire-utils`, then **More → Dictation** and download the speech model.
+`sudo dnf install python3-pywhispercpp pipewire-utils`, then **Settings → Dictation** and download the speech model.
 Recordings stay on your computer and are deleted after transcription.
 
 ## Shortcuts
@@ -55,3 +55,6 @@ these are not the chat models. **Use** selects a model and sets a fitting size, 
 
 ## Deleting models
 **On this computer** → the bin icon on a model → **Delete**. The file is removed from disk for good.
+
+## Downloads
+The **Downloads** page shows what is being fetched, the queue and the history. **Resume** finishes an interrupted one.

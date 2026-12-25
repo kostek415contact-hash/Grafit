@@ -49,16 +49,16 @@ def test_page(env, tmp_path, monkeypatch):
     monkeypatch.setattr(report, "folder", lambda: tmp_path / "raporty")
     monkeypatch.setattr(health, "check", lambda cfg: [(health.OK, "git", "x")])
     win.open_testing()
-    page = win.page_widget
+    page = win.page_widget.sections.current_widget()
     page.note.setText("coś nie tak")
     page.buttons["bad"].click()
     assert testplan.results()["T01"]["result"] == "bad" and page.list.currentRow() == 1
     page.insert("prompt próbny")
     assert win.page is None and win.input.toPlainText() == "prompt próbny"
     win.open_testing()
-    win.page_widget.open_test_project()
+    win.page_widget.sections.current_widget().open_test_project()
     assert win.project.name == "Grafit-test" and win._commands()["test"] == "python3 check.py"
-    win.page_widget.save_report()
+    win.page_widget.sections.current_widget().save_report()
     assert wait(lambda: list((tmp_path / "raporty").glob("*.txt")))
     assert "coś nie tak" in next((tmp_path / "raporty").glob("*.txt")).read_text()
 
@@ -78,14 +78,14 @@ def test_speech_model_download_is_one_and_shows_progress(env, monkeypatch):
 
     monkeypatch.setattr(voice.urllib.request, "urlopen", lambda *a, **k: opened.append(1) or Reply(data))
     win.open_voice()
-    win.page_widget.btn.click()
-    assert wait(lambda: not win.page_widget.bar.isHidden() and win.page_widget.bar.value() > 0)
+    win.page_widget.sections.current_widget().btn.click()
+    assert wait(lambda: not win.page_widget.sections.current_widget().bar.isHidden() and win.page_widget.sections.current_widget().bar.value() > 0)
     win.close_page()
     win.open_voice()                                      # back on the page while it still runs
-    assert not win.page_widget.btn.isEnabled() and not win.page_widget.bar.isHidden()
-    win.page_widget.download()
+    assert not win.page_widget.sections.current_widget().btn.isEnabled() and not win.page_widget.sections.current_widget().bar.isHidden()
+    win.page_widget.sections.current_widget().download()
     gate.set()
-    assert wait(lambda: win.page_widget.bar.isHidden() and voice.model())
+    assert wait(lambda: win.page_widget.sections.current_widget().bar.isHidden() and voice.model())
     assert len(opened) == 1 and voice.model().stat().st_size == len(data)
     assert not list(voice.models_dir().glob("*.part"))
 

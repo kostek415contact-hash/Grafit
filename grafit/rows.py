@@ -1,7 +1,7 @@
 """Building blocks of the settings view: switches, setting rows with help, the grouped section list."""
 import html
 
-from PyQt6.QtCore import QPointF, QRectF, QSize, Qt
+from PyQt6.QtCore import pyqtSignal, QPointF, QRectF, QSize, Qt
 from PyQt6.QtGui import QColor, QPainter, QPen, QPolygonF
 from PyQt6.QtWidgets import (QAbstractSpinBox, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
                              QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QStackedWidget,
@@ -148,6 +148,7 @@ class Form(QVBoxLayout):
 
 class SettingsNav(QWidget):
     """Grouped list of sections with a search field on the left, the chosen section on the right."""
+    shown = pyqtSignal(bool)                # True: a whole page, which has nothing to "save"
 
     def __init__(self):
         super().__init__()
@@ -197,6 +198,30 @@ class SettingsNav(QWidget):
         if self.menu.currentRow() < 0:
             self.menu.setCurrentItem(it)
 
+    def addPage(self, name: str, factory, icon_name: str = ""):
+        """A whole page of the app as a section; it is built when first chosen."""
+        holder = QWidget()
+        holder.factory, holder.built = factory, None
+        v = QVBoxLayout(holder)
+        v.setContentsMargins(24, 18, 24, 14)
+        v.addWidget(QLabel(name, objectName="title"))
+        it = QListWidgetItem(name)
+        if icon_name:
+            it.setIcon(icon(icon_name, "#b8b8b8"))
+        it.setData(Qt.ItemDataRole.UserRole, self.stack.count())
+        self.stack.addWidget(holder)
+        self.menu.addItem(it)
+
+    def current_widget(self):
+        """The built page of the chosen section (None for ordinary settings)."""
+        return getattr(self.stack.currentWidget(), "built", None)
+
+    def stop(self):
+        for i in range(self.stack.count()):
+            built = getattr(self.stack.widget(i), "built", None)
+            if hasattr(built, "stop"):
+                built.stop()
+
     def names(self) -> list:
         return [self.menu.item(i).text() for i in range(self.menu.count())
                 if self.menu.item(i).data(Qt.ItemDataRole.UserRole) is not None]
@@ -204,7 +229,12 @@ class SettingsNav(QWidget):
     def _show(self, row):
         it = self.menu.item(row)
         if it is not None and it.data(Qt.ItemDataRole.UserRole) is not None:
-            self.stack.setCurrentIndex(it.data(Qt.ItemDataRole.UserRole))
+            page = self.stack.widget(it.data(Qt.ItemDataRole.UserRole))
+            if getattr(page, "factory", None) and page.built is None:
+                page.built = page.factory()
+                page.layout().addWidget(page.built, 1)
+            self.stack.setCurrentWidget(page)
+            self.shown.emit(getattr(page, "factory", None) is not None)
 
     def setCurrentIndex(self, row: int):
         self.menu.setCurrentRow(row)

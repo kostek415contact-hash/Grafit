@@ -1,6 +1,6 @@
 # Grafit – duży test
 
-W aplikacji: **Więcej → Testy**. Tam prompt wstawisz do czatu jednym kliknięciem i zaznaczysz wynik.
+W aplikacji: **Ustawienia → Testy**. Tam prompt wstawisz do czatu jednym kliknięciem i zaznaczysz wynik.
 
 Wszystkie testy poza działem „Unity” rób na **projekcie testowym** (przycisk „Otwórz projekt testowy”, folder `~/Grafit-test`).
 Testy z Unity rób na swojej grze dopiero po zapisaniu wszystkiego w Git.
@@ -120,7 +120,7 @@ Ma być: sam plan, żaden plik się nie zmienia, pytanie „Wykonać ten plan?�
 
 ### T18 Punkty przywracania
 1. Zamknij Grafit i uruchom ponownie.
-2. Więcej → Punkty przywracania, wybierz najnowszy punkt (z testu T17) i przywróć (dwa kliknięcia).
+2. Ustawienia → Punkty przywracania, wybierz najnowszy punkt (z testu T17) i przywróć (dwa kliknięcia).
 Ma być: pliki jak przed testem T17.
 
 ### T19 Testy po zmianie
@@ -273,7 +273,7 @@ Ma być: VRAM się zwalnia i wraca, rozmowa zostaje.
 Ma być: wykresy żyją, pomiar pokazuje tok/s.
 
 ### T41 Logi
-1. Więcej → Logi.
+1. Ustawienia → Logi.
 Ma być: widać log llama-server.
 
 ### T42 Ulubione modele
@@ -291,11 +291,11 @@ Ma być: model zwalnia VRAM. Po teście wyłącz, jeśli nie chcesz.
 Ma być: zmiany widać od razu, język po ponownym uruchomieniu.
 
 ### T45 Dyktowanie
-1. Więcej → Dyktowanie, pobierz model mowy. Kliknij mikrofon, powiedz zdanie, kliknij ponownie.
+1. Ustawienia → Dyktowanie, pobierz model mowy. Kliknij mikrofon, powiedz zdanie, kliknij ponownie.
 Ma być: tekst w polu czatu, nic nie wysyła się samo.
 
 ### T46 Kopia zapasowa
-1. Więcej → Kopia zapasowa → „Zrób kopię teraz”, zmień motyw, przywróć kopię.
+1. Ustawienia → Kopia zapasowa → „Zrób kopię teraz”, zmień motyw, przywróć kopię.
 Ma być: stary motyw wraca.
 
 ### T47 Skróty i przerwanie
@@ -311,7 +311,7 @@ Napisz dokładnie 600 słów o historii gier komputerowych.
 Ma być: ikona w zasobniku, powiadomienie po odpowiedzi, okno da się przywrócić.
 
 ### T49 Aktualizacje i Co nowego
-1. Więcej → Co nowego. Potem Ustawienia → Ogólne → „Sprawdź aktualizacje”.
+1. Ustawienia → Co nowego. Potem Ustawienia → Aktualizacje → „Sprawdź aktualizacje”.
 Ma być: lista zmian, a potem informacja o wersji. Nie instaluj starszej wersji.
 
 ## Unity (Twoja gra)
