@@ -98,6 +98,7 @@ class Config:
             "tools_on": True,
             "right_panel": None,             # None = shown when there is a project
             "model_memory": {},
+            "model_profile": {},             # model path -> name of the profile chosen for it
             "commands": {},
             "check_updates": True,
             "watch_programs": "Unity, blender",
@@ -162,6 +163,67 @@ class Config:
 
     def recall_model(self, path: str):
         return self.data["model_memory"].get(path)
+
+    def profiles_of(self, path: str) -> list:
+        """Indexes of the profiles that belong to this model."""
+        return [i for i, p in enumerate(self.profiles) if p.get("model_path", "") == path]
+
+    def profile_index(self, path: str):
+        """The profile chosen for this model, or None when it has none yet."""
+        rows = self.profiles_of(path)
+        chosen = self.data["model_profile"].get(path)
+        return next((i for i in rows if self.profiles[i]["name"] == chosen), rows[0] if rows else None)
+
+    def new_profile(self, path: str) -> dict:
+        """Settings for a model seen for the first time: defaults, then what was remembered for it."""
+        p = copy.deepcopy(DEFAULT_PROFILE)
+        if self.profiles:
+            for key in ("host", "port", "system_prompt"):
+                p[key] = self.active_profile()[key]
+        p["model_path"] = path
+        mem = self.recall_model(path)
+        if mem:
+            p.update(mem["settings"])
+        return p
+
+    def select_model(self, path: str) -> str:
+        """Make this model's own profile the active one. Returns a note for the status line."""
+        if self.active_profile().get("model_path") == path:
+            return ""
+        index, note = self.profile_index(path), ""
+        if index is None:
+            mem = self.recall_model(path)
+            current = self.active_profile()
+            if not current.get("model_path"):          # the untouched first profile takes the model
+                current["model_path"] = path
+                current.update(mem["settings"] if mem else {})
+                index = self.active_index
+            else:
+                self.profiles.append(self.new_profile(path))
+                index = len(self.profiles) - 1
+            note = "Przywrócono zapamiętane ustawienia modelu." if mem else ""
+        self.active_index = index
+        self.data["model_profile"][path] = self.profiles[index]["name"]
+        return note
+
+    def store_model_profiles(self, path: str, drafts: list, chosen: int) -> None:
+        """Replace the profiles of one model; the active model stays the active one."""
+        active = self.active_profile()
+        names = set()
+        for p in drafts:
+            base, n = p["name"].strip() or "Profil", 2
+            p["name"], p["model_path"] = base, path
+            while p["name"] in names:
+                p["name"], n = "%s (%d)" % (base, n), n + 1
+            names.add(p["name"])
+        rows = self.profiles_of(path)
+        at = rows[0] if rows else len(self.profiles)
+        others = [p for p in self.profiles if p.get("model_path", "") != path]
+        others[at:at] = drafts
+        self.data["profiles"] = others
+        self.data["model_profile"][path] = drafts[chosen]["name"]
+        keep = drafts[chosen] if active.get("model_path", "") == path else active
+        self.active_index = next(i for i, p in enumerate(others) if p is keep)
 
     def active_profile(self) -> dict:
         return self.profiles[self.active_index]

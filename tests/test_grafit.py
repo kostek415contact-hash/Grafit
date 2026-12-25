@@ -107,7 +107,7 @@ def test_settings_and_other_views_open_inside_the_window(env):
     win.open_settings()
     win.page_widget.reject()                         # Esc / cancel
     assert win.page is None and win.pages.currentIndex() == 0
-    win.open_settings()
+    win.open_model_settings()
     win.page_widget.widgets["ctx"].setValue(8192)
     win.page_widget._finish("save")
     assert win.profile()["ctx"] == 8192 and win.page is None

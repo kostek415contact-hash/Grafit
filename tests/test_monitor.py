@@ -61,10 +61,10 @@ def test_monitor_shows_requests_and_stops_when_left(win):
 def test_settings_search_keeps_matching_rows(win):
     win.open_settings()
     nav = win.page_widget.sections
-    assert nav.names()[0] == "Ogólne" and "Wczytywanie modelu" in nav.names()
+    assert nav.names()[0] == "Ogólne" and "Wczytywanie modelu" not in nav.names()
     nav.search.setText("zasobnika")
     assert nav.menu.currentItem().text() == "Ogólne"
-    nav.search.setText("temperatura")
-    assert nav.menu.currentItem().text() == "Prompt i generowanie"
+    nav.search.setText("searxng")
+    assert nav.menu.currentItem().text() == "Internet"
     nav.search.setText("")
     assert not any(nav.menu.item(i).isHidden() for i in range(nav.menu.count()))

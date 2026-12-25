@@ -83,10 +83,10 @@ def test_dialog_budget_tab_and_window_memory(tmp_path):
     pytest.importorskip("PyQt6")
     from PyQt6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])
-    from grafit.dialogs import SettingsDialog, ModelPickerDialog, model_rows
+    from grafit.dialogs import ModelSettingsDialog, ModelPickerDialog, model_rows
     cfg = Config(tmp_path / "c.json")
     cfg.active_profile()["model_path"] = "/m/a.gguf"
-    d = SettingsDialog(cfg)
+    d = ModelSettingsDialog(cfg)
     assert d.widgets["ngl"].isEnabled()
     d.widgets["memory_mode"].setCurrentIndex(1)
     d.widgets["vram_budget_gb"].setValue(5.5)

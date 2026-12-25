@@ -3,10 +3,10 @@ from pathlib import Path
 
 from PyQt6.QtCore import QDir, Qt, pyqtSignal
 from PyQt6.QtGui import QFileSystemModel
-from PyQt6.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QFrame, QSpinBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
+from PyQt6.QtWidgets import (QCheckBox, QFrame, QSpinBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                              QPushButton, QScrollArea, QSizePolicy, QStackedWidget, QTreeView, QVBoxLayout, QWidget)
 
-from .rows import Form
+from .rows import Combo, Form
 from .props import find_blender
 
 
@@ -222,7 +222,7 @@ class ContextPanel(QWidget):
         super().__init__()
         self.cfg = cfg
         form = Form(self)
-        self.mode = QComboBox()
+        self.mode = Combo()
         self.mode.addItem("Automatycznie", "auto")
         self.mode.addItem("Tylko ręcznie (przycisk „Streść”)", "manual")
         self.mode.setCurrentIndex(max(0, self.mode.findData(cfg.data["compact_mode"])))
@@ -280,7 +280,7 @@ class InternetPanel(QWidget):
         super().__init__()
         self.cfg, web = cfg, cfg.data["web"]
         v = Form(self)
-        self.mode = QComboBox()
+        self.mode = Combo()
         for label, value in (("Wyłączony", "off"), ("Pytaj o każde zapytanie", "ask"),
                              ("Tylko dozwolone domeny (bez pytania)", "allowed")):
             self.mode.addItem(label, value)

@@ -61,6 +61,15 @@ QMenu::item:selected { background: #333333; }
 #tasks { border: 1px solid #303030; border-radius: 14px; }
 QListWidget#sections { background: #212121; border-radius: 12px; padding: 6px; }
 QScrollArea { border: none; }
+QToolTip { background: #0e0e0e; color: #eeeeee; border: 1px solid #454545; padding: 8px 10px; }
+QPushButton#info { border: none; background: transparent; color: #7f8a96; padding: 0 3px; border-radius: 9px; }
+QPushButton#info:hover { color: #9db6d0; background: #2d2d2d; }
+QWidget#setrow { border-bottom: 1px solid #2b2b2b; }
+QComboBox { padding-right: 24px; }
+QComboBox::drop-down { border: none; width: 0; }
+QComboBox::down-arrow { image: none; width: 0; }
+#setcard QPushButton#view:checked { background: #2f3a46; }
+#setcard QPushButton#info { background: transparent; }
 #setcard, #setcard QWidget { background: #202020; }
 #setcard { border: 1px solid #333333; border-radius: 16px; }
 #setcard QLabel { background: transparent; }

@@ -28,7 +28,7 @@ from .paths import data_dir
 from . import estimate
 from .runner import CommandRunner
 from .widgets import ActionBar, MentionList, TaskCard
-from .dialogs import LogsDialog, SettingsDialog, model_rows
+from .dialogs import LogsDialog, ModelSettingsDialog, SettingsDialog, model_rows
 from .modelhub import ModelHub, group, quant_of
 from . import sidepanel
 from .sidepanel import SidePanel
@@ -851,29 +851,41 @@ class MainWindow(QMainWindow):
         self._update_buttons()
 
     def open_settings(self, section: str = ""):
-        d = SettingsDialog(self.cfg, self, self.measured)
+        d = SettingsDialog(self.cfg, self)
         if not isinstance(section, str):
             section = ""
 
         def done(result):
             if not (result and d.mode):
                 return
-            profile = d.collect_profile()
             self.cfg.data["server_binary"] = d.binary_path()
-            if d.mode == "new":
-                if profile["name"] == self.profile()["name"]:
-                    profile["name"] += " (kopia)"
-                self.cfg.profiles.append(profile)
-                self.cfg.active_index = len(self.cfg.profiles) - 1
-            else:
-                self.cfg.profiles[self.cfg.active_index] = profile
-            self.cfg.remember_model(profile, None, time.strftime("%Y-%m-%d"))
             self.cfg.save()
-            self._refresh_profiles()
-            self.lbl_stats.setText("Zapisano ustawienia." + (" Parametry serwera zadziałają po restarcie modelu."
-                                   if self.server.state in (srv.LOADING, srv.READY) else ""))
+            self.lbl_stats.setText("Zapisano ustawienia.")
         self.show_page("Ustawienia", d, done, bare=True)
         d.sections.open(section)
+
+    def open_model_settings(self, path=None):
+        """Settings and profiles of one model (the selected one when none is given)."""
+        if not isinstance(path, str):
+            path = self.profile().get("model_path", "")
+        loaded = bool(self.launched) and self.launched.get("model_path") == path
+        d = ModelSettingsDialog(self.cfg, self, self.measured if loaded else None, path)
+
+        def done(result):
+            if not (result and d.mode):
+                return
+            drafts, chosen = d.profiles_to_save()
+            self.cfg.store_model_profiles(path, drafts, chosen)
+            self.cfg.remember_model(drafts[chosen], None, time.strftime("%Y-%m-%d"))
+            self.cfg.save()
+            self._refresh_profiles()
+            running = self.server.state in (srv.LOADING, srv.READY) and self.launched \
+                and self.launched.get("model_path") == path
+            self.lbl_stats.setText("Zapisano ustawienia modelu."
+                                   + (" Zadziałają po ponownym wczytaniu." if running and d.mode == "save" else ""))
+            if d.mode == "load":
+                QTimer.singleShot(0, lambda: self.load_model(path, reload=True))
+        self.show_page("Ustawienia modelu", d, done, bare=True)
 
     def open_logs(self):
         self.show_page("Logi llama-server", LogsDialog(self.server, self))
@@ -881,8 +893,9 @@ class MainWindow(QMainWindow):
     def _refresh_profiles(self):
         self.profile_box.blockSignals(True)
         self.profile_box.clear()
-        self.profile_box.addItems([p["name"] for p in self.cfg.profiles])
-        self.profile_box.setCurrentIndex(self.cfg.active_index)
+        for i in self.cfg.profiles_of(self.profile().get("model_path", "")):
+            self.profile_box.addItem(self.cfg.profiles[i]["name"], i)
+        self.profile_box.setCurrentIndex(self.profile_box.findData(self.cfg.active_index))
         self.profile_box.blockSignals(False)
         self._update_model_chip()
         self._update_option_chips()
@@ -893,7 +906,7 @@ class MainWindow(QMainWindow):
         r = self.cfg.data["remote"]
         configured = bool(r.get("url") and r.get("model"))
         self.where_box.setVisible(configured)
-        self.profile_box.setVisible(len(self.cfg.profiles) > 1)
+        self.profile_box.setVisible(self.profile_box.count() > 1)
         if not configured:
             self.where_box.setCurrentIndex(0)
 
@@ -960,7 +973,7 @@ class MainWindow(QMainWindow):
         menu.addSeparator()
         menu.addAction("Centrum modeli…").triggered.connect(lambda _=False: self.open_library())
         menu.addAction("Ustawienia modelu…").triggered.connect(
-            lambda _=False: self.open_settings("Wczytywanie modelu"))
+            lambda _=False: self.open_model_settings())
         if loaded:
             menu.addAction("Wczytaj ponownie (po zmianie ustawień)").triggered.connect(
                 lambda _=False: self.load_model(current, reload=True))
@@ -976,15 +989,11 @@ class MainWindow(QMainWindow):
         if self.busy:
             self.lbl_stats.setText("Poczekaj, aż model skończy pracę, albo kliknij Stop.")
             return
-        p = self.profile()
         msg = ""
-        if p.get("model_path") != path:
-            p["model_path"] = path
-            mem = self.cfg.recall_model(path)
-            if mem:
-                p.update(mem["settings"])
-                msg = "Przywrócono zapamiętane ustawienia modelu."
+        if self.profile().get("model_path") != path:
+            msg = self.cfg.select_model(path)
             self.cfg.save()
+            self._refresh_profiles()
         self.where_box.setCurrentIndex(0)
         st = self.server.state
         if st in (srv.LOADING, srv.READY) and not reload and self.launched \
@@ -1005,7 +1014,8 @@ class MainWindow(QMainWindow):
 
     def _profile_changed(self, i):
         if i >= 0:
-            self.cfg.active_index = i
+            self.cfg.active_index = self.profile_box.itemData(i)
+            self.cfg.data["model_profile"][self.profile().get("model_path", "")] = self.profile()["name"]
             self.cfg.save()
             self._update_model_chip()
             if self.server.state in (srv.LOADING, srv.READY):
@@ -1031,15 +1041,7 @@ class MainWindow(QMainWindow):
             if not dlg.configure:
                 self.load_model(dlg.selected)
                 return
-            p = self.profile()
-            if p.get("model_path") != dlg.selected:
-                p["model_path"] = dlg.selected
-                mem = self.cfg.recall_model(dlg.selected)
-                if mem:
-                    p.update(mem["settings"])
-                self.cfg.save()
-                self._update_model_chip()
-            self.open_settings("Wczytywanie modelu")
+            self.open_model_settings(dlg.selected)
         self.show_page("Centrum modeli", dlg, done)
 
     # ---------- restart after an update

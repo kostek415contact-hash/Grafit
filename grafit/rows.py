@@ -1,12 +1,16 @@
-"""Building blocks of the settings view: switches, title + description rows, the grouped section list."""
-from PyQt6.QtCore import QRectF, QSize, Qt
-from PyQt6.QtGui import QColor, QPainter
+"""Building blocks of the settings view: switches, setting rows with help, the grouped section list."""
+import html
+
+from PyQt6.QtCore import QPointF, QRectF, QSize, Qt
+from PyQt6.QtGui import QColor, QPainter, QPen, QPolygonF
 from PyQt6.QtWidgets import (QAbstractSpinBox, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
-                             QListWidget, QListWidgetItem, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
+                             QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QStackedWidget,
+                             QToolTip, QVBoxLayout, QWidget)
 
 from .icons import icon
 
-CONTROL_WIDTH = 280
+CONTROL_WIDTH = 260
+LABEL_WIDTH = 250
 
 
 class Switch(QCheckBox):
@@ -42,29 +46,74 @@ class Switch(QCheckBox):
             p.drawText(self.rect().adjusted(self.W + 10, 0, 0, 0), Qt.AlignmentFlag.AlignVCenter, self.text())
 
 
+class Combo(QComboBox):
+    """A drop-down with a drawn chevron (the styled native arrow is a dark block)."""
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(QPen(QColor("#b8b8b8" if self.isEnabled() else "#666666"), 1.6))
+        x, y = self.width() - 15, self.height() / 2
+        p.drawPolyline(QPolygonF([QPointF(x - 4, y - 2), QPointF(x, y + 2), QPointF(x + 4, y - 2)]))
+
+
+class Info(QPushButton):
+    """The (i) next to a setting: hover or click to read what it does."""
+
+    def __init__(self, text: str):
+        super().__init__("ⓘ", objectName="info")
+        self.help = text
+        self.setToolTip("<qt>%s</qt>" % html.escape(text))
+        self.setCursor(Qt.CursorShape.WhatsThisCursor)
+        self.setAutoDefault(False)
+        self.clicked.connect(lambda _=False: QToolTip.showText(
+            self.mapToGlobal(self.rect().bottomLeft()), self.toolTip(), self))
+
+
 class SettingRow(QWidget):
-    """Title and description on the left, the control on the right; wide controls go underneath."""
+    """One setting on one line: name and (i) on the left, the control on the right.
+    Large controls (text areas, paths, lists) go under the name."""
 
     def __init__(self, title: str, control: QWidget, desc: str = ""):
-        super().__init__()
+        super().__init__(objectName="setrow")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)   # for the line under the row
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         self.search_text = (title + " " + desc).casefold()
-        short = isinstance(control, (QCheckBox, QComboBox, QAbstractSpinBox, QLineEdit))
-        outer = QHBoxLayout(self) if short else QVBoxLayout(self)
-        outer.setContentsMargins(0, 8, 0, 8)
-        outer.setSpacing(16 if short else 6)
-        texts = QVBoxLayout()
-        texts.setSpacing(2)
-        head = QLabel(title, objectName="rowtitle")
-        head.setWordWrap(True)
-        texts.addWidget(head)
-        if desc:
-            info = QLabel(desc, objectName="muted")
-            info.setWordWrap(True)
-            texts.addWidget(info)
-        outer.addLayout(texts, 1 if short else 0)
-        if short and not isinstance(control, QCheckBox):
-            control.setFixedWidth(CONTROL_WIDTH)
-        outer.addWidget(control)
+        self.control = control
+        wide = isinstance(control, QPlainTextEdit) or hasattr(control, "lay")     # text area or path field
+        stretch = not wide and hasattr(control, "slider")
+        outer = QVBoxLayout(self) if wide else QHBoxLayout(self)
+        outer.setContentsMargins(0, 9, 0, 9)
+        outer.setSpacing(6 if wide else 14)
+        name = QWidget()
+        head = QHBoxLayout(name)
+        head.setContentsMargins(0, 0, 0, 0)
+        head.setSpacing(4)
+        label = QLabel(title, objectName="rowtitle")
+        label.setWordWrap(True)
+        head.addWidget(label, 0 if desc else 1)
+        self.info = Info(desc) if desc else None
+        if self.info:
+            head.addWidget(self.info)
+            head.addStretch(1)
+        self.reset = QPushButton("↩", objectName="info")
+        self.reset.setToolTip("Przywróć wartość domyślną")
+        self.reset.setAutoDefault(False)
+        self.reset.hide()
+        head.addWidget(self.reset)
+        if not wide:
+            name.setFixedWidth(LABEL_WIDTH)
+        outer.addWidget(name)
+        if wide:
+            outer.addWidget(control)
+        elif stretch:
+            outer.addWidget(control, 1)
+        else:
+            outer.addStretch(1)
+            if isinstance(control, (QComboBox, QAbstractSpinBox, QLineEdit)):
+                control.setFixedWidth(CONTROL_WIDTH)
+            outer.addWidget(control)
 
 
 class Form(QVBoxLayout):

@@ -1,16 +1,18 @@
 """Settings and log dialogs."""
 import copy
+import os
 
 from PyQt6.QtCore import QThread, Qt, pyqtSignal
-from PyQt6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
+from PyQt6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBox, 
                              QFrame, QHBoxLayout, QLabel, QLineEdit,
-                             QListWidget, QListWidgetItem, QPlainTextEdit, QSlider, QPushButton, QSpinBox, QVBoxLayout,
-                             QWidget)
+                             QListWidget, QListWidgetItem, QPlainTextEdit, QSlider, QPushButton, QScrollArea, QSpinBox, QStackedWidget,
+                             QVBoxLayout, QWidget)
 
 from . import budget, discovery, estimate, gguf
 from .config import DEFAULT_PROFILE
+from .discovery import SPLIT_RE
 from .modelpage import MemoryPanel, SliderField
-from .rows import Form, SettingRow, SettingsNav, Switch
+from .rows import Combo, Form, Info, SettingRow, SettingsNav, Switch
 from .updater import UpdatePanel
 from .widgets import ContextPanel, InternetPanel, PathField, RemotePanel, ToolsPanel
 from .sysinfo import ram_gb
@@ -36,36 +38,36 @@ LOAD_GROUPS = [
                                               ("Automatycznie (limit VRAM)", "budget")]),
         ("ngl", "Warstwy GPU", "slider", (-1, 99, 1, "Auto", 0, 999)),
         ("n_cpu_moe", "Warstwy MoE na CPU", "slider", (0, 99, 1, "Wyłączone", 0, 999)),
-        ("vision", "Wizja (obrazy w czacie przez @)", "bool", None),
-        ("mmproj", "Plik projektora wizji (puste = obok modelu)", "text", None),
+        ("vision", "Wizja", "bool", None),
+        ("mmproj", "Plik projektora wizji", "text", None),
     ]),
     ("SZYBKOŚĆ", [
         ("spec", "Dekodowanie spekulatywne", "data", [("Wyłączone", "off"), ("Z n-gramów (bez drugiego modelu)", "ngram")]),
         ("parallel", "Sloty równoległe", "int", (0, 64, 1, "automatycznie")),
         ("batch", "Rozmiar partii", "int", (0, 65536, 128, "automatycznie")),
         ("ubatch", "Rozmiar mikropartii", "int", (0, 65536, 64, "automatycznie")),
-        ("tensor_split", "Równoległość tensorowa (2+ karty)", "bool", None),
+        ("tensor_split", "Równoległość tensorowa", "bool", None),
         ("flash_attn", "Flash-attn", "choice", ["on", "off", "auto"]),
         ("threads", "Wątki CPU", "int", (0, 256, 1, "automatycznie")),
     ]),
     ("WYJŚCIE", [
-        ("reasoning_budget", "Budżet rozumowania (tokeny)", "int", (-1, 1048576, 256, "bez limitu")),
-        ("reasoning_message", "Komunikat budżetu rozumowania", "text", None),
-        ("jinja", "Szablon czatu z modelu (--jinja)", "bool", None),
-        ("chat_template", "Własny szablon czatu (puste = z modelu)", "multi", None),
+        ("reasoning_budget", "Budżet rozumowania", "int", (-1, 1048576, 256, "bez limitu")),
+        ("reasoning_message", "Komunikat budżetu", "text", None),
+        ("jinja", "Szablon z modelu (--jinja)", "bool", None),
+        ("chat_template", "Własny szablon czatu", "multi", None),
     ]),
     ("SERWER", [
         ("load_mode", "Mmap / Mlock", "data", [("Automatycznie", "auto"), ("Mmap", "mmap"), ("Mlock", "mlock"),
                                               ("Mmap + Mlock", "mmap+mlock"), ("Bez mmap", "none")]),
         ("ctx_checkpoints", "Punkty kontrolne kontekstu", "int", (-1, 1024, 1, "automatycznie")),
-        ("cache_ram", "RAM pamięci podręcznej (MiB)", "int", (-1, 1048576, 512, "automatycznie")),
-        ("fit", "Auto-dopasowanie pamięci (--fit)", "choice", ["default", "on", "off"]),
-        ("fit_target", "Zapas VRAM na kartę, MiB (--fit-target)", "text", None),
+        ("cache_ram", "RAM na cache, MiB", "int", (-1, 1048576, 512, "automatycznie")),
+        ("fit", "Auto-dopasowanie (--fit)", "choice", ["default", "on", "off"]),
+        ("fit_target", "Zapas VRAM, MiB", "text", None),
         ("fit_ctx", "Minimalny kontekst dla --fit", "int", (0, 1048576, 1024, "domyślny")),
         ("host", "Host", "text", None),
         ("port", "Port", "int", (1, 65535, 1, "")),
         ("extra_args", "Dodatkowe argumenty", "multi", None),
-        ("lora", "Adapter LoRA (ścieżka)", "text", None),
+        ("lora", "Adapter LoRA", "text", None),
     ]),
 ]
 SAMPLING_KEYS = [s[0] for s in SAMPLING_FIELDS]
@@ -145,201 +147,318 @@ def describe_info(m: dict) -> str:
     return " · ".join(bits)
 
 
-# one line under the title of a setting
-HINTS = {
-    "temperature": "Im wyżej, tym bardziej różne odpowiedzi. Do kodu zwykle nisko.",
-    "top_p": "Model wybiera tylko spośród najbardziej prawdopodobnych słów.",
-    "top_k": "Ile najlepszych kandydatów bierze pod uwagę.",
-    "min_p": "Odrzuca słowa dużo mniej prawdopodobne od najlepszego.",
-    "max_tokens": "Najdłuższa pojedyncza odpowiedź.",
-    "seed": "Ta sama liczba daje powtarzalne odpowiedzi.",
-    "ctx": "Ile tekstu model pamięta naraz. Większy kontekst zajmuje więcej pamięci.",
-    "cache_k": "Mniejszy typ oszczędza VRAM.",
-    "cache_v": "Mniejszy typ oszczędza VRAM.",
-    "ngl": "Ile warstw trafia na kartę graficzną.",
-    "n_cpu_moe": "Eksperci modelu MoE liczeni na procesorze, gdy brakuje VRAM.",
-    "reasoning_budget": "Ile tokenów model może poświęcić na myślenie.",
-    "extra_args": "Dopisywane do komendy llama-server.",
+HELP = {
+    # generation
+    "system_prompt": "Stała instrukcja dla modelu, wysyłana przed każdą rozmową. Im krótsza, tym więcej "
+                     "miejsca zostaje na kod.",
+    "temperature": "Jak bardzo losowe są odpowiedzi. 0,1–0,4 daje przewidywalny kod, około 1 bardziej "
+                   "pomysłowe, ale częściej błędne teksty.",
+    "top_p": "Model losuje tylko spośród słów, które razem mają tyle prawdopodobieństwa. 0,95 odcina "
+             "najdziwniejsze, 1 niczego nie odcina.",
+    "top_k": "Model wybiera tylko spośród tylu najbardziej prawdopodobnych słów. Mniej znaczy ostrożniej.",
+    "min_p": "Odrzuca słowa dużo mniej prawdopodobne od najlepszego. Pomaga przy wyższej temperaturze.",
+    "repeat_penalty": "Zniechęca do powtarzania tych samych słów. W kodzie zostaw wyłączone, bo kod się "
+                      "naturalnie powtarza.",
+    "presence_penalty": "Zniechęca do wracania do słów, które już padły. Przydaje się, gdy model się zapętla.",
+    "max_tokens": "Najdłuższa pojedyncza odpowiedź. „Maks.” nie ogranicza. Uciętą odpowiedź dokończysz "
+                  "przyciskiem „Kontynuuj”.",
+    "seed": "Ta sama liczba przy tych samych ustawieniach daje powtarzalne odpowiedzi. „Losowe” za każdym "
+            "razem inne.",
+    # memory
+    "ctx": "Ile tekstu (rozmowy i plików) model widzi naraz, w tokenach. Większy kontekst zajmuje więcej "
+           "pamięci. „Auto” bierze wartość z modelu.",
+    "cache_k": "Dokładność pamięci podręcznej rozmowy (klucze). q8_0 zajmuje mniej więcej połowę f16, q4_0 "
+               "około ćwierć, ale może lekko pogorszyć odpowiedzi.",
+    "cache_v": "Dokładność pamięci podręcznej rozmowy (wartości). Działa jak typ K; zwykle ustawia się oba "
+               "tak samo.",
+    "memory_mode": "Ręcznie: sam ustawiasz warstwy na karcie. Automatycznie: podajesz limit VRAM, a "
+                   "llama-server sam dzieli model między kartę i RAM.",
+    "vram_budget_gb": "Ile pamięci karty może zająć model. Resztę zostawiasz dla innych programów, np. Unity.",
+    "ram_budget_gb": "Tylko ostrzeżenie: Grafit uprzedzi, gdy model może potrzebować więcej RAM. Nie da się "
+                     "tego wymusić.",
+    "budget_step": "O ile przeskakują suwaki limitów.",
+    "ngl": "Ile warstw modelu liczy karta graficzna. Więcej znaczy szybciej, dopóki mieści się w VRAM. "
+           "„Auto” zostawia decyzję llama-server.",
+    "n_cpu_moe": "Dla modeli MoE (np. A3B): tyle warstw ma „ekspertów” liczonych na procesorze i w RAM. "
+                 "Zwiększ, gdy brakuje VRAM.",
+    "vision": "Pozwala wysłać modelowi obraz przez @. Wymaga pliku mmproj i zajmuje dodatkowo VRAM.",
+    "mmproj": "Plik „oczu” modelu. Puste pole: Grafit szuka go obok modelu.",
+    # speed
+    "spec": "Zgaduje kolejne tokeny z tekstu, który już był. Przyspiesza przepisywanie kodu i nie wymaga "
+            "drugiego modelu.",
+    "parallel": "Ile rozmów serwer obsłuży naraz. Kontekst dzieli się między sloty, więc dla jednej osoby "
+                "zostaw automatycznie.",
+    "batch": "Ile tokenów promptu serwer przyjmuje w jednej porcji. Większa porcja czyta szybciej, ale "
+             "potrzebuje więcej pamięci.",
+    "ubatch": "Mniejsza porcja liczona naraz na karcie. Zmniejsz, gdy brakuje VRAM przy starcie.",
+    "tensor_split": "Dzieli obliczenia między dwie lub więcej kart. Przy jednej karcie nie ma znaczenia.",
+    "flash_attn": "Szybsza i oszczędniejsza metoda uwagi. Zwykle zostaw „on”.",
+    "threads": "Ile wątków procesora liczy model. Zwykle najlepsza jest liczba rdzeni.",
+    # output
+    "reasoning_budget": "Ile tokenów model może poświęcić na myślenie przed odpowiedzią. 0 wyłącza myślenie.",
+    "reasoning_message": "Tekst wstawiany, gdy skończy się budżet myślenia, żeby model przeszedł do odpowiedzi.",
+    "jinja": "Używa szablonu rozmowy zapisanego w modelu. Potrzebne, żeby działały narzędzia (czytanie i "
+             "zmiana plików).",
+    "chat_template": "Własny szablon rozmowy. Zmieniaj tylko, gdy szablon z modelu jest wadliwy.",
+    # server
+    "load_mode": "Jak wczytać plik modelu. Mmap startuje szybciej, Mlock trzyma model w RAM i nie pozwala "
+                 "go zrzucić na dysk.",
+    "ctx_checkpoints": "Ile punktów zapisu rozmowy serwer trzyma, żeby nie liczyć jej od początku.",
+    "cache_ram": "Ile RAM (MiB) serwer może przeznaczyć na zapamiętane prompty. 0 wyłącza.",
+    "fit": "llama-server sam dobiera ustawienia tak, żeby model zmieścił się w pamięci.",
+    "fit_target": "Ile MiB VRAM zostawić wolne przy auto-dopasowaniu.",
+    "fit_ctx": "Poniżej tego kontekstu auto-dopasowanie nie zejdzie.",
+    "host": "Adres, na którym nasłuchuje serwer. 127.0.0.1 oznacza tylko ten komputer.",
+    "port": "Numer portu serwera. Zmień, gdy inny program go zajmuje.",
+    "extra_args": "Dopisywane na końcu komendy llama-server, dla opcji, których tu nie ma.",
+    "lora": "Mała nakładka douczająca model. Puste pole: bez niej.",
 }
 
+GENERATION_GROUPS = [
+    ("LOSOWOŚĆ", ("temperature", "top_p", "top_k", "min_p")),
+    ("POWTÓRZENIA I DŁUGOŚĆ", ("repeat_penalty", "presence_penalty", "max_tokens", "seed")),
+]
 
-class SettingsDialog(QDialog):
-    def __init__(self, cfg, parent=None, measured=None):
+
+class ModelSettingsDialog(QDialog):
+    """Settings of one model, kept in its own named profiles. Nothing is stored until "Zapisz"."""
+
+    def __init__(self, cfg, parent=None, measured=None, path=None):
         super().__init__(parent)
-        self.setWindowTitle("Ustawienia")
-        self.measured = measured
+        self.cfg, self.measured = cfg, measured
+        self.path = cfg.active_profile().get("model_path", "") if path is None else path
         self.gpu = budget.gpu_memory()
-        self.cfg = cfg
-        self.mode = None            # "save" | "new"
+        self.mode = None            # "save" | "load"
         self.widgets = {}
-        tabs = self.sections = SettingsNav()
-        tabs.addGroup("Aplikacja")
-
-        app_tab = QWidget()
-        f0 = Form(app_tab)
-        f0.setContentsMargins(0, 0, 0, 0)
-        self.binary = QLineEdit(cfg.data["server_binary"])
-        f0.addRow("Plik llama-server", self._with_browse(self.binary, False),
-                  "Pełna ścieżka albo nazwa z PATH.")
-        self.btn_detect = QPushButton("Wykryj automatycznie")
-        self.btn_detect.clicked.connect(self._detect_binaries)
-        self.detect_status = QLabel("")
-        self.found = QListWidget()
-        self.found.setMaximumHeight(150)
-        self.found.itemClicked.connect(lambda it: self.binary.setText(it.data(Qt.ItemDataRole.UserRole)))
-        f0.addRow(self.btn_detect, self.detect_status)
-        f0.addRow(self.found)
-        self.found.hide()
-        f0.addRow(QLabel("Działanie", objectName="group"))
-        self.notify = self._app_switch("notify", True)
-        f0.addRow("Powiadomienia systemowe", self.notify, "Długa odpowiedź, czekająca zgoda, gotowy obraz.")
-        self.tray = self._app_switch("close_to_tray", False)
-        f0.addRow("Zamykaj do zasobnika", self.tray,
-                  "Zamknięcie okna chowa Grafit, a model zostaje w pamięci.")
-        f0.addRow(QLabel("Aktualizacje", objectName="group"))
-        f0.addRow(UpdatePanel(cfg))
-        tabs.addTab(app_tab, "Ogólne", "settings", "Preferencje całej aplikacji.")
-        tabs.addGroup("Model")
-
-        smp = QWidget()
-        f2 = Form(smp, {spec[1]: HINTS.get(spec[0], "") for spec in SAMPLING_FIELDS})
-        f2.setContentsMargins(0, 0, 0, 0)
-        self.system_prompt = QPlainTextEdit()
-        self.system_prompt.setFixedHeight(110)
-        f2.addRow("Prompt systemowy", self.system_prompt)
-        for spec in SAMPLING_FIELDS:
-            f2.addRow(spec[1], self._make(spec))
-        b = QPushButton("Resetuj próbkowanie")
-        b.clicked.connect(lambda: self._reset(SAMPLING_KEYS))
-        f2.addRow(b)
-        tabs.addTab(smp, "Prompt i generowanie", "new", "Jak model odpowiada w tym profilu.")
-
-        load = QWidget()
-        hints = {spec[1]: HINTS.get(spec[0], "") for spec in [CONTEXT_FIELD] + [x for _t, g in LOAD_GROUPS for x in g]}
-        f1 = Form(load, hints)
-        f1.setContentsMargins(0, 0, 0, 0)
-        f1.addRow("Nazwa profilu", self._make(("name", "", "text", None)))
-        f1.addRow("Plik modelu (GGUF)", self._make(("model_path", "", "file", None)))
-        self.memory_note = QLabel("")
-        self.memory_note.setWordWrap(True)
-        f1.addRow(self.memory_note)
-        self.memory_panel = MemoryPanel()
-        f1.addRow(self.memory_panel)
-        f1.addRow(CONTEXT_FIELD[1], self._make(CONTEXT_FIELD))
-        self.advanced = Switch("Ustawienia zaawansowane")
-        self.advanced.setChecked(True)
-        f1.addRow(self.advanced)
-        adv = QWidget()
-        fa = Form(adv, hints)
-        fa.setContentsMargins(0, 0, 0, 0)
-        for title, specs in LOAD_GROUPS:
-            fa.addRow(QLabel(title, objectName="group"))
-            for spec in specs:
-                fa.addRow(spec[1], self._make(spec))
-                if spec[0] == "memory_mode":
-                    self._budget_rows(fa)
-        f1.addRow(adv)
-        self.advanced.toggled.connect(adv.setVisible)
-        f1.addRow("Zapamiętaj dla tego modelu", self._make(("remember", "", "bool", None)),
-                  "Zawsze wczytuj ten model z tymi ustawieniami.")
-        b = QPushButton("Resetuj wszystko")
-        b.clicked.connect(lambda: self._reset([k for k in self.widgets if k not in ("name", "model_path")], True))
-        f1.addRow(b)
-        self.preview = QPlainTextEdit()
-        self.preview.setReadOnly(True)
-        self.preview.setFixedHeight(90)
-        f1.addRow("Podgląd komendy serwera", self.preview)
-        tabs.addTab(load, "Wczytywanie modelu", "model", "Pamięć, szybkość i serwer dla tego profilu.")
-        tabs.addTab(ContextPanel(cfg), "Kontekst", "logs", "Co dzieje się, gdy czat robi się długi.")
-        tabs.addGroup("Agent i połączenia")
-        tabs.addTab(ToolsPanel(cfg), "Narzędzia", "folder", "Programy, z których korzysta Grafit.")
-        tabs.addTab(InternetPanel(cfg), "Internet", "search", "Dostęp modelu do sieci.")
-        tabs.addTab(RemotePanel(cfg), "Model sieciowy", "panel", "Opcjonalny model zgodny z API OpenAI.")
-
-        btns = QDialogButtonBox()
-        b_save = btns.addButton("Zapisz", QDialogButtonBox.ButtonRole.AcceptRole)
-        b_new = btns.addButton("Zapisz jako nowy profil", QDialogButtonBox.ButtonRole.ActionRole)
-        b_cancel = btns.addButton("Anuluj", QDialogButtonBox.ButtonRole.RejectRole)
-        b_save.clicked.connect(lambda: self._finish("save"))
-        b_new.clicked.connect(lambda: self._finish("new"))
-        b_cancel.clicked.connect(self.reject)
+        self.rows = {}
+        rows = cfg.profiles_of(self.path)
+        self.drafts = [copy.deepcopy(cfg.profiles[i]) for i in rows] or [cfg.new_profile(self.path)]
+        chosen = cfg.profile_index(self.path)
+        self.current = rows.index(chosen) if chosen in rows else 0
 
         card = QFrame(objectName="setcard")
-        card.setMaximumWidth(1120)
+        card.setMaximumWidth(1040)
         cv = QVBoxLayout(card)
-        cv.setContentsMargins(1, 1, 1, 1)
-        cv.setSpacing(0)
+        cv.setContentsMargins(26, 18, 26, 14)
+        cv.setSpacing(10)
+
+        head = QHBoxLayout()
+        titles = QVBoxLayout()
+        titles.setSpacing(2)
+        name = os.path.basename(self.path)
+        title = QLabel(SPLIT_RE.sub("", name).removesuffix(".gguf") if name else "Ustawienia modelu",
+                       objectName="title")
+        title.setTextFormat(Qt.TextFormat.PlainText)
+        titles.addWidget(title)
+        titles.addWidget(QLabel("Te ustawienia dotyczą tylko tego modelu." if name else
+                                "Model nie jest jeszcze wybrany.", objectName="muted"))
+        head.addLayout(titles, 1)
         self.btn_close = QPushButton("✕", objectName="iconbtn")
-        self.btn_close.setToolTip("Zamknij (Esc)")
+        self.btn_close.setToolTip("Zamknij bez zapisywania (Esc)")
         self.btn_close.clicked.connect(self.reject)
-        cv.addWidget(tabs, 1)
+        head.addWidget(self.btn_close, 0, Qt.AlignmentFlag.AlignTop)
+        cv.addLayout(head)
+
+        bar = QHBoxLayout()
+        bar.addWidget(QLabel("Profil", objectName="rowtitle"))
+        bar.addWidget(Info("Zestaw ustawień tego modelu, np. „Kodowanie” i „Długi kontekst”. Czat używa "
+                           "profilu wybranego w chwili zapisu."))
+        self.profile_list = Combo()
+        self.profile_list.setMinimumWidth(220)
+        self.profile_list.activated.connect(self.switch_profile)
+        bar.addWidget(self.profile_list)
+        self.btn_new = QPushButton("Nowy profil")
+        self.btn_new.setToolTip("Kopia bieżącego profilu pod nową nazwą")
+        self.btn_new.clicked.connect(lambda _=False: self.add_profile())
+        self.btn_delete = QPushButton("Usuń profil")
+        self.btn_delete.clicked.connect(lambda _=False: self.delete_profile())
+        bar.addWidget(self.btn_new)
+        bar.addWidget(self.btn_delete)
+        bar.addStretch(1)
+        self.tabs = []
+        self.stack = QStackedWidget()
+        for i, label in enumerate(("Wczytywanie", "Generowanie")):
+            b = QPushButton(label, objectName="view", checkable=True)
+            b.clicked.connect(lambda _=False, n=i: self.show_tab(n))
+            bar.addWidget(b)
+            self.tabs.append(b)
+        cv.addLayout(bar)
+        cv.addWidget(self.stack, 1)
+        self._load_tab()
+        self._generation_tab()
+
         foot = QHBoxLayout()
-        foot.setContentsMargins(16, 8, 16, 12)
+        foot.addWidget(self._make(("remember", "", "bool", None)))
+        self.widgets["remember"].setText("Zapamiętaj dla tego modelu")
+        foot.addWidget(Info("Ustawienia wrócą same, nawet po usunięciu i ponownym dodaniu modelu."))
         foot.addStretch(1)
-        foot.addWidget(btns)
+        self.btn_reset = QPushButton("Resetuj wszystko")
+        self.btn_reset.clicked.connect(lambda _=False: self._reset(
+            [k for k in self.widgets if k not in ("name", "remember")], True))
+        cancel = QPushButton("Anuluj")
+        cancel.clicked.connect(self.reject)
+        self.btn_load = QPushButton("Zapisz i wczytaj")
+        self.btn_load.clicked.connect(lambda _=False: self._finish("load"))
+        self.btn_load.setVisible(bool(self.path))
+        save = QPushButton("Zapisz", objectName="primary")
+        save.clicked.connect(lambda _=False: self._finish("save"))
+        for w in (self.btn_reset, cancel, self.btn_load, save):
+            foot.addWidget(w)
         cv.addLayout(foot)
-        # the close button floats over the top right corner of the card
-        self.btn_close.setParent(card)
-        self.btn_close.resize(34, 32)
-        self.card = card
 
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.addStretch(1)
         lay.addWidget(card, 100)
         lay.addStretch(1)
-        self._fill(cfg.active_profile())
+
+        self._fill(self.drafts[self.current])
+        self._refresh_profile_list()
         self.widgets["memory_mode"].currentIndexChanged.connect(self._mode_changed)
         self._mode_changed()
         for w in self.widgets.values():
             self._connect_change(w)
-        self.widgets["model_path"].textChanged.connect(self._model_changed)
-        self.binary.textChanged.connect(self._update_preview)
+        self.system_prompt.textChanged.connect(self._update_preview)
+        self.show_tab(0)
         self._update_preview()
 
-    def resizeEvent(self, e):
-        super().resizeEvent(e)
-        self.layout().activate()
-        self.btn_close.move(self.card.width() - 46, 10)
-        self.btn_close.raise_()
+    # --- layout
+    def _page(self):
+        page = QWidget()
+        form = Form(page)
+        area = QScrollArea()
+        area.setWidgetResizable(True)
+        area.setFrameShape(QFrame.Shape.NoFrame)
+        area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        page.setContentsMargins(0, 0, 12, 0)
+        area.setWidget(page)
+        self.stack.addWidget(area)
+        return form
 
-    def showEvent(self, e):
-        super().showEvent(e)
-        self.btn_close.move(self.card.width() - 46, 10)
-        self.btn_close.raise_()
+    def _row(self, form, key, title, control):
+        row = SettingRow(title, control, HELP.get(key, ""))
+        form.addWidget(row)
+        if key in DEFAULT_PROFILE and key not in ("name", "model_path"):
+            self.rows[key] = row
+            row.reset.clicked.connect(lambda _=False, k=key: self._reset([k]))
+        return row
 
-    def _app_switch(self, key, default):
-        box = Switch()
-        box.setChecked(bool(self.cfg.data.get(key, default)))
+    def _load_tab(self):
+        form = self._page()
+        self.memory_panel = MemoryPanel()
+        form.addWidget(self.memory_panel)
+        self._row(form, "name", "Nazwa profilu", self._make(("name", "", "text", None)))
+        self._row(form, "ctx", "Kontekst", self._make(CONTEXT_FIELD))
+        titles = {"PAMIĘĆ": "PAMIĘĆ"}
+        for title, specs in LOAD_GROUPS:
+            if title == "SERWER":
+                self.advanced = Switch("Pokaż ustawienia serwera (dla zaawansowanych)")
+                form.addWidget(self.advanced)
+                server = QWidget()
+                inner = Form(server)
+                form.addWidget(server)
+                server.setVisible(False)
+                self.advanced.toggled.connect(server.setVisible)
+                target = inner
+            else:
+                target = form
+            target.addWidget(QLabel(titles.get(title, title), objectName="group"))
+            for spec in specs:
+                self._row(target, spec[0], spec[1], self._make(spec))
+                if spec[0] == "memory_mode":
+                    self._budget_rows(target)
+        self.preview = QPlainTextEdit()
+        self.preview.setReadOnly(True)
+        self.preview.setFixedHeight(90)
+        inner.addWidget(SettingRow("Podgląd komendy serwera", self.preview,
+                                   "Tak Grafit uruchomi llama-server z tymi ustawieniami."))
 
-        def save(on):
-            self.cfg.data[key] = bool(on)
-            self.cfg.save()
-        box.toggled.connect(save)
-        return box
+    def _generation_tab(self):
+        form = self._page()
+        self.system_prompt = QPlainTextEdit()
+        self.system_prompt.setFixedHeight(100)
+        self._row(form, "system_prompt", "Prompt systemowy", self.system_prompt)
+        specs = {s[0]: s for s in SAMPLING_FIELDS}
+        for title, keys in GENERATION_GROUPS:
+            form.addWidget(QLabel(title, objectName="group"))
+            for key in keys:
+                self._row(form, key, specs[key][1], self._make(specs[key]))
 
-    def _budget_rows(self, form):
-        ram = ram_gb()
-        self.widgets["vram_budget_gb"] = BudgetSlider(self.gpu[0] / 1024 if self.gpu else 24)
-        self.widgets["ram_budget_gb"] = BudgetSlider(ram[1] if ram else 64)
-        form.addRow("Limit VRAM dla modelu", self.widgets["vram_budget_gb"])
-        form.addRow("Limit RAM (ostrzeżenie)", self.widgets["ram_budget_gb"])
-        step = QComboBox()
-        for label, val in (("0,5 GB", 0.5), ("1 GB", 1.0), ("Dowolny (0,1 GB)", 0.1)):
-            step.addItem(label, val)
-        step.currentIndexChanged.connect(lambda _: [self.widgets[k].set_step(step.currentData())
-                                                    for k in ("vram_budget_gb", "ram_budget_gb")])
-        form.addRow("Krok suwaka limitów", step)
+    def show_tab(self, index: int):
+        self.stack.setCurrentIndex(index)
+        for i, b in enumerate(self.tabs):
+            b.setChecked(i == index)
+
+    # --- profiles
+    def _refresh_profile_list(self):
+        self.profile_list.clear()
+        self.profile_list.addItems([p["name"] for p in self.drafts])
+        self.profile_list.setCurrentIndex(self.current)
+        self.btn_delete.setEnabled(len(self.drafts) > 1)
+
+    def switch_profile(self, index: int):
+        """Keep the edits of the shown profile and show another one."""
+        self.drafts[self.current] = self.collect_profile()
+        self.current = index
+        self._fill(self.drafts[index])
+        self._refresh_profile_list()
+        self._mode_changed()
+
+    def add_profile(self, name: str = ""):
+        self.drafts[self.current] = self.collect_profile()
+        copy_of = copy.deepcopy(self.drafts[self.current])
+        taken = {p["name"] for p in self.drafts}
+        n = len(self.drafts) + 1
+        while not name or name in taken:
+            name, n = "Profil %d" % n, n + 1
+        copy_of["name"] = name
+        self.drafts.append(copy_of)
+        self.current = len(self.drafts) - 1
+        self._fill(copy_of)
+        self._refresh_profile_list()
+        self.widgets["name"].setFocus()
+
+    def delete_profile(self):
+        if len(self.drafts) < 2:
+            return
+        del self.drafts[self.current]
+        self.current = max(0, self.current - 1)
+        self._fill(self.drafts[self.current])
+        self._refresh_profile_list()
+        self._mode_changed()
+
+    def profiles_to_save(self):
+        self.drafts[self.current] = self.collect_profile()
+        return self.drafts, self.current
+
+    # --- values
+    def _fill(self, profile):
+        self._set_limits()
+        for key in self.widgets:
+            if key in profile:
+                self._set(key, profile[key])
+        self.system_prompt.setPlainText(profile.get("system_prompt", ""))
+
+    def collect_profile(self) -> dict:
+        p = copy.deepcopy(self.drafts[self.current])
+        for key in self.widgets:
+            p[key] = self._get(key)
+        p["model_path"] = self.path
+        p["system_prompt"] = self.system_prompt.toPlainText().strip()
+        return p
 
     def _reset(self, keys, prompt=False):
         for k in keys:
-            self._set(k, DEFAULT_PROFILE[k])
+            if k == "system_prompt":
+                prompt = True
+            elif k in self.widgets:
+                self._set(k, DEFAULT_PROFILE[k])
         if prompt:
             self.system_prompt.setPlainText(DEFAULT_PROFILE["system_prompt"])
         self._update_preview()
 
-    def _model_changed(self, *_):
-        data = estimate.model_tensors(self.widgets["model_path"].text().strip())
+    def _set_limits(self):
+        data = estimate.model_tensors(self.path)
         layers, ctx_max = 98, 262144
         if data:
             kv = data[0]
@@ -350,45 +469,28 @@ class SettingsDialog(QDialog):
         self.widgets["n_cpu_moe"].set_high(layers)
         self.widgets["ctx"].set_high(ctx_max)
 
-    # --- widgets
-    def _with_browse(self, edit, is_model):
-        start = self.cfg.data["models_dir"] if is_model else "/usr/local/bin"
-        field = PathField(edit, suffix=".gguf" if is_model else "", start=start)
-        if is_model:
-            d = QPushButton("Wykryj")
-            d.clicked.connect(lambda: self._pick_detected(edit, field))
-            field.row.addWidget(d)
-        return field
+    def _finish(self, mode):
+        self.mode = mode
+        self.accept()
 
-    def _pick_detected(self, edit, field):
-        if getattr(self, "picker", None) is not None:
-            self.picker.setVisible(not self.picker.isVisible())
-            return
-        self.picker = ModelPickerDialog(model_rows(self.cfg), self)
-        self.picker.setWindowFlags(Qt.WindowType.Widget)
-        self.picker.setMinimumHeight(300)
-
-        def done(result):
-            if result and self.picker.selected:
-                edit.setText(self.picker.selected)
-                mem = self.cfg.recall_model(self.picker.selected)
-                if mem:
-                    for k, v in mem["settings"].items():
-                        if k in self.widgets:
-                            self._set(k, v)
-                    self.memory_note.setText("Przywrócono ustawienia zapamiętane dla tego modelu (%s)." % mem["date"])
-        self.picker.finished.connect(done)
-        field.lay.addWidget(self.picker)
-        self.picker.show()
+    def _budget_rows(self, form):
+        ram = ram_gb()
+        self.widgets["vram_budget_gb"] = BudgetSlider(self.gpu[0] / 1024 if self.gpu else 24)
+        self.widgets["ram_budget_gb"] = BudgetSlider(ram[1] if ram else 64)
+        self._row(form, "vram_budget_gb", "Limit VRAM dla modelu", self.widgets["vram_budget_gb"])
+        self._row(form, "ram_budget_gb", "Limit RAM (ostrzeżenie)", self.widgets["ram_budget_gb"])
+        step = self.budget_step = Combo()
+        for label, val in (("0,5 GB", 0.5), ("1 GB", 1.0), ("Dowolny (0,1 GB)", 0.1)):
+            step.addItem(label, val)
+        step.currentIndexChanged.connect(lambda _: [self.widgets[k].set_step(step.currentData())
+                                                    for k in ("vram_budget_gb", "ram_budget_gb")])
+        self._row(form, "budget_step", "Krok suwaka limitów", step)
 
     def _make(self, spec):
         key, _label, kind, extra = spec
         if kind == "text":
             w = QLineEdit()
             container = w
-        elif kind == "file":
-            w = QLineEdit()
-            container = self._with_browse(w, True)
         elif kind == "int":
             w = QSpinBox()
             w.setButtonSymbols(QSpinBox.ButtonSymbols.NoButtons)
@@ -401,7 +503,7 @@ class SettingsDialog(QDialog):
             w = SliderField(*extra)
             container = w
         elif kind == "data":
-            w = QComboBox()
+            w = Combo()
             for label, value in extra:
                 w.addItem(label, value)
             container = w
@@ -410,7 +512,7 @@ class SettingsDialog(QDialog):
             w.setFixedHeight(80)
             container = w
         elif kind == "choice":
-            w = QComboBox()
+            w = Combo()
             w.addItems(extra)
             container = w
         else:
@@ -455,20 +557,6 @@ class SettingsDialog(QDialog):
             return w.currentData() if w.itemData(0) is not None else w.currentText()
         return w.isChecked()
 
-    def _fill(self, profile):
-        self._set("model_path", profile["model_path"])
-        self._model_changed()
-        for key in self.widgets:
-            self._set(key, profile[key])
-        self.system_prompt.setPlainText(profile.get("system_prompt", ""))
-
-    def collect_profile(self) -> dict:
-        p = copy.deepcopy(self.cfg.active_profile())
-        for key in self.widgets:
-            p[key] = self._get(key)
-        p["system_prompt"] = self.system_prompt.toPlainText().strip()
-        return p
-
     def _mode_changed(self, *_):
         manual = self.widgets["memory_mode"].currentData() == "manual"
         for k in ("ngl", "n_cpu_moe", "fit", "fit_target"):
@@ -482,6 +570,9 @@ class SettingsDialog(QDialog):
             return
         try:
             p = self.collect_profile()
+            for key, row in self.rows.items():
+                value = p.get(key, "")
+                row.reset.setVisible(value != DEFAULT_PROFILE[key])
             self.memory_panel.update_for(p, self.gpu, self.measured)
             if p["vision"]:
                 p["mmproj_path"] = p["mmproj"] or discovery.find_mmproj(p["model_path"])
@@ -489,9 +580,106 @@ class SettingsDialog(QDialog):
                 p["chat_template_file"] = "<własny szablon>"
             if p["memory_mode"] == "budget":
                 p, _notes = budget.effective_profile(p, self.gpu, 0)
-            self.preview.setPlainText(command_text(p, self.binary.text().strip()))
+            self.preview.setPlainText(command_text(p, self.cfg.data["server_binary"]))
         except Exception as e:  # noqa: BLE001
             self.preview.setPlainText("(błąd w argumentach: %s)" % e)
+
+
+class SettingsDialog(QDialog):
+    """Settings of the application itself; those of a model live in ModelSettingsDialog."""
+
+    def __init__(self, cfg, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Ustawienia")
+        self.cfg = cfg
+        self.mode = None            # "save"
+        tabs = self.sections = SettingsNav()
+        tabs.addGroup("Aplikacja")
+
+        app_tab = QWidget()
+        f0 = Form(app_tab)
+        f0.setContentsMargins(0, 0, 0, 0)
+        self.binary = QLineEdit(cfg.data["server_binary"])
+        f0.addRow("Plik llama-server", self._with_browse(self.binary),
+                  "Pełna ścieżka albo nazwa z PATH.")
+        self.btn_detect = QPushButton("Wykryj automatycznie")
+        self.btn_detect.clicked.connect(self._detect_binaries)
+        self.detect_status = QLabel("")
+        self.found = QListWidget()
+        self.found.setMaximumHeight(150)
+        self.found.itemClicked.connect(lambda it: self.binary.setText(it.data(Qt.ItemDataRole.UserRole)))
+        f0.addRow(self.btn_detect, self.detect_status)
+        f0.addRow(self.found)
+        self.found.hide()
+        f0.addRow(QLabel("Działanie", objectName="group"))
+        self.notify = self._app_switch("notify", True)
+        f0.addRow("Powiadomienia systemowe", self.notify, "Długa odpowiedź, czekająca zgoda, gotowy obraz.")
+        self.tray = self._app_switch("close_to_tray", False)
+        f0.addRow("Zamykaj do zasobnika", self.tray,
+                  "Zamknięcie okna chowa Grafit, a model zostaje w pamięci.")
+        f0.addRow(QLabel("Aktualizacje", objectName="group"))
+        f0.addRow(UpdatePanel(cfg))
+        tabs.addTab(app_tab, "Ogólne", "settings", "Preferencje całej aplikacji.")
+        tabs.addTab(ContextPanel(cfg), "Kontekst", "logs", "Co dzieje się, gdy czat robi się długi.")
+        tabs.addGroup("Agent i połączenia")
+        tabs.addTab(ToolsPanel(cfg), "Narzędzia", "folder", "Programy, z których korzysta Grafit.")
+        tabs.addTab(InternetPanel(cfg), "Internet", "search", "Dostęp modelu do sieci.")
+        tabs.addTab(RemotePanel(cfg), "Model sieciowy", "panel", "Opcjonalny model zgodny z API OpenAI.")
+
+        btns = QDialogButtonBox()
+        b_save = btns.addButton("Zapisz", QDialogButtonBox.ButtonRole.AcceptRole)
+        b_cancel = btns.addButton("Anuluj", QDialogButtonBox.ButtonRole.RejectRole)
+        b_save.clicked.connect(lambda: self._finish("save"))
+        b_cancel.clicked.connect(self.reject)
+
+        card = QFrame(objectName="setcard")
+        card.setMaximumWidth(1120)
+        cv = QVBoxLayout(card)
+        cv.setContentsMargins(1, 1, 1, 1)
+        cv.setSpacing(0)
+        self.btn_close = QPushButton("✕", objectName="iconbtn")
+        self.btn_close.setToolTip("Zamknij (Esc)")
+        self.btn_close.clicked.connect(self.reject)
+        cv.addWidget(tabs, 1)
+        foot = QHBoxLayout()
+        foot.setContentsMargins(16, 8, 16, 12)
+        foot.addStretch(1)
+        foot.addWidget(btns)
+        cv.addLayout(foot)
+        # the close button floats over the top right corner of the card
+        self.btn_close.setParent(card)
+        self.btn_close.resize(34, 32)
+        self.card = card
+
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addStretch(1)
+        lay.addWidget(card, 100)
+        lay.addStretch(1)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self.layout().activate()
+        self.btn_close.move(self.card.width() - 46, 10)
+        self.btn_close.raise_()
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self.btn_close.move(self.card.width() - 46, 10)
+        self.btn_close.raise_()
+
+    def _app_switch(self, key, default):
+        box = Switch()
+        box.setChecked(bool(self.cfg.data.get(key, default)))
+
+        def save(on):
+            self.cfg.data[key] = bool(on)
+            self.cfg.save()
+        box.toggled.connect(save)
+        return box
+
+    def _with_browse(self, edit):
+        return PathField(edit, start="/usr/local/bin")
 
     def _finish(self, mode):
         self.mode = mode

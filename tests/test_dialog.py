@@ -4,7 +4,7 @@ import pytest
 pytest.importorskip("PyQt6")
 from PyQt6.QtWidgets import QApplication
 from grafit.config import Config
-from grafit.dialogs import SettingsDialog, ProbeWorker, ModelPickerDialog
+from grafit.dialogs import ModelSettingsDialog, ProbeWorker, ModelPickerDialog
 from grafit import discovery
 from .test_discovery import fake_binary, make
 import time
@@ -15,7 +15,7 @@ app = QApplication.instance() or QApplication([])
 def test_settings_dialog_new_fields_and_preview(tmp_path):
     cfg = Config(tmp_path / "c.json")
     cfg.active_profile()["model_path"] = "/m/a.gguf"
-    d = SettingsDialog(cfg)
+    d = ModelSettingsDialog(cfg)
     d.widgets["ngl"].setValue(-1)
     d.widgets["fit"].setCurrentText("on")
     d.widgets["fit_target"].setText("800")
