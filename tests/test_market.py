@@ -69,6 +69,10 @@ class Fake(BaseHTTPRequestHandler):
             start = int((self.headers.get("Range") or "bytes=0-")[6:-1])
             Fake.ranges.append(start)
             self.send(MODEL[start:], 206 if start else 200)
+        elif path == "/o/market/HEAD/.claude-plugin/marketplace.json":
+            self.send(json.dumps({"plugins": CATALOG["plugins"][:4]}).encode())
+        elif path == "/org/Tiny-GGUF/raw/main/README.md":
+            self.send(b"---\nlicense: x\n---\n<div>\n# Tiny\n![a](http://x/y.png)\nOpis modelu")
         elif path == "/o/market/zip/HEAD":
             self.send(MARKET_ZIP)
         elif path == "/o/other/zip/HEAD":
@@ -84,6 +88,7 @@ def server(monkeypatch, tmp_path):
     base = "http://127.0.0.1:%d" % httpd.server_address[1]
     monkeypatch.setattr(market, "HF", base)
     monkeypatch.setattr(market, "CODELOAD", base)
+    monkeypatch.setattr(market, "RAW", base)
     monkeypatch.setattr(market, "MARKETS", ("o/market",))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
@@ -159,15 +164,19 @@ def test_both_centres_in_the_window(server, tmp_path):
     hub.show_tab(1)
     panel = hub.download
     panel.run_search()
-    assert wait(lambda: panel.rows)
-    panel.toggle("org/Tiny-GGUF")
-    assert wait(lambda: "org/Tiny-GGUF" in panel.files)
-    get = panel.area.findChildren(type(panel.btn_cancel), "primary")
-    assert [b.text() for b in get] == ["Pobierz", "Pobierz"]
-    get[0].click()
-    win.close_page()                                    # the download goes on without the page
+    assert wait(lambda: panel.rows and "org/Tiny-GGUF" in panel.cards)
+    panel.cards["org/Tiny-GGUF"].clicked.emit()                # the model's page
+    assert wait(lambda: panel._chosen() and "Opis modelu" in panel.about.toPlainText())
+    assert "license" not in panel.about.toPlainText() and panel.run.text() == "Pobierz"
+    assert not panel.gear.isEnabled() and panel.quant.count() == 2
+    panel.run.click()
     assert wait(lambda: not win.downloads.running)
     assert (tmp_path / "models/org/Tiny-GGUF/Tiny-Q4_K_M.gguf").read_bytes() == MODEL
+    assert wait(lambda: panel.run.text() == "▶  Uruchom") and panel.gear.isEnabled()
+    loads = []
+    win.load_model = lambda path, reload=False: loads.append(path)
+    panel.run.click()
+    assert loads == [str(tmp_path / "models/org/Tiny-GGUF/Tiny-Q4_K_M.gguf")] and win.page is None
 
     win.open_plugins()
     page = win.page_widget

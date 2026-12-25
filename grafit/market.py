@@ -20,6 +20,7 @@ from .plugins import installed_dir
 
 HF = "https://huggingface.co"
 CODELOAD = "https://codeload.github.com"
+RAW = "https://raw.githubusercontent.com"
 MARKETS = ("anthropics/claude-plugins-official", "anthropics/skills")
 REPO = re.compile(r"\A[A-Za-z0-9][\w.-]*/[\w.-]+\Z")
 MAX_ZIP = 80_000_000
@@ -73,17 +74,66 @@ class Task(QThread):
 
 
 # ---------- models (Hugging Face)
-def search_models(text: str, sort: str = "downloads", limit: int = 30) -> list:
-    query = {"filter": "gguf", "sort": sort, "limit": str(limit)}
+TEXT_TASKS = ("", "text-generation", "image-text-to-text", "any-to-any")
+
+
+def search_models(text: str, sort: str = "downloads", limit: int = 30, author: str = "") -> list:
+    """GGUF repositories of models that can chat (picture and video generators are left out)."""
+    query = {"filter": "gguf", "sort": sort, "limit": str(limit), "full": "true"}
     if text:
         query["search"] = text
+    if author:
+        query["author"] = author
     rows = json.loads(fetch("%s/api/models?%s" % (HF, urllib.parse.urlencode(query))))
     out = []
     for r in rows:
-        repo = str(r.get("id", ""))
-        if REPO.match(repo) and str(r.get("pipeline_tag", "")) in ("", "text-generation", "image-text-to-text"):
-            out.append({"repo": repo, "downloads": int(r.get("downloads") or 0), "likes": int(r.get("likes") or 0)})
+        repo, task = str(r.get("id", "")), str(r.get("pipeline_tag") or "")
+        if not REPO.match(repo) or task not in TEXT_TASKS:
+            continue
+        tags = [str(t) for t in r.get("tags") or []]
+        base = next((t[11:] for t in tags if t.startswith("base_model:") and REPO.match(t[11:])), "")
+        out.append({"repo": repo, "downloads": int(r.get("downloads") or 0), "likes": int(r.get("likes") or 0),
+                    "task": task, "base": base, "updated": str(r.get("lastModified") or r.get("createdAt") or ""),
+                    "thinks": "reasoning" in tags, "gated": bool(r.get("gated"))})
     return out
+
+
+def readme(repo: str) -> str:
+    """The model card as plain Markdown: no front matter, HTML or pictures."""
+    if not REPO.match(repo):
+        raise ValueError("zła nazwa repozytorium")
+    text = fetch("%s/%s/raw/main/README.md" % (HF, repo), 1_000_000).decode("utf-8", "replace")
+    text = re.sub(r"\A---\s*\n.*?\n---\s*\n", "", text, flags=re.S)
+    text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", text)
+    text = re.sub(r"<!--.*?-->|<[^>\n]+>", "", text, flags=re.S)
+    text = re.sub(r"\[\s*\]\([^)]*\)", "", text)            # links that only held a picture
+    return re.sub(r"\n{3,}", "\n\n", text).strip()[:30000]
+
+
+def avatar(org: str) -> str:
+    """Path of the organisation's picture, downloaded once ("" if it has none)."""
+    if not re.fullmatch(r"[A-Za-z0-9][\w.-]*", org):
+        return ""
+    target = data_dir() / "avatars" / org
+    if target.is_file():
+        return str(target) if target.stat().st_size else ""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    data = b""
+    try:
+        for kind in ("organizations", "users"):
+            try:
+                url = json.loads(fetch("%s/api/%s/%s/avatar" % (HF, kind, org), 100_000)).get("avatarUrl", "")
+            except urllib.error.HTTPError:
+                continue
+            if url.startswith("/"):
+                url = HF + url
+            if url.startswith(("https://", HF)):
+                data = fetch(url, 3_000_000)
+            break
+    except urllib.error.URLError:
+        return ""                          # no network now: ask again another time
+    target.write_bytes(data)
+    return str(target) if data else ""
 
 
 def _safe_path(path: str) -> bool:
@@ -270,11 +320,13 @@ def catalog(market: str, refresh: bool = False) -> list:
             return json.loads(cache.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             pass
-    z = repo_zip(market)
+    # only the listing itself, not the whole repository
     try:
-        listing = json.loads(z.read(_prefix(z) + ".claude-plugin/marketplace.json"))
-    except KeyError:
-        raise ValueError("to repozytorium nie jest katalogiem pluginów") from None
+        listing = json.loads(fetch("%s/%s/HEAD/.claude-plugin/marketplace.json" % (RAW, market)))
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            raise ValueError("to repozytorium nie jest katalogiem pluginów") from None
+        raise
     out = []
     for e in listing.get("plugins", []):
         if isinstance(e, dict) and e.get("name") and source_of(e, market):

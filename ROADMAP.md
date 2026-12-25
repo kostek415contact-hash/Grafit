@@ -45,3 +45,5 @@
       w plikach w blokach zwijanych strzałką
 - [x] 0.15.0: centrum pluginów (katalogi z GitHuba: komendy i umiejętności) oraz pobieranie modeli GGUF
       z Hugging Face w Centrum modeli
+- [x] 0.15.1: Centrum modeli jak w Unslocie (na topie, lista w dwóch kolumnach, strona modelu z wyborem
+      kwantyzacji i opisem), pluginy w kartach, katalog pluginów wczytuje się od razu

@@ -4,6 +4,7 @@ from collections import deque
 import getpass
 import html
 import json
+import os
 import shutil
 import socket
 import sys
@@ -1043,8 +1044,12 @@ class MainWindow(QMainWindow):
     def open_library(self):
         if self.busy:
             return
+        cores = os.cpu_count() or 0
+        ram = ram_gb()
         dlg = ModelHub(model_rows(self.cfg), self.cfg, self.profile().get("model_path", ""), self,
-                       download=DownloadPanel(self))
+                       download=DownloadPanel(self),
+                       resources=["%.0f GB VRAM" % self.gpu_total if self.gpu_total else "VRAM —",
+                                  "%.0f GB RAM" % ram[1] if ram else "RAM —", "%d wątków CPU" % cores])
 
         def done(result):
             if not (result and dlg.selected):

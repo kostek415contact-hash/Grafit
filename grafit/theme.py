@@ -161,6 +161,33 @@ QMenu::item:selected { background: #333333; }
 #tasks { border: 1px solid #303030; border-radius: 14px; }
 QListWidget#sections { background: #212121; border-radius: 12px; padding: 6px; }
 QScrollArea { border: none; }
+#hubcard, #hubcard QWidget { background: #232323; }
+#hubcard { border: 1px solid #2b2b2b; border-radius: 16px; }
+#hubcard:hover { border-color: #4a4a4a; }
+#hubcard QLabel { background: transparent; }
+#hubcard QPushButton#primary { background: #6f8fb0; }
+#hubcard QPushButton#chip { background: #2d2d2d; }
+QScrollBar:horizontal { background: transparent; height: 8px; }
+QScrollBar::handle:horizontal { background: #3a3a3a; border-radius: 4px; min-width: 30px; }
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; }
+QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal { background: transparent; }
+#hubcard QLabel#modelname { font-weight: 600; }
+#hubcard QLabel#tag { background: #303030; }
+QLabel#tag { background: #262626; border-radius: 9px; padding: 3px 9px; font-size: 12px; }
+QLabel#section { font-size: 16px; font-weight: 600; padding: 8px 0 2px 0; }
+QLabel#bigname { font-size: 24px; font-weight: 600; }
+#seg, #seg QWidget { background: #242424; }
+#seg { border-radius: 16px; }
+#seg QPushButton#seg { border: none; border-radius: 14px; padding: 6px 22px; background: transparent; }
+#seg QPushButton#seg:checked { background: #2f3a46; font-weight: 600; }
+QLineEdit#pill { border-radius: 17px; padding: 7px 14px; background: #242424; }
+#picker, #picker QWidget { background: #242424; }
+#picker { border: 1px solid #2e2e2e; border-radius: 20px; }
+#picker QLabel { background: transparent; }
+#picker QComboBox { background: #2b2b2b; border-radius: 12px; }
+#picker QPushButton#primary { background: #6f8fb0; }
+#picker QPushButton#iconbtn { background: transparent; }
+QTextBrowser#about { background: #1a1a1a; border: none; }
 QProgressBar { background: #333333; border: none; border-radius: 3px; }
 QProgressBar::chunk { background: #6f8fb0; border-radius: 3px; }
 #mpanel, #mpanel QWidget { background: #222222; }

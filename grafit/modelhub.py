@@ -77,31 +77,62 @@ def _label(text, name="", tip=""):
     return w
 
 
+class Segmented(QFrame):
+    """"Odkrywaj | Na tym komputerze": one pill, one part chosen."""
+
+    def __init__(self, texts: list, chosen):
+        super().__init__(objectName="seg")
+        h = QHBoxLayout(self)
+        h.setContentsMargins(3, 3, 3, 3)
+        h.setSpacing(2)
+        self.buttons = []
+        for i, text in enumerate(texts):
+            b = QPushButton(text, objectName="seg", checkable=True)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.clicked.connect(lambda _=False, n=i: chosen(n))
+            h.addWidget(b)
+            self.buttons.append(b)
+
+    def set_current(self, index: int):
+        for i, b in enumerate(self.buttons):
+            b.setChecked(i == index)
+
+
 class ModelHub(QDialog):
-    def __init__(self, rows: list, cfg, current: str = "", parent=None, download=None):
+    """Models: what can be downloaded ("Odkrywaj") and what is on this computer."""
+
+    def __init__(self, rows: list, cfg, current: str = "", parent=None, download=None, resources: list = ()):
         super().__init__(parent)
         self.cfg, self.current = cfg, current
         self.groups = group(rows)
         self.selected, self.configure = None, False
         outer = QVBoxLayout(self)
-        tabs = QHBoxLayout()
-        self.stack = QStackedWidget()
-        self.tabs = []
-        for i, text in enumerate(("Na tym komputerze", "Do pobrania")):
-            b = QPushButton(text, objectName="view", checkable=True)
-            b.clicked.connect(lambda _=False, n=i: self.show_tab(n))
-            tabs.addWidget(b)
-            self.tabs.append(b)
-        tabs.addStretch(1)
-        outer.addLayout(tabs)
-        outer.addWidget(self.stack, 1)
+        outer.setSpacing(8)
+        head = QHBoxLayout()
+        titles = QVBoxLayout()
+        titles.setSpacing(0)
+        titles.addWidget(_label("Pobieraj i uruchamiaj modele na tym komputerze.", "muted"))
+        head.addLayout(titles)
+        head.addStretch(1)
+        for text in ["%d na dysku" % len(self.groups)] + list(resources):
+            head.addWidget(_label(text, "tag"))
+        outer.addLayout(head)
+        bar = QHBoxLayout()
+        self.seg = Segmented(["Odkrywaj", "Na tym komputerze"], lambda i: self.show_tab(1 - i))
+        bar.addWidget(self.seg)
+        self.stack = QStackedWidget()                # 0 on this computer, 1 discover
         local = QWidget()
         self.stack.addWidget(local)
         self.download = download
         if download is not None:
+            download.hub = self
             self.stack.addWidget(download)
+            bar.addWidget(download.controls, 1)
         else:
-            self.tabs[1].hide()
+            self.seg.hide()
+            bar.addStretch(1)
+        outer.addLayout(bar)
+        outer.addWidget(self.stack, 1)
         v = QVBoxLayout(local)
         v.setContentsMargins(0, 0, 0, 0)
         head = QHBoxLayout()
@@ -119,12 +150,23 @@ class ModelHub(QDialog):
         self.area.setFrameShape(QFrame.Shape.NoFrame)
         v.addWidget(self.area, 1)
         self.set_columns(cfg.data.get("model_columns", 2), save=False)
-        self.show_tab(0)
+        self.show_tab(1 if download is not None and cfg.data.get("hub_tab", 1) else 0, save=False)
 
-    def show_tab(self, index: int):
+    def show_tab(self, index: int, save: bool = True):
         self.stack.setCurrentIndex(index)
-        for i, b in enumerate(self.tabs):
-            b.setChecked(i == index)
+        self.seg.set_current(1 - index)
+        if self.download is not None:
+            self.download.controls.setVisible(index == 1)
+        if save:
+            self.cfg.data["hub_tab"] = index
+            self.cfg.save()
+
+    def keyPressEvent(self, e):
+        d = self.download
+        if e.key() == Qt.Key.Key_Escape and d is not None and self.stack.currentIndex() == 1 and d.row:
+            d.back()                                 # Esc leaves the model's page first
+            return
+        super().keyPressEvent(e)
 
     def stop(self):
         if self.download is not None:
