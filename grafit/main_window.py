@@ -20,6 +20,7 @@ from .images_page import ImagesPage
 from .notify import Tray
 from .icons import icon
 from .paths import data_dir
+from . import discovery, estimate
 from .runner import CommandRunner
 from .widgets import ActionBar, MentionList, TaskCard
 from .dialogs import LogsDialog, ModelPickerDialog, SettingsDialog, model_rows
@@ -79,6 +80,8 @@ class MainWindow(QMainWindow):
         self.cancel_run = False
         self.steps = 0
         self.recent_calls = []
+        self.measured = None         # (VRAM, RAM) bytes of the last started server
+        self.launched_vision = False
         self.think_open = set()
         self.page = None             # settings / models / project / logs shown instead of the chat
         self.page_widget = None
@@ -419,6 +422,15 @@ class MainWindow(QMainWindow):
         slots = data_dir() / "slots"
         slots.mkdir(parents=True, exist_ok=True)
         eff["slot_dir"] = str(slots)
+        if eff.get("vision"):
+            eff["mmproj_path"] = eff.get("mmproj") or discovery.find_mmproj(eff.get("model_path") or "")
+            if not eff["mmproj_path"]:
+                notes.append("Wizja włączona, ale nie ma pliku mmproj obok modelu.")
+        if eff.get("chat_template"):
+            template = data_dir() / "chat_template.jinja"
+            template.write_text(eff["chat_template"], encoding="utf-8")
+            eff["chat_template_file"] = str(template)
+        self.launched_vision = bool(eff.get("mmproj_path"))
         if notes:
             self.lbl_stats.setText("  ".join(notes))
         self.server.start(eff, self.cfg.data["server_binary"])
@@ -434,6 +446,8 @@ class MainWindow(QMainWindow):
         if state == srv.STOPPED and self.image_job and not self.image_worker and self.hibernated is not None \
                 and not self.image_timer.isActive():
             QTimer.singleShot(0, self._image_start_comfy)
+        if state == srv.READY and self.server.proc is not None:
+            self.measured = estimate.process_memory(int(self.server.proc.processId()))
         if state == srv.ERROR:
             self.pending = None
             tail = "\n".join(list(self.server.lines)[-60:]).lower()
@@ -738,7 +752,7 @@ class MainWindow(QMainWindow):
         self._update_buttons()
 
     def open_settings(self):
-        d = SettingsDialog(self.cfg, self)
+        d = SettingsDialog(self.cfg, self, self.measured)
 
         def done(result):
             if not (result and d.mode):
@@ -752,6 +766,7 @@ class MainWindow(QMainWindow):
                 self.cfg.active_index = len(self.cfg.profiles) - 1
             else:
                 self.cfg.profiles[self.cfg.active_index] = profile
+            self.cfg.remember_model(profile, None, time.strftime("%Y-%m-%d"))
             self.cfg.save()
             self._refresh_profiles()
             self.lbl_stats.setText("Zapisano ustawienia." + (" Parametry serwera zadziałają po restarcie modelu."
@@ -1206,6 +1221,8 @@ class MainWindow(QMainWindow):
         # about 3 characters per token; leave room for the prompt, tool schemas and the answer
         sp = self._system_prompt()
         msgs = self.session.api_messages(max(2000, int(n_ctx * 0.7 * 3) - len(sp)) if n_ctx else 0)
+        if self.launched_vision and not far and self.project:
+            msgs = attach.with_images(msgs, self.session.messages, self.project)
         if sp:
             msgs = [{"role": "system", "content": sp}] + msgs
         partial = self.session.partial_answer() if mode == "continue" else None

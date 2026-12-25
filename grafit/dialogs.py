@@ -7,40 +7,67 @@ from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialo
                              QListWidget, QListWidgetItem, QPlainTextEdit, QSlider, QPushButton, QSpinBox, QVBoxLayout,
                              QWidget)
 
-from . import budget, discovery, gguf
+from . import budget, discovery, estimate, gguf
+from .config import DEFAULT_PROFILE
+from .modelpage import MemoryPanel, SliderField
 from .updater import UpdatePanel
 from .widgets import ContextPanel, InternetPanel, PathField, RemotePanel, Sections, ToolsPanel
 from .sysinfo import ram_gb
 from .server import command_text
 
-# key, label, kind, extra
-SERVER_FIELDS = [
-    ("name", "Nazwa profilu", "text", None),
-    ("model_path", "Plik modelu (GGUF)", "file", None),
-    ("ctx", "Kontekst (tokeny; 0 = auto)", "int", (0, 1048576, 1024)),
-    ("ngl", "Warstwy na GPU (-ngl; najmniej = auto)", "int", (-1, 999, 1)),
-    ("n_cpu_moe", "Eksperci MoE na CPU (0 = wyłączone)", "int", (0, 999, 1)),
-    ("fit", "Auto-dopasowanie pamięci (--fit)", "choice", ["default", "on", "off"]),
-    ("fit_target", "Zapas VRAM na kartę, MiB (--fit-target)", "text", None),
-    ("fit_ctx", "Minimalny kontekst dla --fit (0 = domyślny)", "int", (0, 1048576, 1024)),
-    ("flash_attn", "Flash-attn", "choice", ["on", "off", "auto"]),
-    ("cache_k", "Cache KV: K", "choice", ["f16", "q8_0", "q4_0"]),
-    ("cache_v", "Cache KV: V", "choice", ["f16", "q8_0", "q4_0"]),
-    ("threads", "Wątki CPU (0 = auto)", "int", (0, 256, 1)),
-    ("batch", "Batch", "int", (0, 65536, 128)),
-    ("ubatch", "Ubatch", "int", (0, 65536, 64)),
-    ("host", "Host", "text", None),
-    ("port", "Port", "int", (1, 65535, 1)),
-    ("jinja", "Szablon czatu z modelu (--jinja)", "bool", None),
-    ("extra_args", "Własne argumenty", "text", None),
-]
+# key, label, kind, extra ("slider": low, high, step, special text, decimals, highest typed value)
 SAMPLING_FIELDS = [
-    ("temperature", "Temperatura", "float", (0.0, 5.0, 0.05)),
-    ("top_p", "Top-p", "float", (0.0, 1.0, 0.01)),
-    ("top_k", "Top-k", "int", (0, 1000, 1)),
-    ("min_p", "Min-p", "float", (0.0, 1.0, 0.01)),
-    ("max_tokens", "Maks. tokenów odpowiedzi (0 = bez limitu)", "int", (0, 1048576, 256)),
+    ("temperature", "Temperatura", "slider", (0.0, 2.0, 0.05, "", 2, 5.0)),
+    ("top_p", "Top P", "slider", (0.0, 1.0, 0.01, "", 2)),
+    ("top_k", "Top K", "slider", (0, 100, 1, "Wyłączone", 0, 1000)),
+    ("min_p", "Min P", "slider", (0.0, 1.0, 0.01, "Auto", 2)),
+    ("repeat_penalty", "Kara za powtórzenia", "slider", (1.0, 2.0, 0.01, "Wyłączone", 2)),
+    ("presence_penalty", "Kara za obecność", "slider", (0.0, 2.0, 0.05, "Wyłączone", 2)),
+    ("max_tokens", "Maks. liczba tokenów", "slider", (0, 32768, 256, "Maks.", 0, 1048576)),
+    ("seed", "Ziarno", "int", (-1, 2147483647, 1, "Losowe")),
 ]
+CONTEXT_FIELD = ("ctx", "Kontekst", "slider", (0, 262144, 1024, "Auto", 0, 1048576))
+LOAD_GROUPS = [
+    ("PAMIĘĆ", [
+        ("cache_k", "Typ cache KV: K", "choice", ["f16", "q8_0", "q4_0"]),
+        ("cache_v", "Typ cache KV: V", "choice", ["f16", "q8_0", "q4_0"]),
+        ("memory_mode", "Pamięć GPU", "data", [("Ręcznie", "manual"),
+                                              ("Automatycznie (limit VRAM)", "budget")]),
+        ("ngl", "Warstwy GPU", "slider", (-1, 99, 1, "Auto", 0, 999)),
+        ("n_cpu_moe", "Warstwy MoE na CPU", "slider", (0, 99, 1, "Wyłączone", 0, 999)),
+        ("vision", "Wizja (obrazy w czacie przez @)", "bool", None),
+        ("mmproj", "Plik projektora wizji (puste = obok modelu)", "text", None),
+    ]),
+    ("SZYBKOŚĆ", [
+        ("spec", "Dekodowanie spekulatywne", "data", [("Wyłączone", "off"), ("Z n-gramów (bez drugiego modelu)", "ngram")]),
+        ("parallel", "Sloty równoległe", "int", (0, 64, 1, "automatycznie")),
+        ("batch", "Rozmiar partii", "int", (0, 65536, 128, "automatycznie")),
+        ("ubatch", "Rozmiar mikropartii", "int", (0, 65536, 64, "automatycznie")),
+        ("tensor_split", "Równoległość tensorowa (2+ karty)", "bool", None),
+        ("flash_attn", "Flash-attn", "choice", ["on", "off", "auto"]),
+        ("threads", "Wątki CPU", "int", (0, 256, 1, "automatycznie")),
+    ]),
+    ("WYJŚCIE", [
+        ("reasoning_budget", "Budżet rozumowania (tokeny)", "int", (-1, 1048576, 256, "bez limitu")),
+        ("reasoning_message", "Komunikat budżetu rozumowania", "text", None),
+        ("jinja", "Szablon czatu z modelu (--jinja)", "bool", None),
+        ("chat_template", "Własny szablon czatu (puste = z modelu)", "multi", None),
+    ]),
+    ("SERWER", [
+        ("load_mode", "Mmap / Mlock", "data", [("Automatycznie", "auto"), ("Mmap", "mmap"), ("Mlock", "mlock"),
+                                              ("Mmap + Mlock", "mmap+mlock"), ("Bez mmap", "none")]),
+        ("ctx_checkpoints", "Punkty kontrolne kontekstu", "int", (-1, 1024, 1, "automatycznie")),
+        ("cache_ram", "RAM pamięci podręcznej (MiB)", "int", (-1, 1048576, 512, "automatycznie")),
+        ("fit", "Auto-dopasowanie pamięci (--fit)", "choice", ["default", "on", "off"]),
+        ("fit_target", "Zapas VRAM na kartę, MiB (--fit-target)", "text", None),
+        ("fit_ctx", "Minimalny kontekst dla --fit", "int", (0, 1048576, 1024, "domyślny")),
+        ("host", "Host", "text", None),
+        ("port", "Port", "int", (1, 65535, 1, "")),
+        ("extra_args", "Dodatkowe argumenty", "multi", None),
+        ("lora", "Adapter LoRA (ścieżka)", "text", None),
+    ]),
+]
+SAMPLING_KEYS = [s[0] for s in SAMPLING_FIELDS]
 
 
 class BudgetSlider(QWidget):
@@ -112,15 +139,17 @@ def describe_info(m: dict) -> str:
     if i.get("tools") is not None:
         bits.append("narzędzia: tak" if i["tools"] else "narzędzia: NIE")
     mem = m.get("memory")
-    if mem:
+    if mem and mem.get("tps"):
         bits.append("ostatnio %.1f tok/s (%s)" % (mem["tps"], mem["date"]))
     return " · ".join(bits)
 
 
 class SettingsDialog(QDialog):
-    def __init__(self, cfg, parent=None):
+    def __init__(self, cfg, parent=None, measured=None):
         super().__init__(parent)
         self.setWindowTitle("Ustawienia")
+        self.measured = measured
+        self.gpu = budget.gpu_memory()
         self.cfg = cfg
         self.mode = None            # "save" | "new"
         self.widgets = {}
@@ -143,52 +172,50 @@ class SettingsDialog(QDialog):
         self.found.hide()
         tabs.addTab(app_tab, "Aplikacja")
 
-        srv = QWidget()
-        f1 = QFormLayout(srv)
-        f1.setFormAlignment(Qt.AlignmentFlag.AlignTop)
-        for spec in SERVER_FIELDS:
-            f1.addRow(spec[1], self._make(spec))
-        tabs.addTab(srv, "Model i serwer")
-
-        mem = QWidget()
-        fm = QFormLayout(mem)
-        fm.setFormAlignment(Qt.AlignmentFlag.AlignTop)
-        gpu = budget.gpu_memory()
-        ram = ram_gb()
-        mode = QComboBox()
-        mode.addItem("Ręczny (warstwy i eksperci z działu „Model i serwer”)", "manual")
-        mode.addItem("Budżet VRAM (llama-server dopasowuje sam)", "budget")
-        self.widgets["memory_mode"] = mode
-        fm.addRow("Tryb pamięci", mode)
-        self.widgets["vram_budget_gb"] = BudgetSlider(gpu[0] / 1024 if gpu else 24)
-        self.widgets["ram_budget_gb"] = BudgetSlider(ram[1] if ram else 64)
-        fm.addRow("Limit VRAM dla modelu", self.widgets["vram_budget_gb"])
-        fm.addRow("Limit RAM (ostrzeżenie)", self.widgets["ram_budget_gb"])
-        step = QComboBox()
-        for label, val in (("0,5 GB", 0.5), ("1 GB", 1.0), ("Dowolny (0,1 GB)", 0.1)):
-            step.addItem(label, val)
-        step.currentIndexChanged.connect(lambda _: [self.widgets[k].set_step(step.currentData())
-                                                    for k in ("vram_budget_gb", "ram_budget_gb")])
-        fm.addRow("Krok suwaka", step)
-        hint = QLabel(("Teraz wolne: %.1f GB z %.1f GB VRAM. " % (gpu[1] / 1024, gpu[0] / 1024) if gpu else
-                       "Nie odczytano karty (nvidia-smi). ") +
-                      "W trybie budżetu kontekst ustawiasz sam (0 = auto), reszta dobiera się przy starcie modelu.")
-        hint.setWordWrap(True)
-        fm.addRow(hint)
-        self.memory_note = QLabel("")
-        self.memory_note.setWordWrap(True)
-        fm.addRow(self.memory_note)
-        tabs.addTab(mem, "Pamięć")
-
         smp = QWidget()
         f2 = QFormLayout(smp)
         f2.setFormAlignment(Qt.AlignmentFlag.AlignTop)
+        self.system_prompt = QPlainTextEdit()
+        self.system_prompt.setFixedHeight(110)
+        f2.addRow("Prompt systemowy", self.system_prompt)
         for spec in SAMPLING_FIELDS:
             f2.addRow(spec[1], self._make(spec))
-        self.system_prompt = QPlainTextEdit()
-        self.system_prompt.setMinimumHeight(140)
-        f2.addRow("Prompt systemowy", self.system_prompt)
-        tabs.addTab(smp, "Próbkowanie i prompt")
+        b = QPushButton("Resetuj próbkowanie")
+        b.clicked.connect(lambda: self._reset(SAMPLING_KEYS))
+        f2.addRow(b)
+        tabs.addTab(smp, "Prompt i generowanie")
+
+        load = QWidget()
+        f1 = QFormLayout(load)
+        f1.setFormAlignment(Qt.AlignmentFlag.AlignTop)
+        f1.addRow("Nazwa profilu", self._make(("name", "", "text", None)))
+        f1.addRow("Plik modelu (GGUF)", self._make(("model_path", "", "file", None)))
+        self.memory_note = QLabel("")
+        self.memory_note.setWordWrap(True)
+        f1.addRow(self.memory_note)
+        self.memory_panel = MemoryPanel()
+        f1.addRow(self.memory_panel)
+        f1.addRow(CONTEXT_FIELD[1], self._make(CONTEXT_FIELD))
+        self.advanced = QCheckBox("Ustawienia zaawansowane")
+        self.advanced.setChecked(True)
+        f1.addRow(self.advanced)
+        adv = QWidget()
+        fa = QFormLayout(adv)
+        fa.setContentsMargins(0, 0, 0, 0)
+        for title, specs in LOAD_GROUPS:
+            fa.addRow(QLabel(title, objectName="group"))
+            for spec in specs:
+                fa.addRow(spec[1], self._make(spec))
+                if spec[0] == "memory_mode":
+                    self._budget_rows(fa)
+        f1.addRow(adv)
+        self.advanced.toggled.connect(adv.setVisible)
+        f1.addRow(self._make(("remember", "", "bool", None)))
+        self.widgets["remember"].setText("Zawsze wczytuj ten model z tymi ustawieniami")
+        b = QPushButton("Resetuj wszystko")
+        b.clicked.connect(lambda: self._reset([k for k in self.widgets if k not in ("name", "model_path")], True))
+        f1.addRow(b)
+        tabs.addTab(load, "Wczytywanie modelu")
         tabs.addTab(ContextPanel(cfg), "Kontekst")
         tabs.addTab(ToolsPanel(cfg), "Narzędzia")
         tabs.addTab(InternetPanel(cfg), "Internet")
@@ -216,8 +243,41 @@ class SettingsDialog(QDialog):
         self._mode_changed()
         for w in self.widgets.values():
             self._connect_change(w)
+        self.widgets["model_path"].textChanged.connect(self._model_changed)
         self.binary.textChanged.connect(self._update_preview)
         self._update_preview()
+
+    def _budget_rows(self, form):
+        ram = ram_gb()
+        self.widgets["vram_budget_gb"] = BudgetSlider(self.gpu[0] / 1024 if self.gpu else 24)
+        self.widgets["ram_budget_gb"] = BudgetSlider(ram[1] if ram else 64)
+        form.addRow("Limit VRAM dla modelu", self.widgets["vram_budget_gb"])
+        form.addRow("Limit RAM (ostrzeżenie)", self.widgets["ram_budget_gb"])
+        step = QComboBox()
+        for label, val in (("0,5 GB", 0.5), ("1 GB", 1.0), ("Dowolny (0,1 GB)", 0.1)):
+            step.addItem(label, val)
+        step.currentIndexChanged.connect(lambda _: [self.widgets[k].set_step(step.currentData())
+                                                    for k in ("vram_budget_gb", "ram_budget_gb")])
+        form.addRow("Krok suwaka limitów", step)
+
+    def _reset(self, keys, prompt=False):
+        for k in keys:
+            self._set(k, DEFAULT_PROFILE[k])
+        if prompt:
+            self.system_prompt.setPlainText(DEFAULT_PROFILE["system_prompt"])
+        self._update_preview()
+
+    def _model_changed(self, *_):
+        data = estimate.model_tensors(self.widgets["model_path"].text().strip())
+        layers, ctx_max = 98, 262144
+        if data:
+            kv = data[0]
+            arch = kv.get("general.architecture", "")
+            layers = kv.get(arch + ".block_count") or layers
+            ctx_max = kv.get(arch + ".context_length") or ctx_max
+        self.widgets["ngl"].set_high(layers + 1)
+        self.widgets["n_cpu_moe"].set_high(layers)
+        self.widgets["ctx"].set_high(ctx_max)
 
     # --- widgets
     def _with_browse(self, edit, is_model):
@@ -260,16 +320,23 @@ class SettingsDialog(QDialog):
             container = self._with_browse(w, True)
         elif kind == "int":
             w = QSpinBox()
+            w.setButtonSymbols(QSpinBox.ButtonSymbols.NoButtons)
             w.setRange(extra[0], extra[1])
             w.setSingleStep(extra[2])
-            if key == "ngl":
-                w.setSpecialValueText("auto (nie przekazuj)")
+            if extra[3]:
+                w.setSpecialValueText(extra[3])
             container = w
-        elif kind == "float":
-            w = QDoubleSpinBox()
-            w.setRange(extra[0], extra[1])
-            w.setSingleStep(extra[2])
-            w.setDecimals(2)
+        elif kind == "slider":
+            w = SliderField(*extra)
+            container = w
+        elif kind == "data":
+            w = QComboBox()
+            for label, value in extra:
+                w.addItem(label, value)
+            container = w
+        elif kind == "multi":
+            w = QPlainTextEdit()
+            w.setFixedHeight(80)
             container = w
         elif kind == "choice":
             w = QComboBox()
@@ -282,10 +349,7 @@ class SettingsDialog(QDialog):
         return container
 
     def _connect_change(self, w):
-        if isinstance(w, QComboBox) and w is self.widgets.get("memory_mode"):
-            w.currentIndexChanged.connect(self._update_preview)
-            return
-        for sig in ("textChanged", "valueChanged", "currentTextChanged", "toggled"):
+        for sig in ("currentIndexChanged", "textChanged", "valueChanged", "toggled"):
             if hasattr(w, sig):
                 getattr(w, sig).connect(self._update_preview)
                 return
@@ -294,14 +358,17 @@ class SettingsDialog(QDialog):
         w = self.widgets[key]
         if isinstance(w, QLineEdit):
             w.setText(str(value))
-        elif isinstance(w, (QSpinBox,)):
+        elif isinstance(w, QPlainTextEdit):
+            w.setPlainText(str(value))
+        elif isinstance(w, QSpinBox):
             w.setValue(int(value))
-        elif isinstance(w, (QDoubleSpinBox, BudgetSlider)):
+        elif isinstance(w, (SliderField, BudgetSlider)):
             w.setValue(float(value))
-        elif key == "memory_mode":
-            w.setCurrentIndex(max(0, w.findData(value)))
         elif isinstance(w, QComboBox):
-            w.setCurrentText(str(value))
+            if w.itemData(0) is not None:
+                w.setCurrentIndex(max(0, w.findData(value)))
+            else:
+                w.setCurrentText(str(value))
         else:
             w.setChecked(bool(value))
 
@@ -309,15 +376,17 @@ class SettingsDialog(QDialog):
         w = self.widgets[key]
         if isinstance(w, QLineEdit):
             return w.text().strip()
-        if key == "memory_mode":
-            return w.currentData()
-        if isinstance(w, (QSpinBox, QDoubleSpinBox, BudgetSlider)):
+        if isinstance(w, QPlainTextEdit):
+            return w.toPlainText().strip()
+        if isinstance(w, (QSpinBox, SliderField, BudgetSlider)):
             return w.value()
         if isinstance(w, QComboBox):
-            return w.currentText()
+            return w.currentData() if w.itemData(0) is not None else w.currentText()
         return w.isChecked()
 
     def _fill(self, profile):
+        self._set("model_path", profile["model_path"])
+        self._model_changed()
         for key in self.widgets:
             self._set(key, profile[key])
         self.system_prompt.setPlainText(profile.get("system_prompt", ""))
@@ -342,8 +411,13 @@ class SettingsDialog(QDialog):
             return
         try:
             p = self.collect_profile()
+            self.memory_panel.update_for(p, self.gpu, self.measured)
+            if p["vision"]:
+                p["mmproj_path"] = p["mmproj"] or discovery.find_mmproj(p["model_path"])
+            if p["chat_template"]:
+                p["chat_template_file"] = "<własny szablon>"
             if p["memory_mode"] == "budget":
-                p, _notes = budget.effective_profile(p, budget.gpu_memory(), 0)
+                p, _notes = budget.effective_profile(p, self.gpu, 0)
             self.preview.setPlainText(command_text(p, self.binary.text().strip()))
         except Exception as e:  # noqa: BLE001
             self.preview.setPlainText("(błąd w argumentach: %s)" % e)

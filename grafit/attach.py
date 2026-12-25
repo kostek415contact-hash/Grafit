@@ -1,4 +1,5 @@
 """@file mentions: completion list and attaching file contents to a message."""
+import base64
 import os
 import re
 from pathlib import Path
@@ -80,3 +81,40 @@ def expand(text: str, project: Project | None):
         names.append(rel)
         left -= min(len(body), cap)
     return ("\n\n".join([text] + blocks) if blocks else text), names
+
+
+IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".bmp": "image/bmp",
+               ".gif": "image/gif"}
+MAX_IMAGE = 8_000_000
+
+
+def images_in(text: str, project: Project) -> list:
+    """Image files of the project named with @ in a message."""
+    out = []
+    for options in candidates(text):
+        for token in options:
+            try:
+                p = project.resolve(token)
+                if p.suffix.lower() in IMAGE_TYPES and p.is_file() and p.stat().st_size <= MAX_IMAGE:
+                    out.append(p)
+                    break
+            except (ToolError, OSError):
+                continue
+    return out
+
+
+def with_images(api: list, history: list, project: Project) -> list:
+    """Add the pictures of the latest user message to the request (stored history stays text)."""
+    last = next((m for m in reversed(history) if m["role"] == "user"), None)
+    index = next((i for i in range(len(api) - 1, -1, -1) if api[i]["role"] == "user"), None)
+    if last is None or index is None:
+        return api
+    parts = []
+    for p in images_in(last.get("display", last.get("content", "")), project):
+        data = base64.b64encode(p.read_bytes()).decode("ascii")
+        parts.append({"type": "image_url", "image_url": {"url": "data:%s;base64,%s" % (IMAGE_TYPES[p.suffix.lower()], data)}})
+    if not parts:
+        return api
+    out = list(api)
+    out[index] = dict(api[index], content=[{"type": "text", "text": api[index]["content"]}] + parts)
+    return out

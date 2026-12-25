@@ -28,6 +28,11 @@ QPushButton#iconbtn { border: none; border-radius: 10px; padding: 6px; }
 QLabel#title { font-size: 20px; font-weight: 600; }
 #status, #status QWidget { background: #2a2a2a; }
 #status { border-radius: 14px; }
+QSlider::groove:horizontal { height: 3px; background: #333333; border-radius: 1px; }
+QSlider::sub-page:horizontal { background: #6f8fb0; border-radius: 1px; }
+QSlider::handle:horizontal { width: 14px; height: 14px; margin: -6px 0; border-radius: 7px; background: #e6e6e6; }
+QSlider::handle:horizontal:disabled, QSlider::sub-page:horizontal:disabled { background: #555555; }
+#group { color: #8a8a8a; font-size: 11px; padding-top: 14px; }
 #ask, #ask QWidget { background: #2b2922; }
 #ask { border: 1px solid #5a5030; border-radius: 14px; }
 #ask QPushButton#primary { background: #6f8fb0; }

@@ -1,6 +1,7 @@
 """Manages the llama-server process: build arguments, start, health check, stop."""
 import collections
 import json
+import os
 import shlex
 import shutil
 import urllib.error
@@ -41,7 +42,30 @@ def build_args(profile: dict, binary: str) -> list:
     if profile.get("ubatch"):
         a += ["-ub", str(profile["ubatch"])]
     if "-np" not in profile.get("extra_args", "") and "--parallel" not in profile.get("extra_args", ""):
-        a += ["-np", "1"]                     # one user: less memory, and the cache lives in slot 0
+        slots = profile.get("parallel", 0) or 1
+        a += ["-np", str(slots)]              # one user: less memory, and the cache lives in slot 0
+        if slots > 1:
+            a.append("-kvu")                  # shared cache, so the chat keeps the whole context
+    if profile.get("spec") == "ngram":
+        a.append("--spec-default")
+    if profile.get("tensor_split"):
+        a += ["-sm", "tensor"]
+    if profile.get("vision") and profile.get("mmproj_path"):
+        a += ["--mmproj", profile["mmproj_path"]]
+    if profile.get("reasoning_budget", -1) >= 0:
+        a += ["--reasoning-budget", str(profile["reasoning_budget"])]
+        if profile.get("reasoning_message", "").strip():
+            a += ["--reasoning-budget-message", profile["reasoning_message"].strip()]
+    if profile.get("chat_template_file"):
+        a += ["--chat-template-file", profile["chat_template_file"]]
+    if profile.get("load_mode", "auto") != "auto":
+        a += ["-lm", profile["load_mode"]]
+    if profile.get("ctx_checkpoints", -1) >= 0:
+        a += ["-ctxcp", str(profile["ctx_checkpoints"])]
+    if profile.get("cache_ram", -1) >= 0:
+        a += ["-cram", str(profile["cache_ram"])]
+    if profile.get("lora", "").strip():
+        a += ["--lora", os.path.expanduser(profile["lora"].strip())]
     if profile.get("slot_dir"):
         a += ["--slot-save-path", profile["slot_dir"]]
     if profile.get("jinja"):

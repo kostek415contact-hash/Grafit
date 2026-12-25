@@ -30,8 +30,15 @@ def iter_sse(lines):
 
 
 def sampling_params(profile: dict) -> dict:
-    p = {"temperature": profile["temperature"], "top_p": profile["top_p"],
-         "top_k": profile["top_k"], "min_p": profile["min_p"]}
+    p = {"temperature": profile["temperature"], "top_p": profile["top_p"], "top_k": profile["top_k"]}
+    if profile.get("min_p", 0) > 0:                    # 0 = the server's default
+        p["min_p"] = profile["min_p"]
+    if profile.get("repeat_penalty", 1.0) > 1.0:
+        p["repeat_penalty"] = profile["repeat_penalty"]
+    if profile.get("presence_penalty", 0.0):
+        p["presence_penalty"] = profile["presence_penalty"]
+    if profile.get("seed", -1) >= 0:
+        p["seed"] = profile["seed"]
     return p
 
 
@@ -97,7 +104,7 @@ class StreamWorker(QThread):
             e = self.endpoint
             if e:
                 body = {k: v for k, v in body.items()
-                        if k not in ("cache_prompt", "id_slot", "top_k", "min_p")}   # llama.cpp only
+                        if k not in ("cache_prompt", "id_slot", "top_k", "min_p", "repeat_penalty")}   # llama.cpp only
                 body["messages"] = [{k: v for k, v in m.items() if k != "reasoning_content"}
                                     for m in body["messages"]]
                 body["model"], path = e["model"], e["path"]

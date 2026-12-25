@@ -131,3 +131,10 @@ def find_models(roots, max_depth: int = 7) -> list:
                               "kind": kind, "repo": _repo_of(full)}
     order = {"model": 0, "draft": 1, "mmproj": 2}
     return sorted(found.values(), key=lambda m: (order[m["kind"]], m["name"].lower()))
+
+
+def find_mmproj(model_path: str) -> str:
+    """The vision projector next to a model ("" if there is none)."""
+    folder = Path(model_path).expanduser().parent
+    found = sorted(folder.glob("*mmproj*.gguf")) if folder.is_dir() else []
+    return str(found[0]) if found else ""

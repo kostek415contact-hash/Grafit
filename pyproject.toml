@@ -1,6 +1,6 @@
 [project]
 name = "grafit"
-version = "0.13.1"
+version = "0.14.0"
 description = "Lekka lokalna aplikacja do kodowania z AI, zarządzająca llama-server"
 requires-python = ">=3.10"
 dependencies = ["PyQt6>=6.5"]

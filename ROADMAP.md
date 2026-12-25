@@ -29,3 +29,5 @@
 - [x] Etap 8: internet za zgodą, model sieciowy, powiadomienia i zasobnik, komendy i skille Claude Code (bez hooków i MCP)
 - [x] 0.13.1: sprawdzone z prawdziwym llama-server (mały losowy model na CPU); poprawione „Kontynuuj”,
       uszkodzone argumenty narzędzi i streszczanie
+- [x] 0.14.0: ustawienia modelu jak w Unsloth Studio (suwaki, szacunek pamięci, kary, ziarno, budżet
+      rozumowania, szablon, mmap, punkty kontrolne, LoRA, wizja z obrazami przez @)

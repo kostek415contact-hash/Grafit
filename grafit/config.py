@@ -39,6 +39,22 @@ DEFAULT_PROFILE = {
     "top_k": 40,
     "min_p": 0.05,
     "max_tokens": 0,
+    "repeat_penalty": 1.0,           # 1 = off
+    "presence_penalty": 0.0,         # 0 = off
+    "seed": -1,                      # -1 = random
+    "parallel": 0,                   # 0 = one slot
+    "spec": "off",                   # off | ngram
+    "tensor_split": False,
+    "vision": False,
+    "mmproj": "",                    # empty = the mmproj file next to the model
+    "reasoning_budget": -1,          # -1 = no limit
+    "reasoning_message": "",
+    "chat_template": "",             # empty = the model's own
+    "load_mode": "auto",
+    "ctx_checkpoints": -1,           # -1 = server default
+    "cache_ram": -1,                 # MiB, -1 = server default
+    "lora": "",
+    "remember": True,
     "system_prompt": DEFAULT_SYSTEM,
 }
 
@@ -61,7 +77,10 @@ def atomic_write_json(path: Path, obj) -> None:
 # settings that belong to a model (remembered after a successful answer)
 MEMORY_KEYS = ("ctx", "ngl", "n_cpu_moe", "memory_mode", "vram_budget_gb", "ram_budget_gb", "fit",
                "fit_target", "fit_ctx", "flash_attn", "cache_k", "cache_v", "threads", "batch",
-               "ubatch", "extra_args", "temperature", "top_p", "top_k", "min_p")
+               "ubatch", "extra_args", "temperature", "top_p", "top_k", "min_p",
+               "max_tokens", "repeat_penalty", "presence_penalty", "seed", "parallel", "spec",
+               "tensor_split", "vision", "mmproj", "reasoning_budget", "reasoning_message",
+               "chat_template", "load_mode", "ctx_checkpoints", "cache_ram", "lora")
 
 
 class Config:
@@ -127,9 +146,12 @@ class Config:
     def active_index(self, i: int) -> None:
         self.data["active_profile"] = i
 
-    def remember_model(self, profile: dict, tps: float, stamp: str) -> None:
+    def remember_model(self, profile: dict, tps: float | None, stamp: str) -> None:
         path = profile.get("model_path")
-        if path:
+        if path and profile.get("remember", True):
+            if tps is None:                      # saved in settings: keep the measured speed
+                old = self.data["model_memory"].get(path) or {}
+                tps, stamp = old.get("tps", 0.0), old.get("date", stamp)
             self.data["model_memory"][path] = {
                 "settings": {k: profile[k] for k in MEMORY_KEYS if k in profile},
                 "tps": round(float(tps), 1), "date": stamp}
