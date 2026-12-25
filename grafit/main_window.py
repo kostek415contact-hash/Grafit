@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 
 from PyQt6.QtCore import QProcess, QSize, QTimer, QUrl, Qt, pyqtSignal
-from PyQt6.QtWidgets import (QApplication, QComboBox, QFrame, QHBoxLayout, QLabel, QListWidget, QLineEdit, QListWidgetItem, QMenu,
+from PyQt6.QtWidgets import (QApplication, QComboBox, QFrame, QHBoxLayout, QLabel, QListWidget, QLineEdit, QListWidgetItem,
                              QMainWindow, QPlainTextEdit, QPushButton, QSplitter,
                              QStackedWidget, QTextBrowser, QVBoxLayout, QWidget)
 
@@ -19,6 +19,7 @@ from . import (__version__, attach, budget, comfy, diagnostics, discovery, docs,
                tasks, uimode, updater, web)
 from . import server as srv
 from .client import StreamWorker
+from .modelpanel import ModelPanel
 from .monitor import MonitorPage
 from .diag_page import DiagnosticsPage
 from .images_page import ImagesPage
@@ -28,8 +29,8 @@ from .paths import data_dir
 from . import estimate
 from .runner import CommandRunner
 from .widgets import ActionBar, MentionList, TaskCard
-from .dialogs import LogsDialog, ModelSettingsDialog, SettingsDialog, model_rows
-from .modelhub import ModelHub, group, quant_of
+from .dialogs import LogsDialog, SettingsDialog, model_rows
+from .modelhub import ModelHub
 from . import sidepanel
 from .sidepanel import SidePanel
 from .project import Project, ToolError, is_unity
@@ -187,6 +188,7 @@ class MainWindow(QMainWindow):
     def _build_ui(self):
         root = QWidget()
         self.setCentralWidget(root)
+        self.model_panel = ModelPanel(self)
         outer = QVBoxLayout(root)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
@@ -240,7 +242,7 @@ class MainWindow(QMainWindow):
         self.mentions = MentionList()
         self.mentions.chosen.connect(self._insert_mention)
         col.addWidget(self.mentions)
-        card = QFrame(objectName="card")
+        card = self.composer = QFrame(objectName="card")
         b = QVBoxLayout(card)
         b.setContentsMargins(14, 10, 14, 10)
         self.input = InputBox(objectName="prompt")
@@ -561,6 +563,7 @@ class MainWindow(QMainWindow):
     # ---------- pages inside the main window
     def show_page(self, title, widget, on_done=None, bare=False):
         self.close_page()
+        self.model_panel.close_panel()
         page = QWidget()
         v = QVBoxLayout(page)
         v.setContentsMargins(24, 14, 24, 14)
@@ -865,27 +868,46 @@ class MainWindow(QMainWindow):
         d.sections.open(section)
 
     def open_model_settings(self, path=None):
-        """Settings and profiles of one model (the selected one when none is given)."""
+        """Settings and profiles of one model (the selected one when none is given), in the model panel."""
         if not isinstance(path, str):
             path = self.profile().get("model_path", "")
+        self.close_page()
         loaded = bool(self.launched) and self.launched.get("model_path") == path
-        d = ModelSettingsDialog(self.cfg, self, self.measured if loaded else None, path)
+        self.model_panel.show_settings(path, self.composer, self.measured if loaded else None)
 
-        def done(result):
-            if not (result and d.mode):
-                return
-            drafts, chosen = d.profiles_to_save()
-            self.cfg.store_model_profiles(path, drafts, chosen)
-            self.cfg.remember_model(drafts[chosen], None, time.strftime("%Y-%m-%d"))
-            self.cfg.save()
-            self._refresh_profiles()
-            running = self.server.state in (srv.LOADING, srv.READY) and self.launched \
-                and self.launched.get("model_path") == path
-            self.lbl_stats.setText("Zapisano ustawienia modelu."
-                                   + (" Zadziałają po ponownym wczytaniu." if running and d.mode == "save" else ""))
-            if d.mode == "load":
-                QTimer.singleShot(0, lambda: self.load_model(path, reload=True))
-        self.show_page("Ustawienia modelu", d, done, bare=True)
+    def apply_model_settings(self, d, mode: str):
+        """Store what the settings view holds; with "load" also load the model with the shown profile."""
+        drafts, chosen = d.profiles_to_save()
+        path = d.path
+        self.cfg.store_model_profiles(path, drafts, chosen)
+        self.cfg.remember_model(drafts[chosen], None, time.strftime("%Y-%m-%d"))
+        self.cfg.save()
+        self._refresh_profiles()
+        d._refresh_profile_list()
+        running = self.server.state in (srv.LOADING, srv.READY) and self.launched \
+            and self.launched.get("model_path") == path
+        self.lbl_stats.setText("Zapisano ustawienia modelu."
+                               + (" Zadziałają po ponownym wczytaniu." if running and mode == "save" else ""))
+        if mode == "load":
+            self.model_panel.close_panel()
+            self.use_profile(path, drafts[chosen]["name"])
+
+    def use_profile(self, path: str, name: str):
+        """Load the model with this profile of it (again, when it runs with other settings)."""
+        if self.busy:
+            self.lbl_stats.setText("Poczekaj, aż model skończy pracę, albo kliknij Stop.")
+            return
+        self.cfg.data["model_profile"][path] = name
+        if self.profile().get("model_path") == path:
+            self.cfg.active_index = self.cfg.profile_index(path)
+        else:
+            self.cfg.select_model(path)
+        self.cfg.save()
+        self._refresh_profiles()
+        running = self.server.state in (srv.LOADING, srv.READY) and self.launched \
+            and self.launched.get("model_path") == path
+        same = running and all(self.launched.get(k) == v for k, v in self.profile().items() if k != "remember")
+        self.load_model(path, reload=bool(running and not same))
 
     def open_logs(self):
         self.show_page("Logi llama-server", LogsDialog(self.server, self))
@@ -949,41 +971,22 @@ class MainWindow(QMainWindow):
         self.btn_model.setText(short + "  ▾")
         self.btn_model.setToolTip(("Ostatnio wybrany: " if text == "Wybierz model" and path else "") + path)
 
-    def model_menu(self) -> QMenu:
-        """Picking a model here loads it; there is no separate start button."""
-        menu = QMenu(self)
-        current = self.profile().get("model_path", "")
-        loaded = self.server.state in (srv.LOADING, srv.READY)
+    def model_files(self) -> list:
+        """Models on this computer, plus the selected file when it lives somewhere else."""
         rows = discovery.find_models(discovery.default_model_roots(self.cfg.data["models_dir"]))
-        favorites = self.cfg.data.get("favorites", [])
-        for g in sorted(group(rows), key=lambda g: (g["key"] not in favorites, g["name"].lower())):
-            many = len(g["variants"]) > 1
-            for v in g["variants"]:
-                text = ("★ " if g["key"] in favorites else "") + g["name"] + (
-                    "  ·  " + quant_of(v["name"]) if many else "")
-                act = menu.addAction(text)
-                act.setCheckable(True)
-                act.setChecked(loaded and v["path"] == current)
-                act.triggered.connect(lambda _=False, p=v["path"]: self.load_model(p))
-        if not rows:
-            menu.addAction("Nie znaleziono modeli").setEnabled(False)
-        if current and not loaded and all(v["path"] != current for v in rows):
-            menu.addAction("Wczytaj: " + Path(current).name).triggered.connect(
-                lambda _=False: self.load_model(current))
-        menu.addSeparator()
-        menu.addAction("Centrum modeli…").triggered.connect(lambda _=False: self.open_library())
-        menu.addAction("Ustawienia modelu…").triggered.connect(
-            lambda _=False: self.open_model_settings())
-        if loaded:
-            menu.addAction("Wczytaj ponownie (po zmianie ustawień)").triggered.connect(
-                lambda _=False: self.load_model(current, reload=True))
-            menu.addAction("Zwolnij model z pamięci").triggered.connect(lambda _=False: self.toggle_server())
-        return menu
+        rows = [m for m in rows if m["kind"] == "model"]
+        current = self.profile().get("model_path", "")
+        if current and all(m["path"] != current for m in rows) and Path(current).is_file():
+            rows.append({"path": current, "name": Path(current).stem, "repo": "", "size": 0, "parts": 1,
+                         "kind": "model"})
+        return rows
 
     def show_model_menu(self):
-        menu = self.model_menu()
-        menu.aboutToHide.connect(menu.deleteLater)
-        menu.popup(self.btn_model.mapToGlobal(self.btn_model.rect().bottomLeft()))
+        """Picking a model in the panel loads it; there is no separate start button."""
+        if self.model_panel.isVisible():
+            self.model_panel.close_panel()
+        else:
+            self.model_panel.open_list(self.model_files(), self.composer)
 
     def load_model(self, path: str, reload: bool = False):
         if self.busy:
@@ -1018,8 +1021,9 @@ class MainWindow(QMainWindow):
             self.cfg.data["model_profile"][self.profile().get("model_path", "")] = self.profile()["name"]
             self.cfg.save()
             self._update_model_chip()
-            if self.server.state in (srv.LOADING, srv.READY):
-                self.lbl_stats.setText("Profil zadziała po restarcie modelu.")
+            if self.server.state in (srv.LOADING, srv.READY) and self.launched \
+                    and self.launched.get("model_path") == self.profile().get("model_path"):
+                self.load_model(self.profile()["model_path"], reload=True)
 
     def _update_ctx(self):
         n_ctx = self.server.n_ctx or self.profile().get("ctx", 0)

@@ -29,7 +29,7 @@ Starą paczkę RPM można usunąć: `sudo dnf remove kod-lokalny`.
 
 - Profile modelu, budżet VRAM (`--fit`), biblioteka GGUF, wykrywanie `llama-server`.
 - Czat ze strumieniem bez limitu czasu, zapis na bieżąco, „Kontynuuj”.
-- Każdy model ma własne ustawienia i nazwane profile (koło zębate w Centrum modeli albo „Ustawienia modelu…” na liście modeli): suwaki, szacunek pamięci, opis pod ⓘ i przywracanie wartości domyślnych.
+- Każdy model ma własne ustawienia i nazwane profile (profil wybierasz obok modelu na liście przy polu czatu, ⚙ otwiera ustawienia w tym samym panelu): suwaki, szacunek pamięci, opis pod ⓘ i przywracanie wartości domyślnych.
 - Wizja: przy włączonej opcji i pliku mmproj obraz z projektu wskazany przez @ trafia do modelu.
 - Narzędzia tylko w folderze projektu. Każda edycja to diff do zatwierdzenia, z cofaniem i kopią w `.grafit/backups/`.
 - Sceny, prefaby, `.meta`, `.asset` Unity i `ProjectSettings` są zablokowane na stałe.

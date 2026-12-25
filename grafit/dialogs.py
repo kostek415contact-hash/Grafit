@@ -11,6 +11,8 @@ from PyQt6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBox,
 from . import budget, discovery, estimate, gguf
 from .config import DEFAULT_PROFILE
 from .discovery import SPLIT_RE
+from .icons import icon
+from .modelhub import NameLabel, quant_of
 from .modelpage import MemoryPanel, SliderField
 from .rows import Combo, Form, Info, SettingRow, SettingsNav, Switch
 from .updater import UpdatePanel
@@ -222,6 +224,7 @@ GENERATION_GROUPS = [
 
 class ModelSettingsDialog(QDialog):
     """Settings of one model, kept in its own named profiles. Nothing is stored until "Zapisz"."""
+    applied = pyqtSignal(str)          # "save" or "load"
 
     def __init__(self, cfg, parent=None, measured=None, path=None):
         super().__init__(parent)
@@ -236,81 +239,86 @@ class ModelSettingsDialog(QDialog):
         chosen = cfg.profile_index(self.path)
         self.current = rows.index(chosen) if chosen in rows else 0
 
-        card = QFrame(objectName="setcard")
-        card.setMaximumWidth(1040)
-        cv = QVBoxLayout(card)
-        cv.setContentsMargins(26, 18, 26, 14)
-        cv.setSpacing(10)
+        v = QVBoxLayout(self)
+        v.setContentsMargins(16, 10, 16, 12)
+        v.setSpacing(8)
 
         head = QHBoxLayout()
-        titles = QVBoxLayout()
-        titles.setSpacing(2)
+        self.btn_back = QPushButton("‹", objectName="iconbtn")
+        self.btn_back.setToolTip("Wróć do listy bez zapisywania (Esc)")
+        self.btn_back.clicked.connect(self.reject)
+        head.addWidget(self.btn_back)
         name = os.path.basename(self.path)
-        title = QLabel(SPLIT_RE.sub("", name).removesuffix(".gguf") if name else "Ustawienia modelu",
-                       objectName="title")
-        title.setTextFormat(Qt.TextFormat.PlainText)
-        titles.addWidget(title)
-        titles.addWidget(QLabel("Te ustawienia dotyczą tylko tego modelu." if name else
-                                "Model nie jest jeszcze wybrany.", objectName="muted"))
-        head.addLayout(titles, 1)
-        self.btn_close = QPushButton("✕", objectName="iconbtn")
-        self.btn_close.setToolTip("Zamknij bez zapisywania (Esc)")
-        self.btn_close.clicked.connect(self.reject)
-        head.addWidget(self.btn_close, 0, Qt.AlignmentFlag.AlignTop)
-        cv.addLayout(head)
-
-        bar = QHBoxLayout()
-        bar.addWidget(QLabel("Profil", objectName="rowtitle"))
-        bar.addWidget(Info("Zestaw ustawień tego modelu, np. „Kodowanie” i „Długi kontekst”. Czat używa "
-                           "profilu wybranego w chwili zapisu."))
-        self.profile_list = Combo()
-        self.profile_list.setMinimumWidth(220)
-        self.profile_list.activated.connect(self.switch_profile)
-        bar.addWidget(self.profile_list)
-        self.btn_new = QPushButton("Nowy profil")
-        self.btn_new.setToolTip("Kopia bieżącego profilu pod nową nazwą")
-        self.btn_new.clicked.connect(lambda _=False: self.add_profile())
-        self.btn_delete = QPushButton("Usuń profil")
-        self.btn_delete.clicked.connect(lambda _=False: self.delete_profile())
-        bar.addWidget(self.btn_new)
-        bar.addWidget(self.btn_delete)
-        bar.addStretch(1)
+        short = SPLIT_RE.sub("", name).removesuffix(".gguf")
+        quant = quant_of(name) if quant_of(name) != name else ""
+        if quant and short.endswith(quant):
+            short = short[:-len(quant)].rstrip("-_.")
+        title = NameLabel("%s · %s" % (short, quant) if quant else short or "Ustawienia modelu")
+        title.setObjectName("rowtitle")
+        title.setToolTip(self.path)
+        head.addWidget(title, 1)
         self.tabs = []
         self.stack = QStackedWidget()
         for i, label in enumerate(("Wczytywanie", "Generowanie")):
             b = QPushButton(label, objectName="view", checkable=True)
             b.clicked.connect(lambda _=False, n=i: self.show_tab(n))
-            bar.addWidget(b)
+            head.addWidget(b)
             self.tabs.append(b)
-        cv.addLayout(bar)
-        cv.addWidget(self.stack, 1)
+        v.addLayout(head)
+        v.addWidget(self.stack, 1)
         self._load_tab()
         self._generation_tab()
 
+        # the profile and the actions, always in reach at the bottom
+        line = QFrame(objectName="hline")
+        line.setFixedHeight(1)
+        v.addWidget(line)
+        bar = QHBoxLayout()
+        bar.addWidget(QLabel("Profil", objectName="rowtitle"))
+        bar.addWidget(Info("Zestaw ustawień tego modelu, np. „Kodowanie” i „Długi kontekst”. Model wczytuje się "
+                           "z profilem wybranym tutaj albo na liście modeli."))
+        self.profile_list = Combo()
+        self.profile_list.activated.connect(self._chose)
+        bar.addWidget(self.profile_list, 1)
+        self.btn_new = QPushButton("+", objectName="iconbtn")
+        self.btn_new.setToolTip("Nowy profil (kopia bieżącego)")
+        self.btn_new.clicked.connect(lambda _=False: self.add_profile())
+        self.btn_rename = QPushButton("✎", objectName="iconbtn")
+        self.btn_rename.setToolTip("Zmień nazwę profilu")
+        self.btn_rename.clicked.connect(lambda _=False: self.rename())
+        self.btn_delete = QPushButton("", objectName="iconbtn")
+        self.btn_delete.setIcon(icon("trash"))
+        self.btn_delete.setToolTip("Usuń profil")
+        self.btn_delete.clicked.connect(lambda _=False: self.delete_profile())
+        for w in (self.btn_new, self.btn_rename, self.btn_delete):
+            bar.addWidget(w)
+        v.addLayout(bar)
+        self.name_edit = self._make(("name", "", "text", None))
+        self.name_edit.setPlaceholderText("Nazwa profilu")
+        self.name_edit.hide()
+        self.name_edit.editingFinished.connect(self._renamed)
+        v.addWidget(self.name_edit)
+        keep = QHBoxLayout()
+        keep.addWidget(self._make(("remember", "", "bool", None)))
+        self.widgets["remember"].setText("Zawsze wczytuj z tymi ustawieniami")
+        keep.addWidget(Info("Ustawienia wrócą same, nawet po usunięciu i ponownym dodaniu modelu."))
+        keep.addStretch(1)
+        v.addLayout(keep)
+        self.status = QLabel("", objectName="muted")
+        keep.addWidget(self.status)
         foot = QHBoxLayout()
-        foot.addWidget(self._make(("remember", "", "bool", None)))
-        self.widgets["remember"].setText("Zapamiętaj dla tego modelu")
-        foot.addWidget(Info("Ustawienia wrócą same, nawet po usunięciu i ponownym dodaniu modelu."))
-        foot.addStretch(1)
+        self.btn_load = QPushButton("Wczytaj model", objectName="primary")
+        self.btn_load.clicked.connect(lambda _=False: self._finish("load"))
+        self.btn_load.setVisible(bool(self.path))
+        self.btn_save = QPushButton("Zapisz")
+        self.btn_save.clicked.connect(lambda _=False: self._finish("save"))
         self.btn_reset = QPushButton("Resetuj wszystko")
         self.btn_reset.clicked.connect(lambda _=False: self._reset(
             [k for k in self.widgets if k not in ("name", "remember")], True))
-        cancel = QPushButton("Anuluj")
-        cancel.clicked.connect(self.reject)
-        self.btn_load = QPushButton("Zapisz i wczytaj")
-        self.btn_load.clicked.connect(lambda _=False: self._finish("load"))
-        self.btn_load.setVisible(bool(self.path))
-        save = QPushButton("Zapisz", objectName="primary")
-        save.clicked.connect(lambda _=False: self._finish("save"))
-        for w in (self.btn_reset, cancel, self.btn_load, save):
+        for w in (self.btn_load, self.btn_save, self.btn_reset):
             foot.addWidget(w)
-        cv.addLayout(foot)
-
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.addStretch(1)
-        lay.addWidget(card, 100)
-        lay.addStretch(1)
+        foot.addStretch(1)
+        v.addLayout(foot)
 
         self._fill(self.drafts[self.current])
         self._refresh_profile_list()
@@ -347,7 +355,6 @@ class ModelSettingsDialog(QDialog):
         form = self._page()
         self.memory_panel = MemoryPanel()
         form.addWidget(self.memory_panel)
-        self._row(form, "name", "Nazwa profilu", self._make(("name", "", "text", None)))
         self._row(form, "ctx", "Kontekst", self._make(CONTEXT_FIELD))
         titles = {"PAMIĘĆ": "PAMIĘĆ"}
         for title, specs in LOAD_GROUPS:
@@ -393,8 +400,35 @@ class ModelSettingsDialog(QDialog):
     def _refresh_profile_list(self):
         self.profile_list.clear()
         self.profile_list.addItems([p["name"] for p in self.drafts])
+        self.profile_list.insertSeparator(len(self.drafts))
+        self.profile_list.addItem("Ustawienia domyślne", "defaults")
         self.profile_list.setCurrentIndex(self.current)
         self.btn_delete.setEnabled(len(self.drafts) > 1)
+
+    def _chose(self, index: int):
+        if self.profile_list.itemData(index) == "defaults":
+            self.use_defaults()
+        else:
+            self.switch_profile(index)
+
+    def use_defaults(self):
+        """A profile holding the default values; it is created the first time it is asked for."""
+        index = next((i for i, p in enumerate(self.drafts) if p["name"] == "Domyślne"), None)
+        if index is None:
+            self.add_profile("Domyślne")
+            self._reset([k for k in self.widgets if k not in ("name", "remember")], True)
+        else:
+            self.switch_profile(index)
+
+    def rename(self):
+        self.name_edit.setVisible(self.name_edit.isHidden())
+        if not self.name_edit.isHidden():
+            self.name_edit.setFocus()
+            self.name_edit.selectAll()
+
+    def _renamed(self):
+        self.drafts[self.current] = self.collect_profile()
+        self._refresh_profile_list()
 
     def switch_profile(self, index: int):
         """Keep the edits of the shown profile and show another one."""
@@ -416,7 +450,6 @@ class ModelSettingsDialog(QDialog):
         self.current = len(self.drafts) - 1
         self._fill(copy_of)
         self._refresh_profile_list()
-        self.widgets["name"].setFocus()
 
     def delete_profile(self):
         if len(self.drafts) < 2:
@@ -471,7 +504,8 @@ class ModelSettingsDialog(QDialog):
 
     def _finish(self, mode):
         self.mode = mode
-        self.accept()
+        self.status.setText("Zapisano." if mode == "save" else "")
+        self.applied.emit(mode)
 
     def _budget_rows(self, form):
         ram = ram_gb()

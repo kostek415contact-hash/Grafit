@@ -10,7 +10,7 @@ from PyQt6.QtWidgets import (QAbstractSpinBox, QCheckBox, QComboBox, QFrame, QHB
 from .icons import icon
 
 CONTROL_WIDTH = 260
-LABEL_WIDTH = 250
+LABEL_WIDTH = 210
 
 
 class Switch(QCheckBox):

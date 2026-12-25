@@ -39,3 +39,5 @@
 - [x] 0.14.4: diagnostyka na jednej stronie w kartach (programy na karcie, hibernacja, pomiar profilu, statystyki)
 - [x] 0.14.5: ustawienia i profile należą do modelu (koło zębate w Centrum modeli, „Ustawienia modelu”),
       opis pod ⓘ przy każdej opcji, przywracanie domyślnej wartości
+- [x] 0.14.6: lista modeli jako panel przy polu czatu, wybór profilu przy każdym modelu, ustawienia
+      i profile w tym samym panelu (jak w Unslocie)

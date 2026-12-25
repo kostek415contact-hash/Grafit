@@ -41,8 +41,14 @@ def win(tmp_path, monkeypatch):
 
 
 def pick(w, start):
-    menu = w.model_menu()
-    next(a for a in menu.actions() if a.text().startswith(start)).trigger()
+    w.show_model_menu()
+    panel = w.model_panel
+    assert panel.isVisibleTo(w)
+    if start == "Zwolnij":
+        panel.btn_unload.click()
+    else:
+        next(r for r in panel.cards if r.name.startswith(start)).clicked.emit()
+    assert not panel.isVisibleTo(w)
 
 
 def loaded(w, name):

@@ -61,6 +61,25 @@ QMenu::item:selected { background: #333333; }
 #tasks { border: 1px solid #303030; border-radius: 14px; }
 QListWidget#sections { background: #212121; border-radius: 12px; padding: 6px; }
 QScrollArea { border: none; }
+#mpanel, #mpanel QWidget { background: #222222; }
+#mpanel { border: 1px solid #3a3a3a; border-radius: 16px; }
+#mpanel QLabel { background: transparent; }
+#mpanel QLineEdit, #mpanel QPlainTextEdit, #mpanel QSpinBox, #mpanel QDoubleSpinBox, #mpanel QComboBox {
+  background: #2b2b2b; }
+#mpanel #card, #mpanel #card QWidget { background: #272727; }
+#mpanel #mrow, #mpanel #mrow QWidget { background: #222222; }
+#mpanel #mrow { border-radius: 9px; border: 1px solid transparent; }
+#mpanel #mrow[active="true"] { border-color: #6f8fb0; }
+#mpanel QLabel#avatar { color: #ffffff; }
+#mpanel QLabel#quant { background: #303030; border-radius: 8px; padding: 2px 7px; font-size: 11px; }
+#mpanel QPushButton#profile { border: none; border-radius: 9px; padding: 3px 8px; color: #b8c7d8;
+  background: #2b2b2b; }
+#mpanel QPushButton#profile:hover { background: #333333; }
+#mpanel QPushButton#primary { background: #6f8fb0; }
+#mpanel QPushButton#info, #mpanel QPushButton#iconbtn { background: transparent; }
+#mpanel QPushButton#view:checked { background: #2f3a46; }
+#mpanel QLabel#rowtitle { font-weight: 600; }
+#mpanel #hline { background: #333333; }
 QToolTip { background: #0e0e0e; color: #eeeeee; border: 1px solid #454545; padding: 8px 10px; }
 QPushButton#info { border: none; background: transparent; color: #7f8a96; padding: 0 3px; border-radius: 9px; }
 QPushButton#info:hover { color: #9db6d0; background: #2d2d2d; }

@@ -59,19 +59,54 @@ def test_every_setting_is_explained_and_can_be_reset(tmp_path):
     assert d.widgets["temperature"].value() == DEFAULT_PROFILE["temperature"] and row.reset.isHidden()
 
 
-def test_cancel_and_save_from_the_window(tmp_path):
+def test_cancel_and_save_in_the_panel(tmp_path):
     cfg = Config(tmp_path / "c.json")
     cfg.data["check_updates"] = False
     win = MainWindow(cfg, SessionStore(tmp_path / "s"))
+    panel = win.model_panel
     win.open_model_settings("")
-    win.page_widget.widgets["ctx"].setValue(2048)
-    win.page_widget.reject()
-    assert win.profile()["ctx"] == DEFAULT_PROFILE["ctx"]
+    panel.settings.widgets["ctx"].setValue(2048)
+    panel.settings.reject()                            # back to the list, nothing stored
+    assert panel.settings is None and win.profile()["ctx"] == DEFAULT_PROFILE["ctx"]
     win.open_model_settings("")
-    win.page_widget.add_profile("Szybki")
-    win.page_widget._finish("save")
-    assert win.page is None and win.profile()["name"] == "Szybki" and win.profile_box.count() == 2
+    panel.settings.add_profile("Szybki")
+    panel.settings._finish("save")
+    assert panel.settings is not None and panel.settings.status.text() == "Zapisano."
+    assert win.profile()["name"] == "Szybki" and win.profile_box.count() == 2
     win.profile_box.setCurrentIndex(0)
     assert win.profile()["name"] == "Kodowanie"
+    panel.close_panel()
+    assert panel.isHidden() and panel.settings is None
+    win.close()
+    app.processEvents()
+
+
+def test_the_list_offers_each_models_profiles(tmp_path, monkeypatch):
+    models = tmp_path / "models"
+    models.mkdir()
+    (models / "alpha.gguf").write_bytes(b"x")
+    path = str(models / "alpha.gguf")
+    monkeypatch.setattr("grafit.discovery.MIN_MODEL_BYTES", 1)
+    monkeypatch.setattr("grafit.discovery.default_model_roots", lambda d: [models])
+    cfg = Config(tmp_path / "c.json")
+    cfg.data["check_updates"] = False
+    cfg.select_model(path)
+    long = dict(cfg.active_profile(), name="Długi", ctx=65536)
+    cfg.profiles.append(long)
+    win = MainWindow(cfg, SessionStore(tmp_path / "s"))
+    loads = []
+    win.load_model = lambda p, reload=False: loads.append((p, reload))
+    win.show_model_menu()
+    row = win.model_panel.cards[0]
+    assert row.own == ["Kodowanie", "Długi"] and row.profile.text().startswith("Kodowanie")
+    menu = win.model_panel.profile_menu(path)
+    next(a for a in menu.actions() if a.text() == "Długi").trigger()
+    assert win.profile()["name"] == "Długi" and loads == [(path, False)]
+    win.open_model_settings(path)
+    d = win.model_panel.settings
+    d.profile_list.activated.emit(d.profile_list.count() - 1)      # "Ustawienia domyślne"
+    assert d.widgets["name"].text() == "Domyślne" and d.widgets["ctx"].value() == DEFAULT_PROFILE["ctx"]
+    d._finish("load")
+    assert win.profile()["name"] == "Domyślne" and win.model_panel.isHidden()
     win.close()
     app.processEvents()
