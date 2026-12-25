@@ -9,6 +9,7 @@ from PyQt6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBox,
                              QVBoxLayout, QWidget)
 
 from . import budget, discovery, estimate, gguf
+from .appearance import AppearancePanel
 from .config import DEFAULT_PROFILE
 from .discovery import SPLIT_RE
 from .icons import icon
@@ -655,6 +656,8 @@ class SettingsDialog(QDialog):
         f0.addRow(UpdatePanel(cfg))
         tabs.addTab(app_tab, "Ogólne", "settings", "Preferencje całej aplikacji.")
         tabs.addTab(ContextPanel(cfg), "Kontekst", "logs", "Co dzieje się, gdy czat robi się długi.")
+        self.appearance = AppearancePanel(cfg, getattr(parent, "apply_theme", None))
+        tabs.addTab(self.appearance, "Wygląd", "image", "Motyw, kolory i widok czatu.")
         tabs.addGroup("Agent i połączenia")
         tabs.addTab(ToolsPanel(cfg), "Narzędzia", "folder", "Programy, z których korzysta Grafit.")
         tabs.addTab(InternetPanel(cfg), "Internet", "search", "Dostęp modelu do sieci.")

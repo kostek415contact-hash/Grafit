@@ -1,0 +1,279 @@
+"""The chat as HTML. Each answer shows what the model thought, which tools and plugins it used, where,
+and what it changed; every such block folds behind an arrow."""
+import difflib
+import html
+import json
+from pathlib import Path
+
+from PyQt6.QtCore import QUrl
+
+from . import web
+from .textfmt import md_to_html
+from .theme import c
+from .tools import describe_call
+
+EDIT_TOOLS = ("edit_file", "create_file")
+AUTO_OPEN = 6              # a longer list of steps folds by itself once the answer is finished
+DETAIL_LINES = 25
+DIFF_LINES = 80
+
+
+def args_of(call: dict) -> dict:
+    try:
+        args = json.loads(call["function"]["arguments"] or "{}")
+    except ValueError:
+        return {}
+    return args if isinstance(args, dict) else {}
+
+
+def diff_of(name: str, args: dict) -> list:
+    """Changed lines of an edit, built from what the model asked for (kept with the chat)."""
+    if name == "create_file":
+        return ["+" + line for line in str(args.get("content", "")).splitlines()]
+    old, new = str(args.get("old_str", "")).splitlines(), str(args.get("new_str", "")).splitlines()
+    return [line for line in list(difflib.unified_diff(old, new, lineterm="", n=2))[2:]
+            if not line.startswith("@@")]
+
+
+def plural(n: int, one: str, few: str, many: str) -> str:
+    if n == 1:
+        word = one
+    elif 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
+        word = few
+    else:
+        word = many
+    return "%d %s" % (n, word)
+
+
+def used_line(calls: list) -> str:
+    """One line saying which tools and plugins an answer used."""
+    names = [call["function"]["name"] for call in calls]
+    out = []
+    for label, group, forms in (("czytał", ("read_file", "read_log", "api_summary"), ("plik", "pliki", "plików")),
+                                ("szukał", ("search",), ("raz", "razy", "razy")),
+                                ("listował", ("list_dir",), ("folder", "foldery", "folderów")),
+                                ("zmieniał", EDIT_TOOLS, ("plik", "pliki", "plików")),
+                                ("internet", tuple(web.NAMES), ("raz", "razy", "razy"))):
+        hits = [call for call in calls if call["function"]["name"] in group]
+        if hits:
+            n = len({args_of(x).get("path", "") for x in hits}) if forms[0] == "plik" else len(hits)
+            out.append("%s %s" % (label, plural(n, *forms)))
+    skills = [str(args_of(x).get("name", "")) for x in calls if x["function"]["name"] == "use_skill"]
+    if skills:
+        out.append("plugin: %s" % ", ".join(dict.fromkeys(skills)))
+    if "update_tasks" in names:
+        out.append("lista zadań")
+    return " · ".join(out)
+
+
+class ChatView:
+    def __init__(self, session, opened: dict, live: bool, awaiting: str, mode: str = "auto",
+                 thinking: bool = False):
+        self.session, self.opened = session, opened
+        self.live, self.awaiting = live, awaiting          # awaiting: id of the edit waiting for a decision
+        self.mode, self.thinking = mode, thinking
+
+    # ---------- pieces
+    def is_open(self, key: str, default: bool) -> bool:
+        return self.opened.get(key, default)
+
+    def arrow(self, key: str, opened: bool, label: str, css: str = "head") -> str:
+        return '<a class="%s" href="open:%s:%d">%s&nbsp; %s</a>' % (css, key, not opened,
+                                                                    "▾" if opened else "▸", label)
+
+    @staticmethod
+    def card(inner: str, color: str = "#222222") -> str:
+        return ('<table width="100%%" cellspacing="0" cellpadding="8" style="margin-top:4px; margin-bottom:4px">'
+                '<tr><td bgcolor="%s">%s</td></tr></table>' % (c(color), inner))
+
+    def status(self, call: dict) -> str:
+        res = self.session.tool_result_for(call["id"])
+        if res:
+            return res.get("ui", "")
+        return "czeka na decyzję" if self.awaiting == call["id"] else "…"
+
+    def mark(self, status: str) -> str:
+        bad = status.startswith(("błąd", "ZABLOKOWANE", "odrzucono", "odmow", "odmów", "pętla", "domena"))
+        color = "#d4a5a5" if bad else "#e3c58a" if status in ("…", "czeka na decyzję") else "#8fb89a"
+        return '<span style="color:%s">%s</span>' % (c(color), html.escape(status))
+
+    def thought(self, i: int, text: str, live: bool) -> str:
+        key = "t%d" % i
+        opened = self.is_open(key, live or self.thinking)
+        label = "✻ Myśli teraz…" if live else "✻ Myślenie (%d znaków)" % len(text)
+        out = '<div class="row">%s</div>' % self.arrow(key, opened, label)
+        if opened:
+            tail = text[-(900 if live else 6000):]
+            out += '<div class="think">%s%s</div>' % ("…" if len(tail) < len(text) else "",
+                                                      html.escape(tail).replace("\n", "<br>"))
+        return out
+
+    def step(self, call: dict) -> str:
+        name, args = call["function"]["name"], args_of(call)
+        key = "s" + call["id"]
+        opened = self.is_open(key, False)
+        if name == "use_skill":
+            what = "◆ plugin (skill) %s" % args.get("name", "")
+        elif name in web.NAMES:
+            what = "⊕ internet: %s" % (args.get("query") or args.get("url") or name)
+        elif name in EDIT_TOOLS:
+            what = "✎ " + describe_call(name, args)
+        elif name == "search":
+            what = "⌕ " + describe_call(name, args)
+        else:
+            what = "▪ " + describe_call(name, args)
+        out = '<div class="row">%s <span class="dim">·</span> %s</div>' % (
+            self.arrow(key, opened, html.escape(what), "step"), self.mark(self.status(call)))
+        if opened:
+            res = self.session.tool_result_for(call["id"])
+            lines = res.get("content", "").splitlines() if res else []
+            more = "\n… (jeszcze %s)" % plural(len(lines) - DETAIL_LINES, "wiersz", "wiersze", "wierszy") \
+                if len(lines) > DETAIL_LINES else ""
+            out += '<pre class="code">%s</pre>' % html.escape(
+                "\n".join(lines[:DETAIL_LINES])[:4000] + more if res else "Jeszcze bez wyniku.")
+        return out
+
+    def work(self, i: int, items: list) -> str:
+        """Thinking and tool steps between two pieces of text."""
+        calls = [x for kind, x in items if kind == "call"]
+        if not calls:
+            return self.card("".join(self.thought(*x) for _, x in items))
+        key = "g%d" % i
+        running = self.live and any(not self.session.tool_result_for(x["id"]) for x in calls) \
+            or any(kind == "think" and x[2] for kind, x in items)
+        default = {"open": True, "closed": False}.get(self.mode, running or len(calls) <= AUTO_OPEN)
+        opened = self.is_open(key, default)
+        inner = '<div>%s <span class="dim">· %s</span></div>' % (
+            self.arrow(key, opened, "⚙ Praca: %s" % plural(len(calls), "krok", "kroki", "kroków"), "title"),
+            html.escape(used_line(calls)))
+        if opened:
+            inner += "".join(self.step(x) if kind == "call" else self.thought(*x) for kind, x in items)
+        return self.card(inner)
+
+    def changes(self, i: int, calls: list) -> str:
+        key = "f%d" % i
+        opened = self.is_open(key, True)
+        rows, plus, minus = [], 0, 0
+        for call in calls:
+            name, args = call["function"]["name"], args_of(call)
+            diff = diff_of(name, args)
+            add = sum(line.startswith("+") for line in diff)
+            cut = sum(line.startswith("-") for line in diff)
+            status = self.status(call)
+            if status in ("zapisano", "zatwierdzono", "czeka na decyzję"):
+                plus, minus = plus + add, minus + cut
+            rkey = "d" + call["id"]
+            shown = self.is_open(rkey, self.awaiting == call["id"])
+            row = ('<div class="row">%s &nbsp;<span style="color:%s">+%d</span> <span style="color:%s">−%d</span>'
+                   ' <span class="dim">·</span> %s <span class="dim">·</span> <a href="edit:%s">w panelu</a></div>' % (
+                       self.arrow(rkey, shown, html.escape(str(args.get("path", "?"))), "step"),
+                       c("#8fb89a"), add, c("#d4a5a5"), cut, self.mark(status), call["id"]))
+            if shown:
+                out = []
+                for line in diff[:DIFF_LINES]:
+                    color, back = (("#a6cdb0", "#26372d") if line.startswith("+") else
+                                   ("#d4a5a5", "#3a2a2e") if line.startswith("-") else ("#8b95a1", None))
+                    out.append('<span style="color:%s%s">%s</span>' % (
+                        c(color), ";background-color:" + c(back) if back else "", html.escape(line) or " "))
+                if len(diff) > DIFF_LINES:
+                    out.append("… reszta w panelu")
+                row += '<pre class="code">%s</pre>' % "\n".join(out)
+            rows.append(row)
+        files = len({args_of(x).get("path", "") for x in calls})
+        head = self.arrow(key, opened, "✎ Zmiany: %s" % plural(files, "plik", "pliki", "plików"), "title")
+        inner = '<div>%s &nbsp;<span style="color:%s">+%d</span> <span style="color:%s">−%d</span></div>' % (
+            head, c("#8fb89a"), plus, c("#d4a5a5"), minus)
+        return self.card(inner + ("".join(rows) if opened else ""), "#252a30")
+
+    # ---------- whole chat
+    def turn(self, start: int, msgs: list) -> str:
+        """All assistant steps that answer one request."""
+        out = ['<div class="who">Grafit</div>']
+        work, work_at, edits = [], start, []
+
+        def flush():
+            if work:
+                out.append(self.work(work_at, work))
+                work.clear()
+        total = len(self.session.messages)
+        for i, m in msgs:
+            live = self.live and i == total - 1
+            if m.get("reasoning"):
+                if not work:
+                    work_at = i
+                work.append(("think", (i, m["reasoning"], live and not m.get("content"))))
+            if m.get("content"):
+                flush()
+                out.append('<div class="a">%s%s</div>' % (md_to_html(m["content"]), " ▍" if live else ""))
+            for call in m.get("tool_calls") or []:
+                if not work:
+                    work_at = i
+                work.append(("call", call))
+                if call["function"]["name"] in EDIT_TOOLS:
+                    edits.append(call)
+            if m.get("partial") and not self.live:
+                out.append('<div class="note">[odpowiedź przerwana]</div>')
+        flush()
+        if edits:
+            out.append(self.changes(start, edits))
+        return "".join(out)
+
+    def activity(self) -> str:
+        """What is happening right now."""
+        last = self.session.messages[-1]
+        if self.awaiting:
+            text = "Czeka na Twoją decyzję: zmiana w prawym panelu"
+        elif not self.live:
+            return ""
+        elif last.get("content"):
+            text = "Pisze odpowiedź…"
+        elif last.get("reasoning"):
+            text = "Myśli…"
+        else:
+            text = "Przetwarzam prompt…"
+        return '<div class="now">● %s</div>' % text
+
+    def html(self) -> str:
+        msgs = self.session.messages
+        parts, turn = [], []
+        summary = self.session.data.get("summary")
+
+        def close():
+            if turn:
+                parts.append(self.turn(turn[0][0], turn))
+                turn.clear()
+        for i, m in enumerate(msgs):
+            if summary and i == summary["upto"]:
+                close()
+                shown = self.is_open("summary", False)
+                parts.append('<div class="row">── starsza część streszczona dla modelu · <a href="open:summary:%d">%s</a>'
+                             ' · <a href="uncompact">cofnij</a> ──</div>' % (not shown, "ukryj" if shown else "pokaż"))
+                if shown:
+                    parts.append('<div class="think">%s</div>' % md_to_html(summary["text"]))
+            role = m["role"]
+            if role == "assistant":
+                turn.append((i, m))
+                continue
+            if role == "tool":
+                continue
+            close()
+            if role == "note":
+                img = ('<br><img src="%s" width="480">' % QUrl.fromLocalFile(m["image"]).toString()
+                       if m.get("image") and Path(m["image"]).is_file() else "")
+                parts.append('<div class="a">%s%s</div>' % (md_to_html(m["content"]), img))
+            elif m.get("auto"):
+                key = "u%d" % i
+                shown = self.is_open(key, False)
+                parts.append('<div class="row">%s</div>' % self.arrow(key, shown, html.escape(m["auto"])))
+                if shown:
+                    parts.append('<div class="think">%s</div>' % md_to_html(m["content"]))
+            else:
+                chips = "".join('<br><span class="note">%s %s</span>' %
+                                ("◆" if f.startswith("komenda ") else "+", html.escape(f))
+                                for f in m.get("files", []))
+                parts.append('<table width="100%%" cellspacing="0" cellpadding="10" style="margin-top:10px">'
+                             '<tr><td width="24%%"></td><td bgcolor="%s">%s%s</td></tr></table>' %
+                             (c("#2a2a2a"), md_to_html(m.get("display") or m["content"]), chips))
+        close()
+        parts.append(self.activity())
+        return "".join(parts)

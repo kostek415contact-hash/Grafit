@@ -1,6 +1,8 @@
 """Small line icons drawn with QPainter (no image files needed)."""
 from PyQt6.QtCore import QPointF, QRectF, Qt
-from PyQt6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
+from PyQt6.QtGui import QColor, QIcon, QIconEngine, QPainter, QPainterPath, QPen, QPixmap
+
+from . import theme
 
 _P = {
     "new": [[(10, 4), (4, 4), (4, 20), (20, 20), (20, 14)], [(9, 15), (10, 11), (18, 3), (21, 6), (13, 14), (9, 15)]],
@@ -17,7 +19,7 @@ _P = {
 }
 
 
-def icon(name: str, color: str = "#d6d6d6", size: int = 18) -> QIcon:
+def _draw(name: str, color: str, size: int) -> QPixmap:
     pm = QPixmap(size * 2, size * 2)
     pm.fill(Qt.GlobalColor.transparent)
     p = QPainter(pm)
@@ -39,4 +41,36 @@ def icon(name: str, color: str = "#d6d6d6", size: int = 18) -> QIcon:
             path.lineTo(QPointF(*pt))
         p.drawPath(path)
     p.end()
-    return QIcon(pm)
+    return pm
+
+
+class _Themed(QIconEngine):
+    """Draws the icon when it is shown, so it follows the current theme."""
+
+    def __init__(self, name: str, color: str, size: int):
+        super().__init__()
+        self.args = name, color, size
+
+    def pixmap(self, wanted, mode, state):
+        name, color, size = self.args
+        pm = _draw(name, theme.c(color), size).scaled(wanted, Qt.AspectRatioMode.KeepAspectRatio,
+                                                      Qt.TransformationMode.SmoothTransformation)
+        if mode == QIcon.Mode.Disabled:
+            faded = QPixmap(pm.size())
+            faded.fill(Qt.GlobalColor.transparent)
+            p = QPainter(faded)
+            p.setOpacity(.4)
+            p.drawPixmap(0, 0, pm)
+            p.end()
+            return faded
+        return pm
+
+    def paint(self, painter, rect, mode, state):
+        painter.drawPixmap(rect, self.pixmap(rect.size() * 2, mode, state))
+
+    def clone(self):
+        return _Themed(*self.args)
+
+
+def icon(name: str, color: str = "#d6d6d6", size: int = 18) -> QIcon:
+    return QIcon(_Themed(name, color, size))

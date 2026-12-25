@@ -41,3 +41,5 @@
       opis pod ⓘ przy każdej opcji, przywracanie domyślnej wartości
 - [x] 0.14.6: lista modeli jako panel przy polu czatu, wybór profilu przy każdym modelu, ustawienia
       i profile w tym samym panelu (jak w Unslocie)
+- [x] 0.14.7: motywy (Ustawienia → Wygląd), czytelniejszy czat: myślenie, kroki pracy, pluginy i zmiany
+      w plikach w blokach zwijanych strzałką

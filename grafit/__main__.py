@@ -2,10 +2,10 @@ import sys
 
 from PyQt6.QtWidgets import QApplication
 
+from . import theme
 from .config import Config
 from .main_window import MainWindow
 from .sessions import SessionStore
-from .theme import QSS
 
 
 def main() -> int:
@@ -13,8 +13,10 @@ def main() -> int:
     app.setApplicationName("Grafit")
     app.setDesktopFileName("grafit")
     app.setStyle("Fusion")
-    app.setStyleSheet(QSS)
-    win = MainWindow(Config(), SessionStore())
+    cfg = Config()
+    theme.use(cfg.data.get("theme"))
+    app.setStyleSheet(theme.stylesheet())
+    win = MainWindow(cfg, SessionStore())
     win.show()
     win.start_tray()
     if len(sys.argv) > 1:

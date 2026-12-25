@@ -7,6 +7,7 @@ from PyQt6.QtWidgets import (QAbstractSpinBox, QCheckBox, QComboBox, QFrame, QHB
                              QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QStackedWidget,
                              QToolTip, QVBoxLayout, QWidget)
 
+from . import theme
 from .icons import icon
 
 CONTROL_WIDTH = 260
@@ -33,16 +34,16 @@ class Switch(QCheckBox):
         on, live = self.isChecked(), self.isEnabled()
         y = (self.height() - self.H) / 2
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(("#6f8fb0" if on else "#3a3a3a") if live else "#2e2e2e"))
+        p.setBrush(QColor(theme.c(("#6f8fb0" if on else "#3a3a3a") if live else "#2e2e2e")))
         p.drawRoundedRect(QRectF(0, y, self.W, self.H), self.H / 2, self.H / 2)
-        p.setBrush(QColor("#f0f0f0" if live else "#777777"))
+        p.setBrush(QColor(theme.c("#f0f0f0" if live else "#777777")))
         p.drawEllipse(QRectF(self.W - self.H + 2 if on else 2, y + 2, self.H - 4, self.H - 4))
         if self.hasFocus():
             p.setBrush(Qt.BrushStyle.NoBrush)
-            p.setPen(QColor("#9db6d0"))
+            p.setPen(QColor(theme.c("#9db6d0")))
             p.drawRoundedRect(QRectF(0.5, y + 0.5, self.W - 1, self.H - 1), self.H / 2, self.H / 2)
         if self.text():
-            p.setPen(QColor("#e4e4e4" if live else "#666666"))
+            p.setPen(QColor(theme.c("#e4e4e4" if live else "#666666")))
             p.drawText(self.rect().adjusted(self.W + 10, 0, 0, 0), Qt.AlignmentFlag.AlignVCenter, self.text())
 
 
@@ -53,7 +54,7 @@ class Combo(QComboBox):
         super().paintEvent(e)
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setPen(QPen(QColor("#b8b8b8" if self.isEnabled() else "#666666"), 1.6))
+        p.setPen(QPen(QColor(theme.c("#b8b8b8" if self.isEnabled() else "#666666")), 1.6))
         x, y = self.width() - 15, self.height() / 2
         p.drawPolyline(QPolygonF([QPointF(x - 4, y - 2), QPointF(x, y + 2), QPointF(x + 4, y - 2)]))
 

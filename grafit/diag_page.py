@@ -8,6 +8,7 @@ from PyQt6.QtWidgets import (QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, 
                              QScrollArea, QVBoxLayout, QWidget)
 
 from . import diagnostics
+from . import theme
 from .monitor import ACCENT, Bar, _card, _label
 from .rows import SettingRow, Switch
 
@@ -35,9 +36,9 @@ class Days(QWidget):
             x = i * step + step * 0.2
             h = max(2.0, (floor - 4) * v / top)
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(ACCENT if v else "#303030"))
+            p.setBrush(QColor(theme.c(ACCENT if v else "#303030")))
             p.drawRoundedRect(QRectF(x, floor - h, step * 0.6, h), 3, 3)
-            p.setPen(QColor("#8f8f8f"))
+            p.setPen(QColor(theme.c("#8f8f8f")))
             p.drawText(QRectF(i * step, floor + 2, step, 16), Qt.AlignmentFlag.AlignCenter,
                        str((today - timedelta(days=n - 1 - i)).day))
 
@@ -217,7 +218,7 @@ class DiagnosticsPage(QDialog):
             self.bench_table.setText("Brak pomiarów.")
             return
         heads = ("Profil", "Kontekst", "Prompt tok/s", "Odpowiedź tok/s", "Pierwszy token", "VRAM GB", "Data")
-        head = "".join("<td style='color:#8f8f8f'>%s</td>" % h for h in heads)
+        head = "".join("<td style='color:%s'>%s</td>" % (theme.c("#8f8f8f"), h) for h in heads)
         body = "".join("<tr>%s</tr>" % "".join("<td>%s</td>" % c for c in (
             html.escape(str(r["profile"])[:30]), r["ctx"] or "auto", "%.1f" % r["prompt_tps"], "%.1f" % r["gen_tps"],
             "%.2f s" % r["first_token_s"], r.get("vram") or "—", html.escape(str(r.get("date", "")))))

@@ -10,7 +10,7 @@ import sys
 import time
 from pathlib import Path
 
-from PyQt6.QtCore import QProcess, QSize, QTimer, QUrl, Qt, pyqtSignal
+from PyQt6.QtCore import QProcess, QSize, QTimer, Qt, pyqtSignal
 from PyQt6.QtWidgets import (QApplication, QComboBox, QFrame, QHBoxLayout, QLabel, QListWidget, QLineEdit, QListWidgetItem,
                              QMainWindow, QPlainTextEdit, QPushButton, QSplitter,
                              QStackedWidget, QTextBrowser, QVBoxLayout, QWidget)
@@ -37,9 +37,9 @@ from .project import Project, ToolError, is_unity
 from .project_dialog import ProjectDialog
 from .sessions import Session, SessionStore
 from .sysinfo import GpuPoller, ram_gb
-from .textfmt import md_to_html
-from .theme import CHAT_CSS
-from .tools import PendingEdit, ToolBox, describe_call
+from . import theme
+from .chatview import ChatView
+from .tools import PendingEdit, ToolBox
 
 STATE_TEXT = {srv.STOPPED: "Zatrzymany", srv.LOADING: "Ładowanie modelu…", srv.READY: "Gotowy",
               srv.STOPPING: "Zatrzymywanie…", srv.ERROR: "Błąd"}
@@ -93,7 +93,7 @@ class MainWindow(QMainWindow):
         self.launched_vision = False
         self.spawn = QProcess.startDetached
         self.load_after_stop = False  # another model was picked while one was loaded
-        self.think_open = set()
+        self.chat_open = {}          # blocks of the chat the user folded or unfolded
         self.page = None             # settings / models / project / logs shown instead of the chat
         self.page_widget = None
         self.run_changed = False     # code changed since the last test/build offer
@@ -138,6 +138,7 @@ class MainWindow(QMainWindow):
         self.logs = None
         self.server = srv.LlamaServer(self)
         self.server.state_changed.connect(self.on_state)
+        theme.use(cfg.data.get("theme"))         # the style sheet itself is applied at start, in __main__
         self._build_ui()
 
         self.watch_timer = QTimer(self, interval=8000)
@@ -230,7 +231,7 @@ class MainWindow(QMainWindow):
         self.chat.setFrameShape(QFrame.Shape.NoFrame)
         self.chat.setOpenLinks(False)
         self.chat.anchorClicked.connect(self._link)
-        self.chat.document().setDefaultStyleSheet(CHAT_CSS)
+        self.chat.document().setDefaultStyleSheet(theme.chat_css())
         c.addWidget(self.chat, 100)
 
         column = QWidget()
@@ -860,6 +861,7 @@ class MainWindow(QMainWindow):
 
         def done(result):
             if not (result and d.mode):
+                d.appearance.revert()                  # the preview was only a preview
                 return
             self.cfg.data["server_binary"] = d.binary_path()
             self.cfg.save()
@@ -1032,7 +1034,7 @@ class MainWindow(QMainWindow):
             return
         pct = 100 * self.ctx_used / n_ctx
         self.lbl_ctx.setText("kontekst %.1fk / %.1fk (%d%%)" % (self.ctx_used / 1000, n_ctx / 1000, pct))
-        self.lbl_ctx.setStyleSheet("color:#e3c58a" if pct >= 80 else "")
+        self.lbl_ctx.setStyleSheet("color:" + theme.c("#e3c58a") if pct >= 80 else "")
 
     def open_library(self):
         if self.busy:
@@ -1866,14 +1868,14 @@ class MainWindow(QMainWindow):
             for line in e.diff.splitlines():
                 esc = html.escape(line)
                 if line.startswith("+") and not line.startswith("+++"):
-                    out.append('<span style="color:#a6cdb0;background-color:#26372d">%s</span>' % esc)
+                    out.append('<span style="color:%s;background-color:%s">%s</span>' % (theme.c("#a6cdb0"), theme.c("#26372d"), esc))
                 elif line.startswith("-") and not line.startswith("---"):
-                    out.append('<span style="color:#d4a5a5;background-color:#3a2a2e">%s</span>' % esc)
+                    out.append('<span style="color:%s;background-color:%s">%s</span>' % (theme.c("#d4a5a5"), theme.c("#3a2a2e"), esc))
                 elif line.startswith("@@"):
-                    out.append('<span style="color:#9db6d0">%s</span>' % esc)
+                    out.append('<span style="color:%s">%s</span>' % (theme.c("#9db6d0"), esc))
                 else:
-                    out.append('<span style="color:#8b95a1">%s</span>' % esc)
-            note = '<p style="color:#e3c58a">%s</p>' % html.escape(e.note) if e.note else ""
+                    out.append('<span style="color:%s">%s</span>' % (theme.c("#8b95a1"), esc))
+            note = '<p style="color:%s">%s</p>' % (theme.c("#e3c58a"), html.escape(e.note)) if e.note else ""
             self.diff.setHtml(note + '<pre style="font-family:monospace;font-size:12px">%s</pre>' % "\n".join(out))
         self._update_edit_buttons()
 
@@ -2206,13 +2208,21 @@ class MainWindow(QMainWindow):
             self._save_now()
             self.render()
             self._update_buttons()
-        elif s == "summary":
-            self.think_open ^= {-1}
+        elif s.startswith("open:"):                      # an arrow: fold or unfold a block
+            _, key, state = s.split(":")
+            self.chat_open[key] = state == "1"
+            bar = self.chat.verticalScrollBar()
+            keep = bar.value()
             self.render()
-        elif s.startswith("think:"):
-            i = int(s[6:])
-            self.think_open ^= {i}
-            self.render()
+            bar.setValue(keep)                           # stay where the user clicked
+        elif s.startswith("edit:"):
+            self.changes.show_tab(sidepanel.CHANGES)
+            self.changes.setVisible(True)
+            e = next((e for e in self.edits if e.call_id == s[5:]), None)
+            if e:
+                self._refresh_edit_list(select=e)
+            else:
+                self.lbl_stats.setText("Ta zmiana jest z wcześniejszego uruchomienia; różnicę widać w czacie.")
 
     def _tick(self):
         if self.worker:
@@ -2233,19 +2243,6 @@ class MainWindow(QMainWindow):
         self.btn_cont.setVisible(self.btn_cont.isEnabled())
         self._update_edit_buttons()
 
-    def _call_line(self, tc) -> str:
-        fn = tc["function"]
-        try:
-            args = json.loads(fn["arguments"] or "{}")
-        except ValueError:
-            args = {}
-        if not isinstance(args, dict):
-            args = {}
-        res = self.session.tool_result_for(tc["id"])
-        status = res["ui"] if res else ("czeka na decyzję" if self.awaiting and self.awaiting[0]["id"] == tc["id"] else "…")
-        return '<div class="tool">▸ %s <span class="note">· %s</span></div>' % (
-            html.escape(describe_call(fn["name"], args)), html.escape(status))
-
     def render(self):
         bar = self.chat.verticalScrollBar()
         at_bottom = bar.value() >= bar.maximum() - 4
@@ -2259,60 +2256,22 @@ class MainWindow(QMainWindow):
             self.greeting.setText(hello if not self.project else "Co robimy w projekcie %s?" % self.project.name)
             return
         self._set_empty(False)
-        msgs = self.session.messages
-        parts = []
-        summary = self.session.data.get("summary")
-        for i, m in enumerate(msgs):
-            if summary and i == summary["upto"]:
-                shown = -1 in self.think_open
-                parts.append('<div class="tool">── starsza część streszczona dla modelu · <a href="summary">%s</a>'
-                             ' · <a href="uncompact">cofnij</a> ──</div>' % ("ukryj" if shown else "pokaż"))
-                if shown:
-                    parts.append('<div class="think">%s</div>' % md_to_html(summary["text"]))
-            if m["role"] == "tool":
-                continue
-            if m["role"] == "note":
-                img = ('<br><img src="%s" width="480">' % QUrl.fromLocalFile(m["image"]).toString()
-                       if m.get("image") and Path(m["image"]).is_file() else "")
-                parts.append('<div class="a">%s%s</div>' % (md_to_html(m["content"]), img))
-                continue
-            if m["role"] == "user":
-                if m.get("auto"):
-                    shown = i in self.think_open
-                    parts.append('<div class="tool">▸ %s · <a href="think:%d">%s</a></div>' %
-                                 (html.escape(m["auto"]), i, "ukryj" if shown else "pokaż"))
-                    if shown:
-                        parts.append('<div class="think">%s</div>' % md_to_html(m["content"]))
-                    continue
-                parts.append('<table width="100%%" cellspacing="0" cellpadding="10"><tr><td width="24%%"></td>'
-                             '<td bgcolor="#2a2a2a">%s%s</td></tr></table>' %
-                             (md_to_html(m.get("display") or m["content"]),
-                              "".join('<br><span class="note">+ %s</span>' % html.escape(f) for f in m.get("files", []))))
-                continue
-            last = i == len(msgs) - 1
-            live = last and bool(self.worker)
-            think = ""
-            if m.get("reasoning"):
-                if i in self.think_open:
-                    think = ('<div class="think">%s<br><a href="think:%d">ukryj myślenie</a></div>' %
-                             (html.escape(m["reasoning"][-3000:]).replace("\n", "<br>"), i))
-                else:
-                    think = ('<div class="think">myślenie (%d znaków) · <a href="think:%d">pokaż</a></div>' %
-                             (len(m["reasoning"]), i))
-            body = md_to_html(m.get("content", ""))
-            cursor = " ▍" if live else ""
-            if not m.get("content") and live and not m.get("reasoning"):
-                cursor = '<span class="note"> przetwarzam prompt…</span>'
-            tools = "".join(self._call_line(tc) for tc in m.get("tool_calls") or [])
-            note = ""
-            if m.get("partial") and not live:
-                note = '<br><span class="note">[odpowiedź przerwana]</span>'
-            # one heading per answer, not per tool step
-            prev = next((x for x in reversed(msgs[:i]) if x["role"] != "tool"), None)
-            who = "" if prev and prev["role"] == "assistant" else '<span class="who">Grafit</span><br>'
-            parts.append('<div class="a">%s%s%s%s%s%s</div>' % (who, think, body, cursor, tools, note))
-        self.chat.setHtml("".join(parts))
+        opts = self.cfg.data.get("chat") or {}
+        view = ChatView(self.session, self.chat_open, bool(self.worker),
+                        self.awaiting[0]["id"] if self.awaiting else "",
+                        opts.get("steps", "auto"), bool(opts.get("thinking", False)))
+        self.chat.setHtml(view.html())
         bar.setValue(bar.maximum() if at_bottom else old)
+
+    def apply_theme(self, settings: dict):
+        """Repaint the whole window in the given theme."""
+        theme.use(settings)
+        app = QApplication.instance()
+        app.setStyleSheet(theme.stylesheet())
+        self.chat.document().setDefaultStyleSheet(theme.chat_css())
+        self.render()
+        self._refresh_edit_list()
+        self.update()
 
     # ---------- lifecycle
     def closeEvent(self, e):

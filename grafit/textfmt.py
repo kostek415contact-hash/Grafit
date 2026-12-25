@@ -7,6 +7,8 @@ _FENCE = re.compile(r"```[^\n]*\n.*?(?:```|\Z)", re.S)
 
 def _inline(t: str) -> str:
     t = html.escape(t)
+    t = re.sub(r"(?m)^#{1,6} +(.+)$", r"<b>\1</b>", t)
+    t = re.sub(r"(?m)^( *)[-*] +", lambda m: "&nbsp;" * (2 + len(m.group(1))) + "• ", t)
     t = re.sub(r"`([^`\n]+)`", r"<code>\1</code>", t)
     t = re.sub(r"\*\*([^*\n]+)\*\*", r"<b>\1</b>", t)
     return t.replace("\n", "<br>")

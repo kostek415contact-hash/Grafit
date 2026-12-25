@@ -9,7 +9,7 @@ from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PyQt6.QtWidgets import (QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea,
                              QVBoxLayout, QWidget)
 
-from . import server as srv, sysstats
+from . import server as srv, sysstats, theme
 
 ACCENT, WARM, GREEN, TRACK = "#6f8fb0", "#c9ab72", "#8fb89a", "#303030"
 RANGES = (("1 min", 60), ("5 min", 300), ("15 min", 900))
@@ -36,7 +36,7 @@ class Chart(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         w, h = self.width(), self.height() - 4
-        p.setPen(QPen(QColor(TRACK), 1, Qt.PenStyle.DotLine))
+        p.setPen(QPen(QColor(theme.c(TRACK)), 1, Qt.PenStyle.DotLine))
         for k in (1, 2, 3):
             p.drawLine(0, int(h * k / 4), w, int(h * k / 4))
         shown = list(self.values)[-self.span:]
@@ -46,7 +46,7 @@ class Chart(QWidget):
         for i, v in enumerate(shown):
             pt = QPointF(w * (self.span - len(shown) + i) / (self.span - 1), 2 + h * (1 - min(v / top, 1.0)))
             path.moveTo(pt) if i == 0 else path.lineTo(pt)
-        p.setPen(QPen(QColor(self.color), 2))
+        p.setPen(QPen(QColor(theme.c(self.color)), 2))
         p.drawPath(path)
 
 
@@ -66,12 +66,12 @@ class Bar(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(TRACK))
+        p.setBrush(QColor(theme.c(TRACK)))
         p.drawRoundedRect(QRectF(self.rect()), 3, 3)
         x = 0.0
         for fraction, color in self.parts:
             width = self.width() * max(0.0, min(1.0, fraction))
-            p.setBrush(QColor(color))
+            p.setBrush(QColor(theme.c(color)))
             p.drawRoundedRect(QRectF(x, 0, width, self.height()), 3, 3)
             x += width
 
@@ -96,10 +96,10 @@ class Cores(QWidget):
             return
         step = self.width() / n
         for i, v in enumerate(self.values):
-            p.setBrush(QColor(TRACK))
+            p.setBrush(QColor(theme.c(TRACK)))
             p.drawRect(QRectF(i * step, 0, max(1.0, step - 2), self.height()))
             h = self.height() * min(v, 100) / 100
-            p.setBrush(QColor(ACCENT))
+            p.setBrush(QColor(theme.c(ACCENT)))
             p.drawRect(QRectF(i * step, self.height() - h, max(1.0, step - 2), h))
 
 
@@ -119,18 +119,18 @@ class Donut(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         ring = QRectF(8, 8, self.width() - 16, self.height() - 16)
-        p.setPen(QPen(QColor(TRACK), 11))
+        p.setPen(QPen(QColor(theme.c(TRACK)), 11))
         p.drawEllipse(ring)
         start = 90 * 16
         for value, color in self.parts:
             span = int(360 * 16 * min(1.0, value / self.total)) if self.total else 0
             if span:
-                pen = QPen(QColor(color), 11)
+                pen = QPen(QColor(theme.c(color)), 11)
                 pen.setCapStyle(Qt.PenCapStyle.FlatCap)
                 p.setPen(pen)
                 p.drawArc(ring, start, -span)
                 start -= span
-        p.setPen(QColor("#e4e4e4"))
+        p.setPen(QColor(theme.c("#e4e4e4")))
         p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self.text)
 
 
@@ -298,7 +298,7 @@ class MonitorPage(QDialog):
                                   ("predicted_n", "Odpowiedź", GREEN), ("free", "Wolne", "#8f8f8f")):
             line = QHBoxLayout()
             dot = QLabel("●")
-            dot.setStyleSheet("color: %s; font-size: 10px" % color)
+            dot.setStyleSheet("color: %s; font-size: 10px" % theme.c(color))
             line.addWidget(dot)
             line.addWidget(_label(title))
             line.addStretch(1)
