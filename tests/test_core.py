@@ -1,3 +1,4 @@
+import re
 import json
 from grafit.client import iter_sse, chat_body, continue_body
 from grafit.config import Config, DEFAULT_PROFILE
@@ -62,9 +63,9 @@ def test_config_merge_and_save(tmp_path):
 def test_md_to_html():
     h = md_to_html("a <b> `x` **y**\n```py\nprint(1 < 2)\n```\nkoniec")
     assert "&lt;b&gt;" in h and "<code>x</code>" in h and "<b>y</b>" in h
-    assert '<pre class="code">print(1 &lt; 2)</pre>' in h
+    assert '<pre class="code">print(1 &lt; 2)</pre>' in re.sub(r"</?span[^>]*>", "", h)
     unclosed = md_to_html("```py\nx = 1")
-    assert '<pre class="code">x = 1</pre>' in unclosed
+    assert '<pre class="code">x = 1</pre>' in re.sub(r"</?span[^>]*>", "", unclosed)
 
 
 def test_broken_tool_arguments_do_not_reach_the_server():

@@ -45,6 +45,10 @@ Starą paczkę RPM można usunąć: `sudo dnf remove kod-lokalny`.
 - Pliki można przeciągnąć lub wkleić do czatu (także obraz ze schowka); wyszukiwarka przeszukuje treść czatów; „Zapisz czat” tworzy plik `.md` w Dokumentach.
 - Narzędzia serwerów MCP można wyłączać pojedynczo, z licznikiem tokenów; tokeny trafiają do portfela systemowego (`secret-tool`, KWallet).
 - Agenci z pluginów: pomocnik z osobnym kontekstem, który tylko czyta projekt i oddaje raport.
+- Czat: edycja wiadomości, „odpowiedz jeszcze raz”, własne nazwy czatów, kolorowanie kodu, skróty klawiszowe (F1 pokazuje instrukcję).
+- Git: także pobieranie zmian (tylko bez scalania) i gałęzie.
+- Unity: „Błędy z gry” przekazuje modelowi wyjątki z trybu Play.
+- Kopia zapasowa ustawień, profili i czatów (bez tokenów i kluczy).
 - Motywy i własne kolory w Ustawieniach → Wygląd.
 - Diagnostyka: wykresy GPU/VRAM/RAM/CPU, programy na karcie, pomiar profilu, statystyki.
 - `@plik` w polu czatu dołącza plik z projektu.

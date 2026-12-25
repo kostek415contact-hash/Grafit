@@ -14,6 +14,7 @@ from pathlib import Path
 
 from PyQt6 import sip
 from PyQt6.QtCore import QProcess, QSize, QTimer, Qt, pyqtSignal
+from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import (QApplication, QComboBox, QFrame, QHBoxLayout, QLabel, QListWidget, QLineEdit, QListWidgetItem,
                              QMainWindow, QPlainTextEdit, QPushButton, QSplitter,
                              QStackedWidget, QTextBrowser, QVBoxLayout, QWidget)
@@ -45,7 +46,10 @@ from . import theme
 from .chatview import ChatView
 from .tools import PendingEdit, ToolBox
 from .git_page import GitPage
-from . import unitycheck
+from . import playlog, unitycheck
+from .backup_page import BackupPage
+from .help_page import HelpPage
+from .highlight import diff_line, lang_of
 
 STATE_TEXT = {srv.STOPPED: "Zatrzymany", srv.LOADING: "Ładowanie modelu…", srv.READY: "Gotowy",
               srv.STOPPING: "Zatrzymywanie…", srv.ERROR: "Błąd"}
@@ -175,6 +179,7 @@ class MainWindow(QMainWindow):
         self.server.state_changed.connect(self.on_state)
         theme.use(cfg.data.get("theme"))         # the style sheet itself is applied at start, in __main__
         self._build_ui()
+        self._shortcuts()
 
         self.watch_timer = QTimer(self, interval=8000)
         self.watch_timer.timeout.connect(self._watch)
@@ -185,6 +190,9 @@ class MainWindow(QMainWindow):
         self.save_timer = QTimer(self, interval=1000)
         self.save_timer.timeout.connect(self._autosave)
         self.save_timer.start()
+        self.editing = None                  # (session id, index) of a message being rewritten
+        self.play_seen = 0                   # how far Editor.log was read for Play mode errors
+        self.unity_project = False
         self.unity_mark = None               # size of Editor.log before the model's first script change
         self.unity_since = 0.0
         self.unity_timer = QTimer(self, interval=3000)
@@ -368,6 +376,11 @@ class MainWindow(QMainWindow):
         self.btn_export.clicked.connect(lambda: self.export_chat())
         self.btn_export.hide()
         foot.addWidget(self.btn_export)
+        self.btn_play = QPushButton("Błędy z gry", objectName="chip")
+        self.btn_play.setToolTip("Pokaż błędy z trybu Play (Editor.log) i przekaż je modelowi")
+        self.btn_play.clicked.connect(lambda: self.play_errors())
+        self.btn_play.hide()
+        foot.addWidget(self.btn_play)
         self.btn_kicad = QPushButton("Sprawdź w KiCad", objectName="chip")
         self.btn_kicad.setToolTip("ERC schematów i DRC płytek z projektu (KiCad 8 lub nowszy)")
         self.btn_kicad.clicked.connect(lambda: self.check_kicad())
@@ -457,6 +470,8 @@ class MainWindow(QMainWindow):
         m.setSpacing(2)
         m.addWidget(self._nav("Logi", "logs", self.open_logs))
         m.addWidget(self._nav("Diagnostyka", "chart", self.open_diagnostics))
+        m.addWidget(self._nav("Kopia zapasowa", "logs", self.open_backup))
+        m.addWidget(self._nav("Instrukcja  (F1)", "logs", self.open_help))
         self.more_box.hide()
         s.addWidget(self.more_box)
         s.addSpacing(14)
@@ -483,6 +498,10 @@ class MainWindow(QMainWindow):
         trash.setIcon(icon("trash", "#9a9a9a", 14))
         trash.setToolTip("Usuń ten czat")
         trash.clicked.connect(lambda _=False: self.delete_session())
+        pencil = QPushButton("✎", objectName="iconbtn")
+        pencil.setToolTip("Zmień nazwę czatu (dwuklik)")
+        pencil.clicked.connect(lambda _=False: self.rename_session())
+        head.addWidget(pencil)
         head.addWidget(trash)
         s.addLayout(head)
         self.list = QListWidget()
@@ -490,6 +509,9 @@ class MainWindow(QMainWindow):
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.list.currentItemChanged.connect(self._session_picked)
         self.list.itemClicked.connect(lambda _: self.close_page())
+        self.list.setEditTriggers(QListWidget.EditTrigger.NoEditTriggers)
+        self.list.itemDoubleClicked.connect(self.rename_session)
+        self.list.itemChanged.connect(self._renamed)
         s.addWidget(self.list, 1)
         foot = QHBoxLayout()
         try:
@@ -1267,6 +1289,8 @@ class MainWindow(QMainWindow):
             proj.save_rules()
         self._save_now()
         self.project = proj
+        self.unity_project = is_unity(proj.root)
+        self.play_seen = 0
         self.toolbox = ToolBox(proj)
         self.unity_timer.stop()
         self.unity_mark = None
@@ -1459,6 +1483,7 @@ class MainWindow(QMainWindow):
             return
         self.close_page()
         self.ask.close_bar()
+        self._drop_edit()
         self.run_changed, self.auto_check, self.prop_script, self.design = False, "", "", ""
         self._save_now()
         self.session = self.store.load(item.data(Qt.ItemDataRole.UserRole))
@@ -1474,11 +1499,17 @@ class MainWindow(QMainWindow):
         if self.toolbox and self.session:
             self.toolbox.session_id = self.session.id
 
+    def _drop_edit(self):
+        if self.editing:
+            self.editing = None
+            self.input.clear()
+
     def new_session(self):
         self.close_page()
         if self.busy:
             return
         self.ask.close_bar()
+        self._drop_edit()
         self.run_changed, self.auto_check, self.prop_script, self.design = False, "", "", ""
         self._save_now()
         self.session = Session.new(self._proj_key())
@@ -1524,6 +1555,9 @@ class MainWindow(QMainWindow):
         if self.session is None:
             self.session = Session.new(self._proj_key())
             self._bind_session()
+        if self.editing and self.editing[0] == self.session.id:
+            self.session.truncate(self.editing[1])
+        self.editing = None
         if self.session.has_partial:
             self.session.finish()
         self.session.repair()
@@ -1532,10 +1566,15 @@ class MainWindow(QMainWindow):
         if command:
             files = ["komenda /%s" % command] + files
         self.session.add_user(text, full, files)
-        self.task_no += 1
         compact_first = self._needs_compaction()
-        self.session.start_assistant()
         self.input.clear()
+        self._new_answer()
+        self._prompt_hooks(text, lambda: self.compact(then="chat") if compact_first else self._begin("chat"))
+
+    def _new_answer(self):
+        """Reset what belongs to one request and open an empty answer."""
+        self.task_no += 1
+        self.session.start_assistant()
         self.ask.close_bar()
         self.steps, self.recent_calls, self.cancel_run = 0, [], False
         self.pre_passed = set()
@@ -1546,7 +1585,112 @@ class MainWindow(QMainWindow):
         self._refresh_sessions(self.session.id)
         self.post_hooks, self.stop_hooked, self.mcp_failed = [], False, {}
         self.unity_timer.stop()                  # watching restarts after this answer
-        self._prompt_hooks(text, lambda: self.compact(then="chat") if compact_first else self._begin("chat"))
+
+    def edit_message(self, index: int):
+        """Put an earlier message back into the input; nothing is removed until it is sent again."""
+        if self.busy or not self.session or not 0 <= index < len(self.session.messages):
+            return
+        m = self.session.messages[index]
+        if m["role"] != "user":
+            return
+        self.editing = (self.session.id, index)
+        self.input.setPlainText(m.get("display") or m["content"])
+        self.input.moveCursor(self.input.textCursor().MoveOperation.End)
+        self.input.setFocus()
+
+        def cancel(_):
+            self.editing = None
+            self.input.clear()
+        self.ask.ask("Edytujesz wiadomość. Wysłanie zastąpi ją i wszystko po niej. Zmiany w plikach zostają.",
+                     [("Anuluj edycję", cancel)])
+
+    def regenerate(self):
+        if self.busy or not self.session or self.awaiting:
+            return
+        users = [i for i, m in enumerate(self.session.messages) if m["role"] == "user"]
+        if not users or users[-1] == len(self.session.messages) - 1:
+            return
+        self.editing = None
+        self.session.truncate(users[-1] + 1)
+        compact_first = self._needs_compaction()
+        self._new_answer()
+        self.lbl_stats.setText("Odpowiadam jeszcze raz. Zmiany w plikach z poprzedniej próby zostały.")
+        self.compact(then="chat") if compact_first else self._begin("chat")
+
+    # ---------- names of chats
+    def rename_session(self, item=None):
+        item = item or self.list.currentItem()
+        if item is None:
+            return
+        self.list.blockSignals(True)
+        item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
+        if item.text().startswith("↻ "):
+            item.setText(item.text()[2:])
+        self.list.blockSignals(False)
+        self.list.editItem(item)
+
+    def _renamed(self, item):
+        sid, title = item.data(Qt.ItemDataRole.UserRole), item.text().strip()
+        current = self.session and self.session.id == sid
+        try:
+            session = self.session if current else self.store.load(sid)
+        except (OSError, ValueError, KeyError):
+            return
+        if title and title != session.title:
+            session.rename(title)
+            self.store.save(session)
+        QTimer.singleShot(0, lambda: self._refresh_sessions(self.session.id if self.session else None))
+
+    # ---------- errors of the running game
+    def play_errors(self):
+        if self.busy or not self.project:
+            return
+        found, size = playlog.errors(self._unity_log(), self.play_seen)
+        if not found:
+            self.lbl_stats.setText("W Editor.log nie ma nowych błędów z gry.")
+            return
+        text = playlog.text(found)
+
+        def send(_):
+            if self.busy:
+                return
+            if self.session is None:
+                self.session = Session.new(self._proj_key())
+                self._bind_session()
+            self.play_seen = size
+            self.session.repair()
+            self.session.add_user("The running game (Unity Play mode) logged these errors:\n```\n%s\n```\n"
+                                  "Find the cause and fix it." % text)
+            self.session.messages[-1]["auto"] = "Błędy z gry (%d) przekazane modelowi" % len(found)
+            self._new_answer()
+            self._begin("chat")
+        self.ask.ask("Błędy z gry (%d):\n%s" % (len(found), text[:700]),
+                     [("Przekaż modelowi", send), ("Zostaw", lambda _: None)])
+
+    # ---------- manual, backup, shortcuts
+    def open_help(self):
+        self.show_page("Instrukcja", HelpPage(self))
+
+    def open_backup(self):
+        self.show_page("Kopia zapasowa", BackupPage(self))
+
+    def _shortcuts(self):
+        for keys, slot in (("Ctrl+N", self.new_session), ("Ctrl+F", self.toggle_chat_search),
+                           ("Ctrl+.", lambda: self.busy and self.stop_generation()), ("Ctrl+R", self.regenerate),
+                           ("Ctrl+Shift+A", lambda: self._key_decide(self.approve_edit)),
+                           ("Ctrl+Shift+R", lambda: self._key_decide(self.reject_edit)), ("F1", self.open_help)):
+            QShortcut(QKeySequence(keys), self, activated=slot)
+
+    def _key_decide(self, act):
+        if not self.awaiting:
+            return
+        if self.page is not None or not self.changes.isVisible():
+            self.close_page()                 # never decide on a change that is not on screen
+            self.changes.show_tab(sidepanel.CHANGES)
+            self.changes.setVisible(True)
+            self._refresh_edit_list(select=self.awaiting[1])
+            return
+        act()
 
     # ---------- @ files
     def _mention_prefix(self):
@@ -2443,17 +2587,8 @@ class MainWindow(QMainWindow):
         if not e:
             self.diff.clear()
         else:
-            out = []
-            for line in e.diff.splitlines():
-                esc = html.escape(line)
-                if line.startswith("+") and not line.startswith("+++"):
-                    out.append('<span style="color:%s;background-color:%s">%s</span>' % (theme.c("#a6cdb0"), theme.c("#26372d"), esc))
-                elif line.startswith("-") and not line.startswith("---"):
-                    out.append('<span style="color:%s;background-color:%s">%s</span>' % (theme.c("#d4a5a5"), theme.c("#3a2a2e"), esc))
-                elif line.startswith("@@"):
-                    out.append('<span style="color:%s">%s</span>' % (theme.c("#9db6d0"), esc))
-                else:
-                    out.append('<span style="color:%s">%s</span>' % (theme.c("#8b95a1"), esc))
+            lang = lang_of(e.rel)
+            out = [diff_line(line, lang) for line in e.diff.splitlines()]
             note = '<p style="color:%s">%s</p>' % (theme.c("#e3c58a"), html.escape(e.note)) if e.note else ""
             self.diff.setHtml(note + '<pre style="font-family:monospace;font-size:12px">%s</pre>' % "\n".join(out))
         self._update_edit_buttons()
@@ -2782,7 +2917,11 @@ class MainWindow(QMainWindow):
     # ---------- view
     def _link(self, url):
         s = url.toString()
-        if s == "uncompact" and self.session and not self.busy:
+        if s.startswith("msg:"):
+            self.edit_message(int(s[4:]))
+        elif s == "regen:":
+            self.regenerate()
+        elif s == "uncompact" and self.session and not self.busy:
             self.session.drop_summary()
             self._save_now()
             self.render()
@@ -2816,6 +2955,7 @@ class MainWindow(QMainWindow):
                                          and self.session.compact_point()))
         self.btn_kicad.setVisible(bool(not self.busy and self.project and self.kind_box.currentIndex() == 3))
         self.btn_export.setVisible(bool(not self.busy and self.session and self.session.messages))
+        self.btn_play.setVisible(bool(not self.busy and self.project and self.unity_project))
         self.btn_send.setEnabled(not self.busy)
         self.btn_stop.setEnabled(self.busy)
         self.btn_stop.setVisible(self.busy)          # shown only when there is something to stop

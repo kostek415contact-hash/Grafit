@@ -8,6 +8,7 @@ from pathlib import Path
 from PyQt6.QtCore import QUrl
 
 from . import web
+from .highlight import diff_line, lang_of
 from .textfmt import md_to_html
 from .theme import c
 from .tools import describe_call
@@ -169,12 +170,8 @@ class ChatView:
                        self.arrow(rkey, shown, html.escape(str(args.get("path", "?"))), "step"),
                        c("#8fb89a"), add, c("#d4a5a5"), cut, self.mark(status), call["id"]))
             if shown:
-                out = []
-                for line in diff[:DIFF_LINES]:
-                    color, back = (("#a6cdb0", "#26372d") if line.startswith("+") else
-                                   ("#d4a5a5", "#3a2a2e") if line.startswith("-") else ("#8b95a1", None))
-                    out.append('<span style="color:%s%s">%s</span>' % (
-                        c(color), ";background-color:" + c(back) if back else "", html.escape(line) or " "))
+                lang = lang_of(str(args.get("path", "")))
+                out = [diff_line(line, lang) or " " for line in diff[:DIFF_LINES]]
                 if len(diff) > DIFF_LINES:
                     out.append("… reszta w panelu")
                 row += '<pre class="code">%s</pre>' % "\n".join(out)
@@ -268,12 +265,15 @@ class ChatView:
                 if shown:
                     parts.append('<div class="think">%s</div>' % md_to_html(m["content"]))
             else:
+                edit = "" if self.live else ('<div align="right"><a class="step" href="msg:%d">✎ edytuj</a></div>' % i)
                 chips = "".join('<br><span class="note">%s %s</span>' %
                                 ("◆" if f.startswith("komenda ") else "+", html.escape(f))
                                 for f in m.get("files", []))
                 parts.append('<table width="100%%" cellspacing="0" cellpadding="10" style="margin-top:10px">'
                              '<tr><td width="24%%"></td><td bgcolor="%s">%s%s</td></tr></table>' %
-                             (c("#2a2a2a"), md_to_html(m.get("display") or m["content"]), chips))
+                             (c("#2a2a2a"), md_to_html(m.get("display") or m["content"]), chips) + edit)
         close()
+        if not self.live and not self.awaiting and msgs and msgs[-1]["role"] in ("assistant", "tool"):
+            parts.append('<div class="row"><a class="step" href="regen:">↻ odpowiedz jeszcze raz</a></div>')
         parts.append(self.activity())
         return "".join(parts)

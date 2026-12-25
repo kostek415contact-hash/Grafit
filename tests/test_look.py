@@ -1,3 +1,4 @@
+import re
 import json
 
 from PyQt6.QtCore import QUrl
@@ -49,7 +50,7 @@ def test_answer_shows_thinking_tools_plugins_and_changes():
     assert "Zmiany: 1 plik" in out and "+2</span>" in out and "−1</span>" in out
     assert "SEKRETNA MYSL" not in out and "TRESC-WYNIKU" not in out and "b = 3" not in out
     out = shown(s, {"t1": True, "sc2": True, "dc3": True})
-    assert "SEKRETNA MYSL" in out and "TRESC-WYNIKU" in out and "b = 3" in out
+    assert "SEKRETNA MYSL" in out and "TRESC-WYNIKU" in out and "b = 3" in re.sub(r"</?span[^>]*>", "", out)
     assert "czytam A.cs" not in shown(s, {"g1": False})
 
 

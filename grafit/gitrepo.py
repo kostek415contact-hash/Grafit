@@ -123,6 +123,29 @@ def init(root):
                           + ".grafit/\n", encoding="utf-8")
 
 
+def branches(root) -> list:
+    """Local branches, then those that exist only on the server."""
+    local = run(root, "for-each-ref", "--format=%(refname:short)", "refs/heads").splitlines()
+    far = [n.split("/", 3)[3] for n in run(root, "for-each-ref", "--format=%(refname)", "refs/remotes").splitlines()]
+    return local + sorted({n for n in far if n != "HEAD" and n not in local})
+
+
+def switch(root, name: str, create: bool = False, hooks: bool = False) -> str:
+    """Git itself refuses when switching would overwrite your uncommitted changes."""
+    name = name.strip()
+    if not name or name.startswith("-"):
+        raise GitError("zła nazwa gałęzi")
+    run(root, "check-ref-format", "--branch", name)
+    run(root, "switch", *(["-c"] if create else []), name, hooks=hooks)
+    return name
+
+
+def pull(root, hooks: bool = False) -> str:
+    """Only a plain fast-forward: never a merge you did not ask for."""
+    out = run(root, "pull", "--ff-only", hooks=hooks, timeout=120)
+    return "nic nowego" if "up to date" in out else "pobrano zmiany"
+
+
 def push(root, hooks: bool = False) -> str:
     run(root, "push", hooks=hooks, timeout=120)
     return "wysłano"

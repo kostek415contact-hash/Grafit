@@ -42,13 +42,23 @@ class Session:
         return bool(self.messages) and bool(self.messages[-1].get("partial"))
 
     def add_user(self, text: str, full: str | None = None, files: list | None = None) -> None:
-        if not any(m["role"] == "user" for m in self.messages):
+        if not self.data.get("named") and not any(m["role"] == "user" for m in self.messages):
             line = text.strip().splitlines()[0] if text.strip() else "Nowa sesja"
             self.data["title"] = line[:48]
         m = {"role": "user", "content": full if full is not None else text}
         if files:
             m["display"], m["files"] = text, files
         self.messages.append(m)
+
+    def rename(self, title: str) -> None:
+        self.data["title"], self.data["named"] = title.strip()[:80], True
+
+    def truncate(self, index: int) -> None:
+        """Forget this message and everything after it."""
+        del self.messages[index:]
+        summary = self.data.get("summary")
+        if summary and summary.get("upto", 0) >= index:
+            self.data.pop("summary")
 
     def start_assistant(self) -> None:
         self.messages.append({"role": "assistant", "content": "", "partial": True})

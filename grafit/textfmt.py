@@ -2,6 +2,8 @@
 import html
 import re
 
+from .highlight import colorize
+
 _FENCE = re.compile(r"```[^\n]*\n.*?(?:```|\Z)", re.S)
 
 
@@ -18,10 +20,10 @@ def md_to_html(text: str) -> str:
     out, pos = [], 0
     for m in _FENCE.finditer(text):
         out.append(_inline(text[pos:m.start()].strip("\n")))
-        body = m.group(0).split("\n", 1)[1]
+        first, body = m.group(0).split("\n", 1)
         if body.endswith("```"):
             body = body[:-3]
-        out.append('<pre class="code">%s</pre>' % html.escape(body.rstrip("\n")))
+        out.append('<pre class="code">%s</pre>' % colorize(body.rstrip("\n"), first[3:].strip().split(" ")[0]))
         pos = m.end()
     out.append(_inline(text[pos:].lstrip("\n") if pos else text))
     return "".join(out)

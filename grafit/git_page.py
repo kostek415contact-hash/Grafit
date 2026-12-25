@@ -1,23 +1,19 @@
 """The Git view: changed files on the left, the difference on the right."""
-import html
-
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import (QDialog, QFrame, QHBoxLayout, QListWidget, QListWidgetItem, QPlainTextEdit,
-                             QTextBrowser, QVBoxLayout, QWidget)
+from PyQt6.QtWidgets import (QComboBox, QDialog, QFrame, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem,
+                             QPlainTextEdit, QTextBrowser, QVBoxLayout, QWidget)
 
-from . import gitrepo, theme
+from . import gitrepo
+from .highlight import diff_line, lang_of
 from .hubparts import background, button, label
 from .rows import Switch
 
 GIT_ERRORS = (gitrepo.GitError, OSError)
 
 
-def diff_html(text: str) -> str:
-    colors = {"+": "#8fbf9a", "-": "#d4a0a0", "@": "#9db6d0"}
-    rows = []
-    for line in text.splitlines()[:4000]:
-        color = theme.c(colors.get(line[:1], "#b4b4b4"))
-        rows.append('<span style="color:%s">%s</span>' % (color, html.escape(line) or " "))
+def diff_html(text: str, path: str = "") -> str:
+    lang = lang_of(path)
+    rows = [diff_line(line, lang) or " " for line in text.splitlines()[:4000]]
     return '<pre style="font-family: monospace">%s</pre>' % "\n".join(rows)
 
 
@@ -40,6 +36,16 @@ class GitPage(QDialog):
         head.addWidget(self.title, 1)
         head.addWidget(button("↻", self.refresh, "iconbtn", "Sprawdź zmiany od nowa"))
         v.addLayout(head)
+        row = QHBoxLayout()
+        self.branch_box = QComboBox()
+        self.branch_box.setToolTip("Przełącz gałąź")
+        self.branch_box.textActivated.connect(lambda name: self.switch(name))
+        self.new_branch = QLineEdit()
+        self.new_branch.setPlaceholderText("nowa gałąź + Enter")
+        self.new_branch.returnPressed.connect(lambda: self.switch(self.new_branch.text(), True))
+        row.addWidget(self.branch_box, 1)
+        row.addWidget(self.new_branch, 1)
+        v.addLayout(row)
         self.files = QListWidget(objectName="sections")
         self.files.currentItemChanged.connect(lambda *_: self.show_file())
         v.addWidget(self.files, 1)
@@ -52,8 +58,10 @@ class GitPage(QDialog):
         v.addWidget(self.hooks)
         row = QHBoxLayout()
         self.btn_commit = button("Zapisz commit", self.commit, "primary", "Zaznaczone pliki")
-        self.btn_push = button("Wyślij (push)", self.push)
+        self.btn_push = button("Wyślij", self.push, tip="git push")
+        self.btn_pull = button("Pobierz", self.pull, tip="git pull (tylko gdy da się bez scalania)")
         row.addWidget(self.btn_commit, 1)
+        row.addWidget(self.btn_pull)
         row.addWidget(self.btn_push)
         v.addLayout(row)
         self.btn_init = button("Utwórz repozytorium Git", self.init, "primary")
@@ -91,7 +99,7 @@ class GitPage(QDialog):
         self.files.clear()
         self.view.clear()
         repo = bool(self.root) and gitrepo.is_repo(self.root)
-        for w in (self.files, self.message, self.hooks, self.btn_commit, self.btn_push, self.past, self.btn_discard):
+        for w in (self.branch_box, self.new_branch, self.btn_pull, self.files, self.message, self.hooks, self.btn_commit, self.btn_push, self.past, self.btn_discard):
             w.setVisible(repo)
         self.btn_init.setVisible(bool(self.root) and not repo)
         if not self.root:
@@ -106,6 +114,9 @@ class GitPage(QDialog):
             found = gitrepo.changes(self.root)
             self.title.setText("%s · zmienione pliki: %d" % (gitrepo.branch(self.root), len(found)))
             self.past.setText("\n".join(gitrepo.history(self.root, 6)))
+            self.branch_box.clear()
+            self.branch_box.addItems(gitrepo.branches(self.root) or [gitrepo.branch(self.root)])
+            self.branch_box.setCurrentText(gitrepo.branch(self.root))
         except GIT_ERRORS as e:
             self.status.setText(str(e))
             return
@@ -131,7 +142,7 @@ class GitPage(QDialog):
         if not rel:
             return
         try:
-            self.view.setHtml(diff_html(gitrepo.diff(self.root, rel)))
+            self.view.setHtml(diff_html(gitrepo.diff(self.root, rel), rel))
             self.status.setText(rel)
         except GIT_ERRORS as e:
             self.status.setText(str(e))
@@ -163,6 +174,39 @@ class GitPage(QDialog):
             self.btn_push.setEnabled(True)
             self.status.setText("Nie wysłano: %s" % error if error else "Wysłano na serwer.")
         background(self, done, gitrepo.push, self.root, self.hooks.isChecked())
+
+    def switch(self, name: str, create: bool = False):
+        if self._blocked() or not name.strip():
+            return
+        try:
+            gitrepo.switch(self.root, name, create, self.hooks.isChecked())
+        except GIT_ERRORS as e:
+            self.refresh()
+            self.status.setText("Nie przełączono: %s" % e)
+            return
+        self.new_branch.clear()
+        self._files_changed()
+        self.status.setText("Jesteś na gałęzi %s." % name.strip())
+
+    def pull(self):
+        if self._blocked():
+            return
+        self.busy = True
+        self.btn_pull.setEnabled(False)
+        self.status.setText("Pobieram…")
+
+        def done(result, error):
+            self.busy = False
+            self.btn_pull.setEnabled(True)
+            self._files_changed()
+            self.status.setText("Nie pobrano: %s" % error if error else result.capitalize() + ".")
+        background(self, done, gitrepo.pull, self.root, self.hooks.isChecked())
+
+    def _files_changed(self):
+        self.refresh()
+        if self.win.project:
+            self.win._update_summary()
+            self.win._refresh_tasks()
 
     def discard(self):
         rel = self.current()
