@@ -1,4 +1,4 @@
-"""Streaming client for llama-server (chat endpoint and raw continuation).
+"""Streaming client for llama-server (chat endpoint, also used to continue an answer).
 
 Waits are never cut by a timeout: the socket stays open for as long as the
 server needs (prompt processing can take minutes on a small GPU). Stopping
@@ -45,10 +45,14 @@ def chat_body(messages: list, profile: dict, tools: list | None = None) -> dict:
     return body
 
 
-def completion_body(prompt: str, profile: dict) -> dict:
-    body = {"prompt": prompt, "stream": True, "cache_prompt": True, "id_slot": 0,
-            "n_predict": profile["max_tokens"] if profile.get("max_tokens", 0) > 0 else -1}
-    body.update(sampling_params(profile))
+def continue_body(messages: list, partial: dict, profile: dict, tools: list | None = None) -> dict:
+    """The unfinished answer goes last and the server prefills it: same template, tools and prompt
+    cache as the first request, and thinking stays separate from the answer."""
+    last = {"role": "assistant", "content": partial.get("content", "")}
+    if partial.get("reasoning"):
+        last["reasoning_content"] = partial["reasoning"]
+    body = chat_body(messages + [last], profile, tools)
+    body.update(continue_final_message=True, add_generation_prompt=False)
     return body
 
 
@@ -62,7 +66,7 @@ class StreamWorker(QThread):
         self.host, self.port = host, port
         self.mode = mode              # "chat" | "continue"
         self.messages = messages      # without the unfinished assistant message
-        self.partial = partial        # text to continue from (mode == "continue")
+        self.partial = partial        # {"content", "reasoning"} to continue from (mode == "continue")
         self.profile = profile
         self.tools = tools
         self.endpoint = endpoint      # network model (see remote.py); None = local llama-server
@@ -78,34 +82,24 @@ class StreamWorker(QThread):
         except OSError:
             pass
 
-    def _post_json(self, path, body, timeout):
-        conn = http.client.HTTPConnection(self.host, self.port, timeout=timeout)
-        conn.request("POST", path, json.dumps(body), {"Content-Type": "application/json"})
-        resp = conn.getresponse()
-        data = resp.read()
-        conn.close()
-        if resp.status != 200:
-            raise RuntimeError("HTTP %d: %s" % (resp.status, data[:300].decode("utf-8", "replace")))
-        return json.loads(data)
-
     def run(self):
         n, finish, tps = 0, None, 0.0
         t_first = None
         calls = {}
         used = 0
         try:
+            path = "/v1/chat/completions"
             if self.mode == "continue":
-                tpl = self._post_json("/apply-template", {"messages": self.messages}, 30)
-                path = "/completion"
-                body = completion_body(tpl["prompt"] + self.partial, self.profile)
+                body = continue_body(self.messages, self.partial, self.profile, self.tools)
             else:
-                path = "/v1/chat/completions"
                 body = chat_body(self.messages, self.profile, self.tools)
             headers = {"Content-Type": "application/json"}
             e = self.endpoint
             if e:
                 body = {k: v for k, v in body.items()
                         if k not in ("cache_prompt", "id_slot", "top_k", "min_p")}   # llama.cpp only
+                body["messages"] = [{k: v for k, v in m.items() if k != "reasoning_content"}
+                                    for m in body["messages"]]
                 body["model"], path = e["model"], e["path"]
                 headers.update(e["headers"])
                 cls = http.client.HTTPSConnection if e["tls"] else http.client.HTTPConnection
@@ -145,13 +139,6 @@ class StreamWorker(QThread):
                             t_first = t_first or time.monotonic()
                     if ch.get("finish_reason"):
                         finish = ch["finish_reason"]
-                else:
-                    if obj.get("content"):
-                        self.chunk.emit("content", obj["content"])
-                        n += 1
-                        t_first = t_first or time.monotonic()
-                    if obj.get("stop"):
-                        finish = "length" if obj.get("stop_type") == "limit" else "stop"
                 tm = obj.get("timings")
                 if tm:
                     used = sum(int(tm.get(k) or 0) for k in ("prompt_n", "cache_n", "predicted_n")) or used

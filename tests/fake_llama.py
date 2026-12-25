@@ -1,4 +1,4 @@
-"""Minimal fake llama-server for tests: /health, SSE chat, /apply-template, /completion."""
+"""Minimal fake llama-server for tests: /health, SSE chat, slots, benchmark."""
 import json
 import threading
 import time
@@ -41,9 +41,6 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/v1/chat/completions" and body.get("stream") is False:
             self._json({"choices": [{"message": {"content": "STRESZCZENIE"}}]})
             return
-        if self.path == "/apply-template":
-            self._json({"prompt": "<u>" + body["messages"][-1]["content"] + "</u><a>"})
-            return
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
@@ -66,7 +63,7 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(("data: %s\n\n" % json.dumps(ev)).encode())
             self.wfile.write(b"data: [DONE]\n\n")
         elif self.path == "/v1/chat/completions":
-            for piece in ["Hel", "lo", " wor", "ld"]:
+            for piece in ([" and", " more"] if body.get("continue_final_message") else ["Hel", "lo", " wor", "ld"]):
                 ev = {"choices": [{"delta": {"content": piece}}]}
                 self.wfile.write(("data: %s\n\n" % json.dumps(ev)).encode())
                 self.wfile.flush()
@@ -75,11 +72,6 @@ class Handler(BaseHTTPRequestHandler):
                   "timings": {"predicted_per_second": 42.5, "prompt_n": 900, "cache_n": 100, "predicted_n": 4}}
             self.wfile.write(("data: %s\n\n" % json.dumps(ev)).encode())
             self.wfile.write(b"data: [DONE]\n\n")
-        elif self.path == "/completion":
-            for piece in [" and", " more"]:
-                self.wfile.write(("data: %s\n\n" % json.dumps({"content": piece, "stop": False})).encode())
-                self.wfile.flush()
-            self.wfile.write(("data: %s\n\n" % json.dumps({"content": "", "stop": True, "stop_type": "eos"})).encode())
 
 
 def start(port=0):

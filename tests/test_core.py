@@ -1,5 +1,5 @@
 import json
-from grafit.client import iter_sse, chat_body, completion_body
+from grafit.client import iter_sse, chat_body, continue_body
 from grafit.config import Config, DEFAULT_PROFILE
 from grafit.sessions import Session, SessionStore
 from grafit.textfmt import md_to_html
@@ -14,8 +14,9 @@ def test_bodies():
     p = dict(DEFAULT_PROFILE, max_tokens=0)
     b = chat_body([{"role": "user", "content": "x"}], p)
     assert b["stream"] and "max_tokens" not in b and b["top_k"] == 40
-    assert completion_body("hi", p)["n_predict"] == -1
-    assert completion_body("hi", dict(p, max_tokens=64))["n_predict"] == 64
+    c = continue_body([{"role": "user", "content": "x"}], {"content": "", "reasoning": "hm"}, p, [{"t": 1}])
+    assert c["messages"][-1] == {"role": "assistant", "content": "", "reasoning_content": "hm"}
+    assert c["tools"] == [{"t": 1}] and c["continue_final_message"] is True and c["add_generation_prompt"] is False
 
 
 def test_session_roundtrip_and_partial(tmp_path):
@@ -25,7 +26,7 @@ def test_session_roundtrip_and_partial(tmp_path):
     s.start_assistant()
     s.append_assistant("content", "def f():")
     s.append_assistant("reasoning", "hmm")
-    assert s.has_partial and s.partial_text() == "def f():"
+    assert s.has_partial and s.partial_answer() == {"content": "def f():", "reasoning": "hmm"}
     assert s.api_messages() == [{"role": "user", "content": "Napisz funkcję\ndrugi wiersz"}]
     assert s.title == "Napisz funkcję"
     store.save(s)
@@ -64,3 +65,19 @@ def test_md_to_html():
     assert '<pre class="code">print(1 &lt; 2)</pre>' in h
     unclosed = md_to_html("```py\nx = 1")
     assert '<pre class="code">x = 1</pre>' in unclosed
+
+
+def test_broken_tool_arguments_do_not_reach_the_server():
+    s = Session.new()
+    s.add_user("a")
+    for raw in ('{"path": "x"', "", "[1]", '{"path": "x"}'):
+        s.start_assistant()
+        s.append_assistant("reasoning", "think")
+        s.set_tool_calls([{"id": "1", "type": "function", "function": {"name": "read_file", "arguments": raw}}])
+        s.add_tool_result(s.messages[-1]["tool_calls"][0]["id"], "read_file", "r", "r")
+    sent = [m for m in s.api_messages() if m.get("tool_calls")]
+    assert [m["tool_calls"][0]["function"]["arguments"] for m in sent] == ["{}", "{}", "{}", '{"path": "x"}']
+    assert all(m["reasoning_content"] == "think" for m in sent)          # still inside the same turn
+    assert s.messages[1]["tool_calls"][0]["function"]["arguments"] == '{"path": "x"'   # history untouched
+    s.add_user("b")
+    assert not any("reasoning_content" in m for m in s.api_messages())

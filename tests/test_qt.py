@@ -13,7 +13,7 @@ from . import fake_llama
 app = QApplication.instance() or QApplication([])
 
 
-def run_worker(mode, partial=""):
+def run_worker(mode, partial=None):
     httpd = fake_llama.start()
     port = httpd.server_address[1]
     w = StreamWorker("127.0.0.1", port, mode, [{"role": "user", "content": "hi"}], partial, dict(DEFAULT_PROFILE))
@@ -36,17 +36,16 @@ def test_chat_stream():
     assert r["finish"] == "stop" and r["tps"] == 42.5 and not r["stopped"]
 
 
-def test_continue_uses_template_and_completion():
-    got, r = run_worker("continue", partial="Hello")
-    assert "".join(t for _, t in got) == " and more"
-    assert r["finish"] == "stop"
-    paths = [p for p, _ in fake_llama.Handler.log]
-    assert paths == ["/apply-template", "/completion"]
-    assert fake_llama.Handler.log[1][1]["prompt"] == "<u>hi</u><a>Hello"
+def test_continue_is_prefilled_by_the_server():
+    got, r = run_worker("continue", partial={"content": "Hello", "reasoning": "r"})
+    assert "".join(t for _, t in got) == " and more" and r["finish"] == "stop"
+    (path, body), = fake_llama.Handler.log
+    assert path == "/v1/chat/completions" and body["continue_final_message"] is True
+    assert body["messages"][-1] == {"role": "assistant", "content": "Hello", "reasoning_content": "r"}
 
 
 def test_connection_error_reports_failure():
-    w = StreamWorker("127.0.0.1", 1, "chat", [], "", dict(DEFAULT_PROFILE))
+    w = StreamWorker("127.0.0.1", 1, "chat", [], None, dict(DEFAULT_PROFILE))
     res = {}
     loop = QEventLoop()
     w.failed.connect(lambda e: (res.update(e=e), loop.quit()))

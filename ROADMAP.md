@@ -1,7 +1,7 @@
 # Roadmap – Grafit
 
 ## Teraz
-- [ ] Testy 0.13.0 z prawdziwym modelem (narzędzia, hibernacja, pomiar profilu)
+- [ ] Testy z prawdziwym modelem na karcie graficznej (jakość narzędzi, pamięć, hibernacja)
 - [ ] Dopracowanie wyglądu według uwag ze zrzutów
 
 ## Następne
@@ -27,3 +27,5 @@
 - [x] Etap 7 (część): obrazy przez ComfyUI z usypianiem modelu
 - [x] Etap 7: tryby UI (makiety HTML z podglądem) i PCB (netlista KiCad, BOM, kontrola pinów)
 - [x] Etap 8: internet za zgodą, model sieciowy, powiadomienia i zasobnik, komendy i skille Claude Code (bez hooków i MCP)
+- [x] 0.13.1: sprawdzone z prawdziwym llama-server (mały losowy model na CPU); poprawione „Kontynuuj”,
+      uszkodzone argumenty narzędzi i streszczanie

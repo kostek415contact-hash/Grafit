@@ -50,10 +50,15 @@ class SummaryWorker(QThread):
         self.host, self.port, self.transcript = host, port, transcript
 
     def run(self):
+        body = {"model": "local", "stream": False, "temperature": 0.2, "max_tokens": 2500, "id_slot": 0,
+                "messages": [{"role": "user", "content": SUMMARY_PROMPT + self.transcript}]}
+        # no thinking: a long think can use up the whole limit and leave the summary empty
+        quiet = {"reasoning_effort": "none", "chat_template_kwargs": {"enable_thinking": False}}
         try:
-            r = post(self.host, self.port, "/v1/chat/completions",
-                     {"model": "local", "stream": False, "temperature": 0.2, "max_tokens": 2500, "id_slot": 0,
-                      "messages": [{"role": "user", "content": SUMMARY_PROMPT + self.transcript}]}, 900)
+            try:
+                r = post(self.host, self.port, "/v1/chat/completions", dict(body, **quiet), 900)
+            except RuntimeError:              # a template that cannot switch thinking off
+                r = post(self.host, self.port, "/v1/chat/completions", body, 900)
             text = (r["choices"][0]["message"].get("content") or "").strip()
             self.done.emit(text, "" if text else "model nie zwrócił streszczenia")
         except Exception as e:  # noqa: BLE001

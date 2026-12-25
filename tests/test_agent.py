@@ -195,3 +195,13 @@ def test_project_docs_created_and_summary_follows_edits(env):
     assert "void Run()" in summary.read_text() and "void Move()" not in summary.read_text()
     system = [b for p, b in H.log if p == "/v1/chat/completions"][0]["messages"][0]["content"]
     assert "Project instructions (CLAUDE.md)" in system
+
+
+def test_endless_broken_arguments_stop(env):
+    win, proj, H = env
+    H.script = [{"tool_calls": [{"name": "read_file", "arguments": "not an object"}]} for _ in range(12)]
+    ask(win, "a")
+    assert wait(lambda: not win.busy and "pętla" in [m.get("ui") for m in win.session.messages])
+    assert len(H.script) == 7 and "5 razy" in win.lbl_stats.text()
+    sent = [b for path, b in H.log if path == "/v1/chat/completions"][-1]["messages"]
+    assert {c["function"]["arguments"] for m in sent for c in m.get("tool_calls", [])} == {"{}"}

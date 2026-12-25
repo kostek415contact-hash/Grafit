@@ -1208,15 +1208,13 @@ class MainWindow(QMainWindow):
         msgs = self.session.api_messages(max(2000, int(n_ctx * 0.7 * 3) - len(sp)) if n_ctx else 0)
         if sp:
             msgs = [{"role": "system", "content": sp}] + msgs
-        partial = self.session.partial_text() if mode == "continue" else ""
-        tools = None
-        if mode == "chat":
-            tools = list(self.toolbox.schemas()) if self.toolbox else []
-            if self.cfg.data["web"].get("mode", "off") != "off":
-                tools += web.SCHEMAS
-            if plugins.skills(self._proj_key() or None):
-                tools.append(plugins.SKILL_SCHEMA)
-            tools = tools or None
+        partial = self.session.partial_answer() if mode == "continue" else None
+        tools = list(self.toolbox.schemas()) if self.toolbox else []
+        if self.cfg.data["web"].get("mode", "off") != "off":
+            tools += web.SCHEMAS
+        if plugins.skills(self._proj_key() or None):
+            tools.append(plugins.SKILL_SCHEMA)
+        tools = tools or None
         self.chunks, self.t_start = 0, time.monotonic()
         w = StreamWorker(p["host"], p["port"], mode, msgs, partial, copy.deepcopy(p), self, tools, far)
         w.chunk.connect(self.on_chunk)
@@ -1336,6 +1334,12 @@ class MainWindow(QMainWindow):
                 if not isinstance(args, dict):
                     raise ValueError
             except ValueError:
+                self.recent_calls.append((name, "broken arguments"))
+                if self.recent_calls[-6:].count((name, "broken arguments")) >= 5:
+                    self._tool_result(call, "Error: repeated broken call.", "pętla")
+                    self.cancel_run = True
+                    self.lbl_stats.setText("Model 5 razy podał błędne argumenty narzędzia. Zatrzymano.")
+                    continue
                 self._tool_result(call, "Error: the arguments were not a valid JSON object. "
                                         "Call the tool again with valid JSON.", "błąd argumentów")
                 continue

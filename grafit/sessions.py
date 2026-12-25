@@ -1,6 +1,7 @@
 """Chat sessions stored as one JSON file each. The assistant message that is
 still being generated is flagged "partial" and flushed to disk as it grows, so
 an interrupted answer can always be continued."""
+import json
 import time
 import uuid
 from datetime import datetime
@@ -66,8 +67,9 @@ class Session:
         if m and m.get("partial") and not m.get("content") and not m.get("reasoning"):
             self.messages.pop()
 
-    def partial_text(self) -> str:
-        return self.messages[-1].get("content", "") if self.has_partial else ""
+    def partial_answer(self) -> dict:
+        m = self.messages[-1] if self.has_partial else {}
+        return {"content": m.get("content", ""), "reasoning": m.get("reasoning", "")}
 
     def set_tool_calls(self, calls: list) -> None:
         """Store the calls with ids that are unique in the whole session (models often reuse ids)."""
@@ -146,12 +148,15 @@ class Session:
         else:
             summary = None
         out = []
-        for m in msgs:
+        last_user = max((i for i, m in enumerate(msgs) if m["role"] == "user"), default=-1)
+        for i, m in enumerate(msgs):
             if m["role"] == "note":          # shown to the user only (e.g. a prop preview)
                 continue
             d = {"role": m["role"], "content": m.get("content", "")}
             if m.get("tool_calls"):
-                d["tool_calls"] = m["tool_calls"]
+                d["tool_calls"] = [_safe_call(c) for c in m["tool_calls"]]
+            if i > last_user and m.get("reasoning"):     # thinking of the current turn's tool loop
+                d["reasoning_content"] = m["reasoning"]
             if m["role"] == "tool":
                 d["tool_call_id"] = m["tool_call_id"]
             out.append(d)
@@ -163,12 +168,25 @@ class Session:
         return out
 
 
+def _safe_call(call: dict) -> dict:
+    """llama-server answers HTTP 500 to a history with broken arguments, which would block the chat
+    for good. The tool result already tells the model what was wrong, so send an empty object."""
+    fn = call.get("function") or {}
+    try:
+        if isinstance(json.loads(fn.get("arguments") or ""), dict):
+            return call
+    except ValueError:
+        pass
+    return dict(call, function=dict(fn, arguments="{}"))
+
+
 TRIMMED = "[older result removed to save context; call the tool again if you need it]"
 
 
 def trim_tool_results(messages: list, max_chars: int, keep_last: int = 2) -> int:
     """Blank the oldest tool results until the history fits. The stored session is not changed."""
-    size = sum(len(m.get("content") or "") + len(str(m.get("tool_calls", ""))) for m in messages)
+    size = sum(len(m.get("content") or "") + len(m.get("reasoning_content") or "")
+               + len(str(m.get("tool_calls", ""))) for m in messages)
     tool_idx = [i for i, m in enumerate(messages) if m["role"] == "tool"]
     removed = 0
     for i in tool_idx[:max(0, len(tool_idx) - keep_last)]:
@@ -196,7 +214,6 @@ class SessionStore:
         atomic_write_json(self._path(s.id), s.data)
 
     def load(self, sid: str) -> Session:
-        import json
         s = Session(json.loads(self._path(sid).read_text(encoding="utf-8")))
         s.repair()
         return s
@@ -208,7 +225,6 @@ class SessionStore:
             pass
 
     def list_meta(self) -> list:
-        import json
         out = []
         for p in self.dir.glob("*.json"):
             try:
