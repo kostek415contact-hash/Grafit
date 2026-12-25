@@ -1,5 +1,10 @@
 # Zmiany w Grafit
 
+## 0.19.9
+- Ustawienia otwierają się nad bieżącą stroną, z widocznym tłem; po zamknięciu wracasz tam, gdzie byłeś
+- Tryb „Auto”: Grafit sam rozpoznaje kod, prop 3D, UI albo PCB (ręczny wybór został)
+- Trzy trudniejsze testy PCB (T54–T56); ścieżki trzymają się dalej od otworów
+
 ## 0.19.8
 - Nowa strona „Pobieranie”: postęp, prędkość i czas, kolejka, historia i wznawianie
 - O nowej wersji mówi karta w prawym dolnym rogu, także gdy Grafit jest już włączony

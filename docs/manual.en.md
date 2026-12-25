@@ -58,3 +58,6 @@ these are not the chat models. **Use** selects a model and sets a fitting size, 
 
 ## Downloads
 The **Downloads** page shows what is being fetched, the queue and the history. **Resume** finishes an interrupted one.
+
+## Kind of work
+**Auto** reads code, 3D prop, UI or PCB from your message and shows it on the button. You can also pick it yourself.

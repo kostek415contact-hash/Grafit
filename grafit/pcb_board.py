@@ -392,6 +392,7 @@ def build(job: dict, target: str) -> dict:
                 layers = [n for n, layer in ((0, pcbnew.F_Cu), (1, pcbnew.B_Cu)) if pad.IsOnLayer(layer)]
                 if pad.GetAttribute() == pcbnew.PAD_ATTRIB_NPTH:
                     layers = [0, 1]
+                    b = (b[0] - 0.1, b[1] - 0.1, b[2] + 0.1, b[3] + 0.1)     # holes want 0.25 mm, not 0.2
                 if layers:
                     pads.append({"net": by_node.get((ref, pad.GetNumber()), ""), "layers": layers,
                                  "box": (b[0] - origin[0], b[1] - origin[1], b[2] - origin[0], b[3] - origin[1])})

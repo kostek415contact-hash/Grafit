@@ -101,7 +101,7 @@ def test_settings_and_other_views_open_inside_the_window(env):
     for opener in (win.open_settings, win.open_logs, win.open_project_dialog, win.open_library):
         opener()
         app.processEvents()
-        assert win.pages.currentIndex() == 1 and not win.page_widget.isWindow()
+        assert win.page is not None and not win.page_widget.isWindow()
         win.close_page()
         assert win.pages.currentIndex() == 0
     win.open_settings()

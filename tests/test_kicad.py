@@ -41,7 +41,7 @@ def test_checks_top_sheets_and_boards(cli, tmp_path):
 def test_model_can_run_the_check(cli, env):
     win, proj, H = env
     (proj.root / "b.kicad_sch").write_text("")
-    win.kind_box.setCurrentIndex(3)
+    win.kind_box.setCurrentIndex(4)
     H.script = [{"tool_calls": [{"name": "kicad_check", "arguments": {}}]}, {"text": ["ok"]}]
     ask(win, "sprawdź płytkę")
     assert wait(lambda: not win.busy and win.session.messages[-1]["content"] == "ok")

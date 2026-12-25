@@ -41,6 +41,7 @@ from . import sidepanel
 from .sidepanel import SidePanel
 from .project import Project, ToolError, is_unity
 from .project_dialog import ProjectDialog
+from .overlay import Overlay
 from .store import DownloadPanel, Downloads, PluginPage
 from .downloads_page import DownloadsPage
 from .sessions import Session, SessionStore, markdown
@@ -49,7 +50,7 @@ from . import theme
 from .chatview import ChatView
 from .tools import PendingEdit, ToolBox
 from .git_page import GitPage
-from . import news, playlog, restore, unitycheck
+from . import news, playlog, restore, unitycheck, workkind
 from .restore_page import RestorePage
 from .hubparts import background
 from .terminal import Shell, TerminalPage
@@ -146,6 +147,7 @@ class MainWindow(QMainWindow):
         self.spawn = QProcess.startDetached
         self.load_after_stop = False  # another model was picked while one was loaded
         self.chat_open = {}          # blocks of the chat the user folded or unfolded
+        self.under = None            # the page the settings lie on
         self.page = None             # settings / models / project / logs shown instead of the chat
         self.page_widget = None
         self.run_changed = False     # code changed since the last test/build offer
@@ -358,8 +360,10 @@ class MainWindow(QMainWindow):
         self.btn_tools.clicked.connect(self.toggle_tools)
         row.addWidget(self.btn_tools)
         self.kind_box = QComboBox(objectName="chip")
-        self.kind_box.setToolTip(tr("Rodzaj pracy: kod, prop 3D, interfejs (UI) albo płytka PCB"))
-        self.kind_box.addItems([tr("Kod"), tr("Prop 3D"), "UI", "PCB"])
+        self.kind_box.setToolTip(tr("Rodzaj pracy. „Auto” rozpoznaje z Twojej wiadomości: kod, prop 3D, interfejs (UI) albo płytka PCB."))
+        for text, value in ((tr("Auto"), -1), (tr("Kod"), workkind.CODE), (tr("Prop 3D"), workkind.PROP),
+                            ("UI", workkind.UI), ("PCB", workkind.PCB)):
+            self.kind_box.addItem(text, value)
         row.addWidget(self.kind_box)
         self.kind_box.currentIndexChanged.connect(lambda _: self._update_buttons())
         row.addStretch(1)
@@ -609,6 +613,24 @@ class MainWindow(QMainWindow):
     def profile(self) -> dict:
         return self.cfg.active_profile()
 
+    def work_kind(self) -> int:
+        """What you chose, or in "Auto" what the chat turned out to be about."""
+        chosen = self.kind_box.currentData()
+        if chosen >= 0:
+            return chosen
+        return self.session.data.get("kind", workkind.CODE) if self.session else workkind.CODE
+
+    def _detect_kind(self, text: str):
+        """Look at a message you send; the chip says what was recognised."""
+        if self.session and self.kind_box.currentData() < 0:
+            self.session.data["kind"] = workkind.detect(text, self.session.data.get("kind", workkind.CODE))
+            self._show_kind()
+
+    def _show_kind(self):
+        found = self.session.data.get("kind") if self.session else None
+        names = {workkind.CODE: tr("Kod"), workkind.PROP: tr("Prop 3D"), workkind.UI: "UI", workkind.PCB: "PCB"}
+        self.kind_box.setItemText(0, tr("Auto") if found is None else tr("Auto · %s") % names[found])
+
     def _proj_key(self) -> str:
         return str(self.project.root) if self.project else ""
 
@@ -680,7 +702,12 @@ class MainWindow(QMainWindow):
 
     # ---------- pages inside the main window
     def show_page(self, title, widget, on_done=None, bare=False):
-        self.close_page()
+        over = isinstance(widget, SettingsDialog)          # settings keep what is under them
+        if over:
+            if isinstance(self.page_widget, SettingsDialog):
+                self.leave_page()
+        else:
+            self.close_page()
         self.model_panel.close_panel()
         page = QWidget()
         v = QVBoxLayout(page)
@@ -689,7 +716,7 @@ class MainWindow(QMainWindow):
         back = QPushButton("", objectName="iconbtn")
         back.setIcon(icon("back"))
         back.setToolTip(tr("Wróć do czatu (Esc)"))
-        back.clicked.connect(self.close_page)
+        back.clicked.connect(self.leave_page)
         head.addWidget(back)
         head.addWidget(QLabel(title, objectName="title"))
         head.addStretch(1)
@@ -706,26 +733,52 @@ class MainWindow(QMainWindow):
         def finished(result):
             if on_done:
                 on_done(result)
-            if self.page is page:
-                self.close_page()
+            if self.page_widget is widget:
+                self.leave_page()
         widget.finished.connect(finished)
-        self.page, self.page_widget = page, widget
-        self.pages.addWidget(page)
-        self.pages.setCurrentWidget(page)
-        self.changes.setVisible(False)
+        if over:
+            self.under = (self.page, self.page_widget) if self.page is not None else None
+            v.setContentsMargins(0, 0, 0, 0)
+            page.setObjectName("overlaypage")                 # only the card itself is painted
+            widget.setObjectName("overlaydialog")
+            host = self.centralWidget()
+            page = Overlay(host, self.pages, page, self.leave_page)
+            self.page, self.page_widget = page, widget
+        else:
+            self.page, self.page_widget = page, widget
+            self.pages.addWidget(page)
+            self.pages.setCurrentWidget(page)
+            self.changes.setVisible(False)
         widget.show()
+        widget.setFocus()
 
-    def close_page(self, *_):
+    def leave_page(self, *_):
+        """Close the top page: settings give way to what was under them, any other page to the chat."""
         if self.page is None:
             return
         if hasattr(self.page_widget, "stop"):
             self.page_widget.stop()
-        page, self.page, self.page_widget = self.page, None, None
-        self.pages.setCurrentIndex(0)
-        self.pages.removeWidget(page)
+        page = self.page
+        if isinstance(page, Overlay):
+            self.page, self.page_widget = self.under or (None, None)
+            self.under = None
+            page.hide()
+            page.parentWidget().removeEventFilter(page)
+            self.pages.removeEventFilter(page)
+            if hasattr(self.page_widget, "sync"):
+                self.page_widget.sync()
+        else:
+            self.page, self.page_widget = None, None
+            self.pages.setCurrentIndex(0)
+            self.pages.removeWidget(page)
         self._update_option_chips()
         page.deleteLater()
         self._sync_panel()
+
+    def close_page(self, *_):
+        """Back to the chat, however many pages are open."""
+        while self.page is not None:
+            self.leave_page()
 
     # ---------- images (ComfyUI); the language model sleeps meanwhile to free VRAM
     def open_images(self):
@@ -1067,7 +1120,7 @@ class MainWindow(QMainWindow):
         widget.setWindowFlags(Qt.WindowType.Widget)
         for b in widget.findChildren(QPushButton):
             b.setAutoDefault(False)
-        widget.finished.connect(lambda _=0: self.close_page())
+        widget.finished.connect(lambda _=0: self.leave_page())
         return widget
 
     def _open_tool(self, name: str):
@@ -1386,7 +1439,8 @@ class MainWindow(QMainWindow):
         wanted = self.cfg.data.get("right_panel")
         if wanted is None:
             wanted = bool(self.project or self.edits)
-        self.changes.setVisible(self.page is None and bool(wanted or self.awaiting))
+        covered = self.page is not None and not (isinstance(self.page, Overlay) and self.under is None)
+        self.changes.setVisible(not covered and bool(wanted or self.awaiting))
 
     # ---------- project
     def open_project_dialog(self):
@@ -1750,7 +1804,9 @@ class MainWindow(QMainWindow):
         if command:
             files = [tr("komenda /%s") % command] + files
         self.session.add_user(text, full, files, self.pictures)
+        self._detect_kind(text)
         self._clear_pictures()
+        self._update_buttons()
         compact_first = self._needs_compaction()
         self.input.clear()
         self._new_answer()
@@ -1881,7 +1937,8 @@ class MainWindow(QMainWindow):
 
     def open_news(self, text: str = ""):
         self.news_text = text if isinstance(text, str) else ""
-        self.close_page()                                   # built again, with this list
+        if isinstance(self.page_widget, SettingsDialog):
+            self.leave_page()                               # built again, with this list
         self._open_tool(tr("Co nowego"))
 
     def _show_card(self, *args):
@@ -2149,7 +2206,7 @@ class MainWindow(QMainWindow):
             text = docs.context(self.project)
             if text:
                 parts.append(text)
-            extra = {1: props.PROP_PROMPT, 2: uimode.UI_PROMPT, 3: pcb.PCB_PROMPT}.get(self.kind_box.currentIndex())
+            extra = {1: props.PROP_PROMPT, 2: uimode.UI_PROMPT, 3: pcb.PCB_PROMPT}.get(self.work_kind())
             if extra:
                 parts.append(extra)
             if self.project.rules.get("docs"):
@@ -2195,7 +2252,7 @@ class MainWindow(QMainWindow):
             found = agents.agents(self._proj_key() or None)
             if found and self.toolbox:
                 tools.append(agents.schema(found))
-            if self.toolbox and self.kind_box.currentIndex() == 3 and kicad.find_cli():
+            if self.toolbox and self.work_kind() == workkind.PCB and kicad.find_cli():
                 tools.append(kicad.SCHEMA)
         if self.planning:
             tools = [t for t in tools if t["function"]["name"] in PLAN_TOOLS]
@@ -3338,6 +3395,7 @@ class MainWindow(QMainWindow):
         self._update_mem()
 
     def _update_buttons(self):
+        self._show_kind()
         self.btn_sleep.setEnabled(not self.busy)
         self.btn_compact.setVisible(bool(not self.busy and self.session and self.session.messages))
         ready = self.server.state == srv.READY and bool(self.session and self.session.compact_point())
@@ -3346,7 +3404,7 @@ class MainWindow(QMainWindow):
             tr("Zastąp starszą część czatu streszczeniem (dla modelu)") if ready else
             tr("Dostępne, gdy model jest wczytany i wysłałeś co najmniej dwie wiadomości"))
         self._update_vision()
-        self.btn_kicad.setVisible(bool(not self.busy and self.project and self.kind_box.currentIndex() == 3))
+        self.btn_kicad.setVisible(bool(not self.busy and self.project and self.work_kind() == workkind.PCB))
         self.btn_export.setVisible(bool(not self.busy and self.session and self.session.messages))
         self.btn_play.setVisible(bool(not self.busy and self.project and self.unity_project))
         self.btn_send.setEnabled(not self.busy)

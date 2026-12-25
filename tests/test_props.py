@@ -69,7 +69,7 @@ def fake_blender(path, ok=True):
 def test_prop_flow_asks_first_and_adds_unity_script(env, tmp_path):
     win, proj, H = env
     win.cfg.data["blender"] = fake_blender(tmp_path / "bin/blender")
-    win.kind_box.setCurrentIndex(1)
+    win.kind_box.setCurrentIndex(2)
     win.mode_box.setCurrentIndex(1)                          # even auto-accept must ask before running
     H.script = [{"tool_calls": [{"name": "create_file", "arguments": {"path": "Tools/Props/rack.py", "content": "import bpy\n"}}]},
                 {"text": ["szafa gotowa"]}]

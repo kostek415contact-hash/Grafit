@@ -338,3 +338,26 @@ Ma być: pytanie o zgodę na wysyłanie danych. Bez dostępu zaznacz „Pomiń�
 1. Kliknij „Zapisz raport błędu” na stronie Testy.
 2. Wyślij mi plik z Dokumenty/Grafit/Raporty. Dodaj zrzuty ekranu tego, co nie działa.
 Ma być: w pliku są wyniki testów, logi i ustawienia. Zajrzyj do niego przed wysłaniem.
+
+## PCB – trudne (dodatkowe)
+
+### T54 PCB trudniejsze: płytka z ATmega328P
+1. Tryb „Auto” ma sam wykryć PCB.
+```
+Zaprojektuj płytkę z ATmega328P-PU (DIP-28): kwarc 16 MHz z dwoma kondensatorami 22 pF, przycisk reset z rezystorem, dioda LED na D13, stabilizator 7805 ze złączem zasilania, złącza ze wszystkimi pinami IO i złącze ISP.
+```
+Ma być: płytka ze ścieżkami; wszystkie nóżki zasilania mikrokontrolera (7, 8, 20, 22) podłączone.
+
+### T55 PCB bardzo trudne: 8 przekaźników
+1. Tryb „Auto” albo „PCB”.
+```
+Sterownik 8 przekaźników 5 V: rejestr 74HC595 i ULN2803, przy każdym przekaźniku dioda LED z rezystorem i złącze śrubowe 3 pinowe na styki (tylko 12 V). Złącze 5 pinowe: 5 V, dane, zegar, zatrzask, masa.
+```
+Ma być: płytka ok. 10 × 10 cm ze wszystkimi połączeniami.
+
+### T56 PCB najtrudniejsze: płytka z ESP32
+1. Tryb „Auto” albo „PCB”. Mały model może się tu mylić: to test granic.
+```
+Płytka rozwojowa z ESP32-WROOM-32: USB-C, układ CH340C, automatyczny reset na dwóch tranzystorach, stabilizator AMS1117-3.3, przyciski EN i BOOT, dioda LED i dwie listwy 15 pinowe z wolnymi pinami GPIO.
+```
+Ma być: płytka ze ścieżkami. Sprawdź w KiCad nóżki USB-C, CH340C i ESP32, zanim cokolwiek zamówisz.

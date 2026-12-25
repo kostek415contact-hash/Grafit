@@ -2400,4 +2400,7 @@ EN = {
     'Do kolejki': 'Add to queue',
     'Pobieranie': 'Downloads',
     '⬆ dostępna wersja %s': '⬆ version %s available',
+    'Auto': 'Auto',
+    'Auto · %s': 'Auto · %s',
+    'Rodzaj pracy. „Auto” rozpoznaje z Twojej wiadomości: kod, prop 3D, interfejs (UI) albo płytka PCB.': 'Kind of work. “Auto” reads it from your message: code, 3D prop, interface (UI) or PCB.',
 }

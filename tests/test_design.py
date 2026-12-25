@@ -62,7 +62,7 @@ def test_pcb_flow_sends_errors_back_and_builds(env, monkeypatch, tmp_path):
     win, proj, H = env
     dirs = lib(tmp_path)
     monkeypatch.setattr(pcb, "footprint_dirs", lambda: dirs)
-    win.kind_box.setCurrentIndex(3)
+    win.kind_box.setCurrentIndex(4)
     win.mode_box.setCurrentIndex(1)
     wrong = json.dumps(design(nets={"A": ["R1.1", "R2.7"]}))
     H.script = [{"tool_calls": [{"name": "create_file", "arguments": {"path": "Tools/PCB/div.json", "content": wrong}}]},
@@ -97,7 +97,7 @@ def test_ui_flow_shows_preview(env, monkeypatch):
     monkeypatch.setattr(uimode, "command", fake)
     monkeypatch.setattr(uimode, "engine_available", lambda: True)
     monkeypatch.setattr(props, "sandbox_works", lambda: True)
-    win.kind_box.setCurrentIndex(2)
+    win.kind_box.setCurrentIndex(3)
     win.mode_box.setCurrentIndex(1)
     H.script = [{"tool_calls": [{"name": "create_file", "arguments": {"path": "Tools/UI/menu.html", "content": "<p>x</p>"}}]},
                 {"text": ["ok"]}]

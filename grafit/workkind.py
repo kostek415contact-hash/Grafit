@@ -1,0 +1,35 @@
+"""Which kind of work a request is about: code, a 3D prop, a UI mockup or a circuit board."""
+import re
+
+CODE, PROP, UI, PCB = range(4)
+
+# said outright: wins over everything else
+STRONG = {
+    PCB: r"\bpcb\b|p[łl]yt(k[aęiy]|ce)\b|netlist|kicad|\bfootprint|obwod\w* drukowan|schemat\w* (elektr|ideow|po[łl][ąa]cze)",
+    PROP: r"\bprop(a|y|ów|s)?\b|model\w* 3d|\b3d\b.*\bmodel|\bblender|\bfbx\b|low[ -]?poly",
+    UI: r"makiet|mock[ -]?up|uxml|\buss\b|(zaprojektuj|narysuj|design)\w*.{0,40}(ekran|menu|interfejs|\bui\b|\bhud\b|screen)",
+}
+# program code: beats the weak hints below
+CODE_WORDS = (r"\bkod\w*|skrypt|funkcj|\bklas[aeyę]\b|\bmetod|\.(cs|py|cpp|js|ts|h|ino)\b|b[łl][ąa]d|wyj[ąa]t|"
+              r"napraw|debug|kompil|refaktor|commit|\btest(y|ów)?\b|arduino|sketch|\bfirmware|\bbug\b|\berror\b|script")
+WEAK = {
+    PCB: r"rezystor|kondensator|tranzystor|mosfet|dzielnik\w* napi|ne555|cd40\d\d|74hc|uln2\d|diod[aęy]? (led|zenera)|"
+         r"diod led|przeka[źz]nik|stabilizator\w* (napi|7805|ams)|uk[łl]ad\w* (elektron|zasilan)",
+    UI: r"\bui\b|\bhud\b|interfejs\w* (gr|u[żz]yt)|menu (g[łl][óo]wn|gry|pauz)|ekran\w* (startow|logowan|ustawie|pauz)",
+    PROP: r"(zr[óo]b|stw[óo]rz|wymodeluj)\w* .{0,30}(skrzyni|beczk|krzes[łl]|st[óo][łl]\b|szaf[aęk]|rega[łl]|lamp[aęy]|drzwi)",
+}
+
+
+def detect(text: str, previous: int = CODE) -> int:
+    """The kind for this message; a follow-up without any hint stays with the previous one."""
+    low = text.lower()
+    low = re.sub(r"```.*?```", " ", low, flags=re.S)                     # pasted logs say nothing about the wish
+    for kind, pattern in STRONG.items():
+        if re.search(pattern, low):
+            return kind
+    if re.search(CODE_WORDS, low):
+        return CODE
+    for kind, pattern in WEAK.items():
+        if re.search(pattern, low):
+            return kind
+    return previous

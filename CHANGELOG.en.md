@@ -1,5 +1,10 @@
 # Grafit changes
 
+## 0.19.9
+- Settings open on top of the current page, with the background visible; closing returns you there
+- “Auto” mode: Grafit recognises code, 3D prop, UI or PCB (manual choice stays)
+- Three harder PCB tests (T54–T56); tracks keep further from holes
+
 ## 0.19.8
 - New “Downloads” page: progress, speed and time left, a queue, history and resume
 - A card in the bottom right corner announces a new version, also while Grafit is already running

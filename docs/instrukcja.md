@@ -99,3 +99,6 @@ nie ten od czatu. **Użyj** wybiera model i ustawia pasujący rozmiar, kroki i C
 
 ## Pobieranie
 Strona **Pobieranie** w menu: co się pobiera, kolejka i historia. Przerwane pobieranie dokończysz przyciskiem **Wznów**.
+
+## Tryb pracy
+**Auto** (obok „Narzędzia”) rozpoznaje z Twojej wiadomości kod, prop 3D, UI albo PCB i pokazuje to na przycisku. Możesz też wybrać ręcznie.
