@@ -1,5 +1,10 @@
 # Zmiany w Grafit
 
+## 0.20.1
+- Pełna dokumentacja po polsku i angielsku: instrukcja, budowa kodu i README
+- Podzielone pozostałe duże pliki (modele, pluginy, ustawienia)
+- Poprawione nieaktualne napisy w ustawieniach internetu i w pomocy (Git)
+
 ## 0.20.0
 - Czat działa płynniej: w trakcie odpowiedzi przerysowywany jest tylko ostatni fragment, a nie cała rozmowa
 - Lista czatów nie czyta przy każdym odświeżeniu wszystkich zapisanych rozmów

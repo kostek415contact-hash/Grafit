@@ -1,5 +1,7 @@
 # Grafit
 
+[English](README.en.md)
+
 Lekka, natywna aplikacja (PyQt6) do kodowania z lokalnym modelem AI. Sama uruchamia i zatrzymuje `llama-server` z llama.cpp.
 Działa z dowolnymi projektami; ma dodatkowe zabezpieczenia dla Unity.
 
@@ -7,7 +9,7 @@ Działa z dowolnymi projektami; ma dodatkowe zabezpieczenia dla Unity.
 
 - [Instrukcja po polsku](docs/instrukcja.md)
 - [English manual](docs/manual.en.md)
-- [Budowa aplikacji](docs/architektura.md)
+- [Budowa kodu](docs/architektura.md) · [code layout](docs/architecture.en.md)
 - [Duży test z promptami](docs/testy.md)
 - [Lista zmian](CHANGELOG.md) · [in English](CHANGELOG.en.md)
 
@@ -68,7 +70,7 @@ Starą paczkę RPM można usunąć: `sudo dnf remove kod-lokalny`.
 - Obrazy: generowanie przez lokalne ComfyUI (SD 1.5 / SDXL lub własny workflow API); model językowy jest na ten czas usypiany, potem wraca.
 - Tryb „UI”: makieta HTML w `Tools/UI/` z podglądem w czacie (bez JavaScriptu i sieci; wymaga `python3-pyqt6-webengine`).
 - Tryb „PCB”: model opisuje układ w `Tools/PCB/*.json`; aplikacja sprawdza footprinty i pady w bibliotekach KiCad i zapisuje netlistę, BOM i tabelę połączeń w `pcb/`. Netlisty nie da się sprawdzić ERC. Jeśli w projekcie są pliki `.kicad_sch` / `.kicad_pcb`, przycisk „Sprawdź w KiCad” uruchamia ERC i DRC (KiCad 8+). To nie jest kontrola bezpieczeństwa.
-- Internet (domyślnie wyłączony): wyszukiwanie i strony za zgodą lub z listy domen; adresy lokalne są blokowane, a po użyciu sieci nic nie zatwierdza się samo.
+- Internet (domyślnie wyłączony): wyszukiwanie i strony za zgodą lub z listy domen; adresy lokalne są blokowane. Po użyciu sieci testy nie startują same; zmiany w plikach działają według przełącznika „Zmiany”.
 - Model sieciowy (API zgodne z OpenAI) jako opcjonalny przełącznik.
 - Powiadomienia i zasobnik systemowy.
 - Komendy `/nazwa` z `.claude/commands` i skille z `.claude/skills` (projekt i katalog domowy); hooki i MCP tylko z pluginów zainstalowanych w Grafit.

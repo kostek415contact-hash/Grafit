@@ -1657,8 +1657,8 @@ EN = {
         'Ask anything  (@ adds a file)',
     'Zapytania':
         'Requests',
-    'Zapytania i adresy opuszczają komputer. Po skorzystaniu z sieci w czacie zmiany w plikach i testy zawsze wymagają Twojej zgody.':
-        'Queries and addresses leave the computer. After the web was used in a chat, file changes and tests always need your consent.',
+    'Zapytania i adresy opuszczają komputer. Po skorzystaniu z sieci testy nigdy nie startują same; zmiany w plikach nadal działają według przełącznika „Zmiany”.':
+        'Queries and addresses leave the computer. After the web was used, tests never start by themselves; file changes still follow the “Changes” switch.',
     'Zastąp starszą część czatu streszczeniem (dla modelu)':
         'Replace the older part of the chat with a summary (for the model)',
     'Zastąpić ustawienia? Kliknij jeszcze raz':
@@ -2494,4 +2494,6 @@ EN = {
         'Stop reason',
     'statystyki':
         'statistics',
+    'Zaznacz pliki, wpisz opis i kliknij <b>Zapisz zmiany</b>. <b>Pobierz</b> i <b>Wyślij</b> łączą z serwerem.':
+        'Select files, type a description and click <b>Save changes</b>. <b>Pull</b> and <b>Push</b> talk to the server.',
 }

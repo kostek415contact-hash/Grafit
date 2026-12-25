@@ -26,7 +26,7 @@ SECTIONS = (
         tr("Błąd w grze (tryb Play)? Kliknij <b>Błędy z gry</b> pod polem czatu."),
     )),
     ("Git", (
-        tr("Zaznacz pliki, wpisz opis i kliknij <b>Zapisz commit</b>. <b>Pobierz</b> i <b>Wyślij</b> łączą z serwerem."),
+        tr("Zaznacz pliki, wpisz opis i kliknij <b>Zapisz zmiany</b>. <b>Pobierz</b> i <b>Wyślij</b> łączą z serwerem."),
         tr("<b>Cofnij zmiany w pliku</b> zostawia kopię w <code>.grafit/backups/git</code>."),
     )),
     (tr('Terminal i dyktowanie'), (

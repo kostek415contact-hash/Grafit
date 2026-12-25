@@ -1,4 +1,4 @@
-"""Claude Code style extensions: slash commands and skills (text only; no hooks, no MCP)."""
+"""Claude Code style extensions: slash commands, skills and where plugins live."""
 import os
 import re
 from pathlib import Path

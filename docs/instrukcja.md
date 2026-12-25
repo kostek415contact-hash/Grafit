@@ -1,74 +1,186 @@
 # Grafit – instrukcja
 
-W aplikacji skróconą instrukcję otwiera **F1**. [English version](manual.en.md)
+[English version](manual.en.md) · skrót w aplikacji: **F1** · dla programisty: [budowa kodu](architektura.md)
 
-## Co trzeba mieć
-- Fedora, Python 3.10+, `python3-pyqt6`.
-- `llama-server` (llama.cpp) i model w formacie GGUF. Grafit sam szuka obu.
-- Dodatkowo, według potrzeb: `git`, `bubblewrap` (piaskownica), `libsecret` (tokeny), KiCad 8+ (ERC/DRC),
-  ComfyUI (obrazy), Blender (propy), `python3-pywhispercpp` i `pipewire-utils` (dyktowanie).
+Grafit to aplikacja do pracy z kodem i lokalnym modelem AI. Sam uruchamia `llama-server`, a model widzi tylko folder, który wybierzesz.
+
+## Spis treści
+1. [Instalacja](#instalacja)
+2. [Pierwsze kroki](#pierwsze-kroki)
+3. [Okno programu](#okno-programu)
+4. [Modele i profile](#modele-i-profile)
+5. [Czat](#czat)
+6. [Zmiany w plikach i ochrona](#zmiany-w-plikach-i-ochrona)
+7. [Projekt](#projekt)
+8. [Rodzaje pracy: kod, prop 3D, UI, PCB](#rodzaje-pracy)
+9. [Obrazy](#obrazy)
+10. [Git, Terminal, Unity](#git-terminal-unity)
+11. [Pluginy, internet, model sieciowy](#pluginy-internet-model-sieciowy)
+12. [Pamięć karty, hibernacja, diagnostyka](#pamięć-karty-hibernacja-diagnostyka)
+13. [Ustawienia](#ustawienia)
+14. [Skróty, dane, kopia zapasowa](#skróty-dane-kopia-zapasowa)
+15. [Gdy coś nie działa](#gdy-coś-nie-działa)
+
+## Instalacja
+**Wymagane:** Fedora, Python 3.10+, `python3-pyqt6`, `llama-server` z llama.cpp i model GGUF.
+
+**Dodatkowe, według potrzeb:**
+
+| Pakiet lub program | Do czego |
+|---|---|
+| `git` | strona Git |
+| `bubblewrap` | piaskownica dla pluginów, propów i podglądu UI |
+| `libsecret` | tokeny w portfelu systemowym |
+| `python3-pyqt6-webengine` | podgląd makiet UI |
+| KiCad | tryb PCB (biblioteki), ERC i DRC (KiCad 8+) |
+| Blender | propy 3D |
+| ComfyUI | obrazy |
+| `python3-pywhispercpp`, `pipewire-utils` | dyktowanie |
+
+**Z paczki RPM** (z zakładki Releases na GitHubie): `sudo dnf install ./grafit-<wersja>-1.noarch.rpm`
+
+**Ze źródeł** (bez roota): `sh install.sh` w folderze projektu.
 
 ## Pierwsze kroki
-1. Kliknij **Wybierz model** przy polu czatu i wskaż model. Wczyta się sam.
-2. Kliknij **Wybierz projekt**. Model widzi tylko ten folder.
-3. Napisz, co ma zrobić. Ctrl+Enter wysyła.
+1. Kliknij **Wybierz model** pod polem czatu. Model wczyta się sam. Modele pobierzesz w **Centrum modeli**.
+2. Kliknij **Wybierz projekt** i wskaż folder. Model nie wyjdzie poza niego.
+3. Napisz, co ma zrobić. **Ctrl+Enter** wysyła, **Ctrl+.** zatrzymuje.
 
-Modele pobierzesz w **Centrum modeli**. Koło zębate przy modelu otwiera jego ustawienia i profile.
+Gdy Grafit nie znajdzie `llama-server`: **Ustawienia → Ogólne → Wykryj automatycznie** albo wskaż plik ręcznie.
+
 Przy 8 GB VRAM zacznij od kontekstu 16 tys.
 
+## Okno programu
+- **Z lewej:** nowy czat, Centrum modeli, Pluginy, Obrazy, Git, Terminal, Monitor, Pobieranie, projekty i ostatnie czaty.
+- **Na górze:** stan modelu, zużycie VRAM i RAM.
+- **Pole czatu:** `+` dodaje plik lub obraz, mikrofon nagrywa, strzałka wysyła.
+- **Przełączniki:**
+  - **Zmiany: pytaj / auto** – czy zmiany w plikach czekają na Twoją zgodę,
+  - **Praca** – Auto, kod, prop 3D, UI albo PCB,
+  - **Plan** – najpierw sam plan, bez zmian,
+  - **Szukaj** – dostęp modelu do internetu,
+  - **Narzędzia** – czy model może czytać i zmieniać pliki.
+  Włączony przełącznik jest wypełniony i ma ✓.
+- **Z prawej:** panel z zakładkami **Roadmapa**, **Zmiany** i **Podglądy**.
+
+Ustawienia i inne strony otwierają się w tym samym oknie. **Esc** je zamyka.
+
+## Modele i profile
+**Centrum modeli** ma modele na tym komputerze i wyszukiwarkę Hugging Face. Pokazuje, czy model zmieści się w pamięci. Pobieranie można przerwać i wznowić, a plik jest sprawdzany sumą kontrolną.
+
+**Koło zębate** przy modelu otwiera jego ustawienia. Każdy model ma własne **profile** (np. „Kodowanie”, „Długi kontekst”). Profil można dodać, skopiować, przemianować i usunąć. Pod ⓘ jest opis każdego pola.
+
+Najważniejsze pola:
+
+| Pole | Znaczenie |
+|---|---|
+| Kontekst | ile tekstu model widzi naraz; więcej = więcej pamięci |
+| Warstwy GPU | ile warstw liczy karta |
+| Pamięć GPU | ręcznie albo z limitem VRAM (`--fit`) |
+| Warstwy MoE na CPU | dla modeli MoE większych niż karta |
+| Typ cache KV | `q8_0` oszczędza pamięć |
+| Temperatura | 0,1–0,4 dla przewidywalnego kodu |
+| Budżet rozumowania | limit myślenia po stronie serwera |
+| Wizja, plik mmproj | czytanie obrazów |
+| Dodatkowe argumenty | dowolne opcje `llama-server` |
+
+**Usuwanie:** Centrum modeli → Na tym komputerze → kosz → **Usuń**. Plik znika z dysku na stałe.
+
 ## Czat
-- **@** dodaje plik z projektu, **/** pokazuje komendy z pluginów.
-- Pliki i obrazy można przeciągnąć albo wkleić (Ctrl+V). Obraz pojawia się jako miniatura nad tekstem.
-  Model musi mieć wizję (plik mmproj) — obok nazwy projektu widać **Widzi obrazy** albo **Bez wizji**.
-- **edytuj** pod Twoją wiadomością i **odpowiedz jeszcze raz** pod odpowiedzią. Zmiany w plikach z poprzedniej
-  próby zostają.
-- Ołówek nad listą czatów (lub dwuklik) zmienia nazwę. **Zapisz czat** tworzy plik w Dokumentach.
+- **@** dodaje plik z projektu, **/** pokazuje komendy.
+- Pliki i obrazy można przeciągnąć albo wkleić (Ctrl+V). Do obrazów model musi mieć wizję.
+- Czat pokazuje, co model myśli, czego używa i co zmienia. Strzałka zwija bloki.
+- **edytuj** pod Twoją wiadomością, **odpowiedz jeszcze raz** pod odpowiedzią. Zmiany w plikach z poprzedniej próby zostają.
+- Przycisk z **tok/s** pod odpowiedzią otwiera statystyki: czasy, tokeny, prompt, kontekst, powód zatrzymania.
+- Gdy model pracuje, możesz oglądać inne czaty. Baner „Wróć do niego” przenosi z powrotem.
+- **Długie myślenie:** po przekroczeniu limitu (domyślnie 6000 tokenów na krok) Grafit pyta jeszcze raz bez myślenia.
+- **Długi czat:** starsza część jest zastępowana dla modelu streszczeniem (automatycznie lub przyciskiem „Streść”). Na ekranie i na dysku zostaje całość.
+- Ołówek nad listą czatów (lub dwuklik) zmienia nazwę, lupa szuka w treści. **Zapisz czat** tworzy plik `.md` w Dokumentach.
 
-## Zmiany w plikach
-- **Pytaj o zmiany**: każda zmiana czeka na Twoją zgodę. Obejrzyj ją w panelu z prawej.
-- **Plan**: najpierw model czyta i pisze plan, niczego nie zmienia. Pracę zaczyna dopiero po Twoim kliknięciu.
-- **Ustawienia → Punkty przywracania**: stan plików sprzed każdego polecenia, także po ponownym uruchomieniu.
-  Przywrócenie też można cofnąć. Kopie leżą w `.grafit/restore` (30 ostatnich).
-- Zablokowane dla modelu: sceny, prefaby, `.meta`, `.asset` Unity, `ProjectSettings`, folder `.git`
-  oraz pliki z reguł projektu.
+## Zmiany w plikach i ochrona
+- **Zmiany: pytaj** – każda zmiana czeka na Twoją zgodę w panelu z prawej.
+- **Zmiany: auto** – zmiany zapisują się od razu, także po użyciu internetu. Treść ze strony może próbować sterować modelem, więc po pracy z siecią przejrzyj zmiany.
+- **Cofanie:** pojedynczą zmianę albo „Cofnij całe zadanie” w panelu Zmiany. **Ustawienia → Punkty przywracania** przywracają pliki sprzed wybranego polecenia, także po restarcie (30 ostatnich).
 
-Przy polu czatu włączony przełącznik (Plan, Szukaj, Narzędzia) jest wypełniony i ma ✓. „Automatycznie” dotyczy zmian w plikach; o wejście do internetu Grafit pyta osobno. Treści z sieci mogą próbować sterować modelem, więc przy zadaniach z internetem warto zajrzeć w zmiany (każdą można cofnąć).
+**Model nigdy nie zmieni** (nawet za Twoją zgodą):
+- folderów `.git`, `.grafit`, `.kod`,
+- w Unity: scen, prefabów, `.meta`, `.asset`, materiałów, animacji, kontrolerów i `ProjectSettings`.
 
-Pod odpowiedzią jest przycisk z tok/s. Kliknij go, a nad czatem pojawi się karta z czasami, tokenami, promptem, kontekstem i powodem zatrzymania. Klik obok lub Esc ją zamyka.
+Własne blokady dodasz w `.grafit/rules.json` w projekcie:
 
-Gdy model pracuje, możesz oglądać inne czaty. Baner „Wróć do niego” przenosi z powrotem.
+```json
+{
+  "protected": ["config/secret.json", "vendor/**"],
+  "readonly": ["docs/**"],
+  "ignore_dirs": ["dist", "build"]
+}
+```
 
-## Unity
-- Po zmianie skryptu przełącz się na Unity. Grafit odczyta błędy kompilacji i zapyta, czy je przekazać.
-- Błąd w grze (tryb Play)? Kliknij **Błędy z gry** pod polem czatu.
+Lista w pliku **zastępuje** domyślną, więc zostaw w niej potrzebne wcześniejsze wpisy. Twardych blokad powyżej nie da się wyłączyć.
 
-## Git
-Zaznacz pliki i kliknij **Zapisz zmiany** (commit). Pusty opis Grafit wypełni sam (można wyłączyć w Ustawienia → Ogólne).
-Pod **Gałęzie i opcje** są gałęzie: wpisz nazwę i Enter; **Scal tutaj** i **Usuń** działają na „innej gałęzi”.
-**Wyślij** i **Pobierz** widać, gdy projekt ma serwer.
-**Cofnij zmiany w pliku** zostawia kopię w `.grafit/backups/git`.
+## Projekt
+- Model czyta i zmienia tylko pliki w wybranym folderze.
+- `CLAUDE.md` (albo `PROJECT.md`, `AGENTS.md`), `ROADMAP.md` i `GAME_DESIGN.md` trafiają do poleceń dla modelu. `API_SUMMARY.md` aktualizuje się sam.
+- Zadania z `ROADMAP.md` (sekcja „Teraz”) widać nad polem czatu.
+- **Testy i build:** ustaw polecenia w ustawieniach projektu. Po zmianie Grafit pyta, czy je uruchomić. Błędy wracają do modelu (do 3 prób). Testy wykonują kod projektu, więc najpierw czytaj zmiany.
+- Jedno polecenie to najwyżej 25 kroków narzędzi.
 
-## Terminal
-Zwykłe polecenia w folderze projektu. Model nie ma do niego dostępu. **Przekaż wynik modelowi** wstawia wynik
-do pola czatu. Programy, które o coś pytają (np. `sudo`), tu nie zadziałają.
+## Rodzaje pracy
+**Praca: Auto** rozpoznaje rodzaj z Twojej wiadomości. Możesz też wybrać ręcznie.
 
-## Dyktowanie
-1. `sudo dnf install python3-pywhispercpp pipewire-utils`
-2. **Ustawienia → Dyktowanie → Pobierz model mowy** (ok. 500 MB).
-3. Kliknij mikrofon, mów, kliknij ponownie. Sprawdź tekst i wyślij.
+- **Kod** – zwykła praca z plikami.
+- **Prop 3D** – model pisze skrypt Blendera (`Tools/Props/`). Po Twojej zgodzie powstaje FBX i podgląd; dla Unity także skrypt tworzący prefaby.
+- **UI** – makieta HTML w `Tools/UI/` z podglądem w czacie (bez JavaScriptu i sieci).
+- **PCB** – model opisuje układ w `Tools/PCB/*.json`. Grafit sprawdza footprinty, pady i nazwy pinów w bibliotekach KiCad, a potem zapisuje w `pcb/` netlistę, listę części, tabelę połączeń i płytkę `.kicad_pcb` ze ścieżkami.
 
-Nagranie nie wychodzi z komputera i jest kasowane po zamianie na tekst. Liczy je procesor.
+**Ważne przy PCB:** sprawdzanie wyłapuje tylko oczywiste błędy (np. sieć `IO5` na pinie `IO16`, zamienione D+ i D−, odwróconą diodę LED). Nie mówi, czy układ działa. Przed zamówieniem sprawdź schemat z kartami katalogowymi i uruchom DRC. Przy 230 V ścieżki prowadzisz sam.
 
-## Pluginy i internet
-Serwery MCP i hooki z pluginu działają dopiero po włączeniu na jego stronie. To obcy kod.
-Internet jest domyślnie wyłączony. Po włączeniu wyszukiwanie i strony wymagają zgody lub listy domen.
+Przycisk **Sprawdź w KiCad** uruchamia ERC i DRC, gdy w projekcie są pliki KiCad.
 
-## Wygląd, język, aktualizacje
-- **Ustawienia → Wygląd**: motyw, kolory, rozmiar tekstu, język (po ponownym uruchomieniu).
-- O nowej wersji mówi karta w rogu okna. **Ustawienia → Co nowego** pokazuje listę zmian.
-- Przy instalacji z RPM aplikacja pobiera paczkę i pokazuje komendę do instalacji.
+## Obrazy
+- **Tworzenie:** opis po angielsku i **Generuj**. Model językowy jest na ten czas usypiany.
+- **Modele:** osobne centrum modeli obrazów. **Użyj** wybiera model i ustawia rozmiar, kroki i CFG.
 
-## Skróty
+Potrzebne jest ComfyUI (domyślnie `~/ComfyUI`, zmiana w **Ustawienia → Narzędzia**).
+
+## Git, Terminal, Unity
+**Git:** zaznacz pliki i kliknij **Zapisz zmiany** (commit). **Wyślij** i **Pobierz** są widoczne, gdy projekt ma serwer. W **Gałęzie i opcje** tworzysz, scalasz i usuwasz gałęzie. **Cofnij zmiany w pliku** zostawia kopię w `.grafit/backups/git`. Wszystko tylko po Twoim kliknięciu.
+
+**Terminal:** Twoje polecenia w folderze projektu. Model nie ma do niego dostępu. **Przekaż wynik modelowi** wstawia wynik do czatu. Programy, które o coś pytają (np. `sudo`), tu nie zadziałają.
+
+**Unity:** po zmianie skryptu przełącz się na Unity; Grafit odczyta błędy kompilacji z `Editor.log` i zapyta, czy je przekazać. Błąd w trybie Play: **Błędy z gry**.
+
+## Pluginy, internet, model sieciowy
+**Pluginy:** format Claude Code (komendy, umiejętności, agenci, serwery MCP, hooki). Serwery MCP i hooki działają dopiero po włączeniu na stronie pluginu. To obcy kod. Programy lokalne działają w piaskownicy: folder domowy jest ukryty, projekt tylko do odczytu, hooki bez internetu. Czytane są też `.claude/commands` i `.claude/skills` z projektu i katalogu domowego.
+
+**Internet** (domyślnie wyłączony, **Ustawienia → Internet**): pytanie przy każdym zapytaniu albo lista dozwolonych domen. Domyślnie szuka przez DuckDuckGo, można podać własny SearXNG. Adresy lokalne są blokowane. Gdy wyszukiwarka odmawia, Grafit robi 10 minut przerwy.
+
+**Model sieciowy** (opcjonalny): API zgodne z OpenAI. Treść czatu i fragmenty plików wychodzą wtedy z komputera.
+
+## Pamięć karty, hibernacja, diagnostyka
+- **Monitor:** wykresy GPU, VRAM, RAM i CPU.
+- **Hibernacja:** model zwalnia pamięć i zapisuje cache na dysk. Może to robić sam, gdy uruchomisz program z listy obserwowanych (np. grę lub Unity).
+- **Ustawienia → Diagnostyka:** programy na karcie, pomiar profilu (tok/s) i statystyki.
+- **Ustawienia → Logi:** komunikaty `llama-server`.
+
+## Ustawienia
+| Strona | Co tam jest |
+|---|---|
+| Ogólne | `llama-server`, powiadomienia, zasobnik, opisy commitów |
+| Kontekst | streszczanie długich czatów |
+| Wygląd | motyw, kolory, czcionka, język, widok kroków i myślenia, limit myślenia |
+| Narzędzia | ścieżki Blendera i ComfyUI |
+| Internet, Model sieciowy | dostęp do sieci |
+| Aktualizacje, Co nowego | nowe wersje i lista zmian |
+| Dyktowanie | czego brakuje, pobranie modelu mowy |
+| Punkty przywracania, Kopia zapasowa | cofanie i kopie |
+| Diagnostyka, Logi, Testy | sprawdzanie programu |
+
+**Aktualizacje** instalują się tylko po kliknięciu. Przy instalacji z RPM Grafit pobiera paczkę i pokazuje komendę.
+
+**Dyktowanie:** `sudo dnf install python3-pywhispercpp pipewire-utils`, potem **Ustawienia → Dyktowanie → Pobierz model mowy** (ok. 500 MB). Nagranie nie wychodzi z komputera i jest kasowane po zamianie na tekst.
+
+## Skróty, dane, kopia zapasowa
 | Klawisze | Działanie |
 |---|---|
 | Ctrl+Enter | wyślij |
@@ -76,37 +188,22 @@ Internet jest domyślnie wyłączony. Po włączeniu wyszukiwanie i strony wymag
 | Ctrl+F | szukaj w czatach |
 | Ctrl+. | stop |
 | Ctrl+R | odpowiedz jeszcze raz |
-| Ctrl+Shift+A / R | zatwierdź / odrzuć zmianę |
+| Ctrl+Shift+A / Ctrl+Shift+R | zatwierdź / odrzuć zmianę |
 | F1 | instrukcja |
 
-## Gdzie są dane
-| Co | Gdzie |
+| Dane | Gdzie |
 |---|---|
 | ustawienia i profile | `~/.config/grafit` |
 | czaty, model mowy | `~/.local/share/grafit` |
 | kopie zapasowe | `Dokumenty/Grafit/Kopie` |
-| kopie i punkty przywracania | `.grafit/` w projekcie |
+| kopie plików, punkty przywracania, reguły | `.grafit/` w projekcie |
+
+**Kopia zapasowa** obejmuje ustawienia, profile i czaty. Nie ma w niej tokenów ani kluczy.
 
 ## Gdy coś nie działa
-- **Model się nie wczytuje:** **Ustawienia → Logi**. Najczęściej brakuje pamięci: zmniejsz kontekst.
-- **Model źle używa narzędzi:** spróbuj większego modelu albo trybu **Plan**.
+- **Model się nie wczytuje:** zajrzyj do **Logów**. Najczęściej brakuje pamięci: zmniejsz kontekst.
+- **Odpowiedź długo się nie zaczyna:** pasek stanu pokazuje procent czytania promptu. Długi czat czyta się dłużej.
+- **Model źle używa narzędzi:** spróbuj trybu **Plan** albo większego modelu.
+- **Obraz nie działa w czacie:** obok modelu musi być **Widzi obrazy**.
 - **Dyktowanie:** strona **Dyktowanie** mówi, czego brakuje.
-
-## PCB
-Tryb **PCB**: opisz układ. Grafit zapisze netlistę, listę części i szkic płytki (`pcb/nazwa/nazwa.kicad_pcb`)
-
-Zanim powstanie płytka, Grafit porównuje schemat z nazwami pinów w bibliotekach KiCad. Oczywiste błędy (np. sieć `IO5` na pinie `IO16`) wracają do modelu. To nie jest pełna weryfikacja: nie sprawdza, czy układ działa. Przed zamówieniem płytki sprawdź schemat sam.
-z częściami i ścieżkami. Sprawdź rozmieszczenie i DRC. Przy 230 V ścieżki prowadzisz sam.
-
-## Obrazy
-**Tworzenie**: opis po angielsku i **Generuj**. **Modele**: centrum modeli obrazów (Hugging Face) — to osobne modele,
-nie ten od czatu. **Użyj** wybiera model i ustawia pasujący rozmiar, kroki i CFG.
-
-## Usuwanie modeli
-**Na tym komputerze** → ikona kosza przy modelu → **Usuń**. Plik znika z dysku na stałe.
-
-## Pobieranie
-Strona **Pobieranie** w menu: co się pobiera, kolejka i historia. Przerwane pobieranie dokończysz przyciskiem **Wznów**.
-
-## Tryb pracy
-**Praca: Auto** (przy polu czatu) rozpoznaje z Twojej wiadomości kod, prop 3D, UI albo PCB i pokazuje to na przycisku. Możesz też wybrać ręcznie.
+- **Zgłaszanie błędu:** **Ustawienia → Testy** ma listę testów i zapisuje raport.

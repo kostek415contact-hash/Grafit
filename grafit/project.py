@@ -1,4 +1,4 @@
-"""Project root, rules (.kod/rules.json) and path sandboxing for the tools."""
+"""Project root, rules (.grafit/rules.json) and path sandboxing for the tools."""
 import functools
 import os
 import re

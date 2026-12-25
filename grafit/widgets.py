@@ -294,8 +294,8 @@ class InternetPanel(QWidget):
         self.searx = QLineEdit(web.get("searx", ""))
         self.searx.setPlaceholderText("http://127.0.0.1:8888")
         v.addRow(tr("Własny SearXNG"), self.searx, tr("Puste pole: DuckDuckGo."))
-        info = QLabel(tr("Zapytania i adresy opuszczają komputer. Po skorzystaniu z sieci w czacie zmiany w plikach "
-                      "i testy zawsze wymagają Twojej zgody."))
+        info = QLabel(tr("Zapytania i adresy opuszczają komputer. Po skorzystaniu z sieci testy nigdy nie startują same; "
+                      "zmiany w plikach nadal działają według przełącznika „Zmiany”."))
         info.setWordWrap(True)
         v.addRow(info)
         self.mode.currentIndexChanged.connect(self._save)

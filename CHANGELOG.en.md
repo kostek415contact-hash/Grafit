@@ -1,5 +1,10 @@
 # Grafit changes
 
+## 0.20.1
+- Full documentation in Polish and English: manual, code layout and README
+- The other large files are split too (models, plugins, settings)
+- Fixed outdated texts in the internet settings and in the help (Git)
+
 ## 0.20.0
 - Smoother chat: while the model answers only the last part is redrawn, not the whole conversation
 - The chat list no longer reads every saved conversation on each refresh

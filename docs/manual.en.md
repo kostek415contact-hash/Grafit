@@ -1,63 +1,208 @@
 # Grafit – manual
 
-**F1** opens a short manual inside the app. [Wersja polska](instrukcja.md)
-The language is chosen in **Settings → Appearance** and applies after a restart.
+[Wersja polska](instrukcja.md) · short version inside the app: **F1** · for developers: [code layout](architecture.en.md)
 
-## Requirements
-- Fedora, Python 3.10+, `python3-pyqt6`.
-- `llama-server` (llama.cpp) and a GGUF model. Grafit looks for both.
-- Optional: `git`, `bubblewrap` (sandbox), `libsecret` (tokens), KiCad 8+ (ERC/DRC), ComfyUI (images),
-  Blender (props), `python3-pywhispercpp` and `pipewire-utils` (dictation).
+Grafit is an app for working on code with a local AI model. It runs `llama-server` for you, and the model sees only the folder you choose.
+The interface language is set in **Settings → Appearance** and applies after a restart.
+
+## Contents
+1. [Installing](#installing)
+2. [First steps](#first-steps)
+3. [The window](#the-window)
+4. [Models and profiles](#models-and-profiles)
+5. [Chat](#chat)
+6. [File changes and protection](#file-changes-and-protection)
+7. [Project](#project)
+8. [Kinds of work: code, 3D prop, UI, PCB](#kinds-of-work)
+9. [Images](#images)
+10. [Git, Terminal, Unity](#git-terminal-unity)
+11. [Plugins, internet, network model](#plugins-internet-network-model)
+12. [GPU memory, hibernation, diagnostics](#gpu-memory-hibernation-diagnostics)
+13. [Settings](#settings)
+14. [Shortcuts, data, backup](#shortcuts-data-backup)
+15. [When something does not work](#when-something-does-not-work)
+
+## Installing
+**Required:** Fedora, Python 3.10+, `python3-pyqt6`, `llama-server` from llama.cpp and a GGUF model.
+
+**Optional:**
+
+| Package or program | Used for |
+|---|---|
+| `git` | the Git page |
+| `bubblewrap` | sandbox for plugins, props and UI preview |
+| `libsecret` | tokens in the system keyring |
+| `python3-pyqt6-webengine` | preview of UI mockups |
+| KiCad | PCB mode (libraries), ERC and DRC (KiCad 8+) |
+| Blender | 3D props |
+| ComfyUI | pictures |
+| `python3-pywhispercpp`, `pipewire-utils` | dictation |
+
+**From the RPM** (GitHub Releases): `sudo dnf install ./grafit-<version>-1.noarch.rpm`
+
+**From source** (no root): run `sh install.sh` in the project folder.
 
 ## First steps
-1. Click **Choose model** by the chat box. The model loads by itself.
-2. Choose a project. The model sees only that folder.
-3. Say what to do. Ctrl+Enter sends.
+1. Click **Choose model** under the chat box. It loads by itself. Models are downloaded in the **Model hub**.
+2. Click **Choose project** and pick a folder. The model cannot leave it.
+3. Say what to do. **Ctrl+Enter** sends, **Ctrl+.** stops.
 
-Models are downloaded in the **Model hub**. The gear next to a model opens its settings and profiles.
+If `llama-server` is not found: **Settings → General → Detect automatically**, or point to the file.
+
+With 8 GB of VRAM start with a 16k context.
+
+## The window
+- **Left:** new chat, Model hub, Plugins, Images, Git, Terminal, Monitor, Downloads, projects and recent chats.
+- **Top:** model state, VRAM and RAM use.
+- **Chat box:** `+` adds a file or picture, the microphone records, the arrow sends.
+- **Switches:**
+  - **Changes: ask / auto** – whether file changes wait for your approval,
+  - **Work** – Auto, code, 3D prop, UI or PCB,
+  - **Plan** – a plan first, no changes,
+  - **Search** – internet access for the model,
+  - **Tools** – whether the model may read and change files.
+  A switch that is on is filled and has ✓.
+- **Right:** a panel with **Roadmap**, **Changes** and **Previews** tabs.
+
+Settings and other pages open inside the same window. **Esc** closes them.
+
+## Models and profiles
+The **Model hub** lists models on this computer and searches Hugging Face. It shows whether a model fits in memory. Downloads can be paused and resumed, and files are verified by checksum.
+
+The **gear** next to a model opens its settings. Each model has its own **profiles** (for example “Coding”, “Long context”) which can be added, copied, renamed and deleted. ⓘ explains every field.
+
+| Field | Meaning |
+|---|---|
+| Context | how much text the model sees at once; more = more memory |
+| GPU layers | how many layers run on the graphics card |
+| GPU memory | manual, or with a VRAM limit (`--fit`) |
+| MoE layers on CPU | for MoE models larger than the card |
+| KV cache type | `q8_0` saves memory |
+| Temperature | 0.1–0.4 for predictable code |
+| Reasoning budget | server-side limit on thinking |
+| Vision, mmproj file | reading pictures |
+| Extra arguments | any `llama-server` option |
+
+**Deleting:** Model hub → On this computer → bin icon → **Delete**. The file is removed from disk for good.
 
 ## Chat
-- **@** adds a project file, **/** lists plugin commands. Drop or paste files and pictures; pictures show as thumbnails
-  above the text and need a model with vision (an mmproj file).
+- **@** adds a project file, **/** lists commands.
+- Drop or paste (Ctrl+V) files and pictures. Pictures need a model with vision.
+- The chat shows what the model thinks, what it uses and what it changes. Arrows fold the blocks.
 - **edit** under your message, **answer again** under a reply. Earlier file changes stay.
+- The **tok/s** button under a reply opens statistics: times, tokens, prompt, context, stop reason.
+- While the model works you can read other chats; a banner takes you back.
+- **Long thinking:** past the limit (6000 tokens per step by default) Grafit asks again without thinking.
+- **Long chats:** the older part is replaced by a summary for the model (automatically or with **Summarize**). The screen and the disk keep everything.
+- The pencil above the chat list (or a double click) renames, the magnifier searches the text. **Save chat** writes a `.md` file to Documents.
 
-## File changes
-- Each change waits for your approval unless you switch that off for the session.
-- **Plan**: the model only reads and writes a plan; it starts work after you confirm.
-- **Settings → Restore points**: the files as they were before each request. Kept in `.grafit/restore` (last 30).
-- The model can never change Unity scenes, prefabs, `.meta`, `.asset`, `ProjectSettings`, `.git`
-  or files protected by the project rules.
+## File changes and protection
+- **Changes: ask** – every change waits for your approval in the right panel.
+- **Changes: auto** – changes are saved at once, also after the internet was used. A web page may try to steer the model, so review the changes after web work.
+- **Undo:** a single change or the whole task in the Changes panel. **Settings → Restore points** brings files back to the state before a chosen request, also after a restart (last 30).
 
-## Unity, Git, Terminal
-- Compile errors are read from `Editor.log` after a script change; **Game errors** sends Play mode errors.
-- The Git page stages, commits, merges, pulls and pushes, only when you click.
-- The Terminal page is yours; the model has no access to it. Programs that ask questions do not work there.
+**The model can never change** (not even with your approval):
+- the `.git`, `.grafit` and `.kod` folders,
+- in Unity: scenes, prefabs, `.meta`, `.asset`, materials, animations, controllers and `ProjectSettings`.
 
-## Dictation
-`sudo dnf install python3-pywhispercpp pipewire-utils`, then **Settings → Dictation** and download the speech model.
-Recordings stay on your computer and are deleted after transcription.
+Add your own blocks in `.grafit/rules.json` inside the project:
 
-## Shortcuts
-Ctrl+Enter send · Ctrl+N new chat · Ctrl+F search chats · Ctrl+. stop · Ctrl+R answer again ·
-Ctrl+Shift+A approve · Ctrl+Shift+R reject · F1 manual
+```json
+{
+  "protected": ["config/secret.json", "vendor/**"],
+  "readonly": ["docs/**"],
+  "ignore_dirs": ["dist", "build"]
+}
+```
 
-## Data
-Settings `~/.config/grafit`, chats `~/.local/share/grafit`, project copies `.grafit/` inside the project.
+A list in the file **replaces** the default one, so keep the earlier entries you need. The hard blocks above cannot be turned off.
 
-## PCB
-In **PCB** mode describe the circuit. Grafit writes a netlist, a parts list and a draft board
-(`pcb/name/name.kicad_pcb`) with placed parts and routed tracks. Check the placement and run DRC.
-With 230 V nets only the parts are placed.
+## Project
+- The model reads and changes files only in the chosen folder.
+- `CLAUDE.md` (or `PROJECT.md`, `AGENTS.md`), `ROADMAP.md` and `GAME_DESIGN.md` are added to the model's instructions. `API_SUMMARY.md` updates itself.
+- Tasks from `ROADMAP.md` (the current section, headed “Teraz”) are shown above the chat box.
+- **Tests and build:** set the commands in the project settings. After a change Grafit asks whether to run them; errors go back to the model (up to 3 tries). Tests run project code, so read the changes first.
+- One request takes at most 25 tool steps.
+
+## Kinds of work
+**Work: Auto** reads the kind from your message. You can also pick it.
+
+- **Code** – ordinary work with files.
+- **3D prop** – the model writes a Blender script (`Tools/Props/`). With your consent it produces an FBX and a preview; for Unity also a script that builds prefabs.
+- **UI** – an HTML mockup in `Tools/UI/` previewed in the chat (no JavaScript, no network).
+- **PCB** – the model describes the circuit in `Tools/PCB/*.json`. Grafit checks footprints, pads and pin names against the KiCad libraries, then writes a netlist, parts list, connection table and a routed `.kicad_pcb` to `pcb/`.
+
+**Important for PCB:** the check catches only clear mistakes (a net `IO5` on pin `IO16`, swapped D+ and D−, a backwards LED). It does not say the circuit works. Before ordering, compare the schematic with the datasheets and run DRC. With 230 V you route the tracks yourself.
+
+**Check in KiCad** runs ERC and DRC when the project has KiCad files.
 
 ## Images
-**Create**: describe the picture in English and click **Generate**. **Models**: the image model centre (Hugging Face);
-these are not the chat models. **Use** selects a model and sets a fitting size, steps and CFG.
+- **Create:** describe the picture in English and click **Generate**. The language model is put to sleep meanwhile.
+- **Models:** a separate hub for image models. **Use** selects one and sets size, steps and CFG.
 
-## Deleting models
-**On this computer** → the bin icon on a model → **Delete**. The file is removed from disk for good.
+ComfyUI is required (`~/ComfyUI` by default, change in **Settings → Tools**).
 
-## Downloads
-The **Downloads** page shows what is being fetched, the queue and the history. **Resume** finishes an interrupted one.
+## Git, Terminal, Unity
+**Git:** select files and click **Save changes** (commit). **Push** and **Pull** appear when the project has a remote. Branches can be created, merged and deleted. **Discard file changes** keeps a copy in `.grafit/backups/git`. Nothing happens without your click.
 
-## Kind of work
-**Auto** reads code, 3D prop, UI or PCB from your message and shows it on the button. You can also pick it yourself.
+**Terminal:** your commands in the project folder. The model has no access to it. **Give the output to the model** puts it in the chat box. Programs that ask questions (such as `sudo`) do not work there.
+
+**Unity:** after a script change switch to Unity; Grafit reads compile errors from `Editor.log` and asks whether to send them. For Play mode errors use **Game errors**.
+
+## Plugins, internet, network model
+**Plugins:** Claude Code format (commands, skills, agents, MCP servers, hooks). MCP servers and hooks run only after you switch them on in the plugin's page. They are other people's code. Local programs run sandboxed: the home folder is hidden, the project is read-only, hooks have no internet. `.claude/commands` and `.claude/skills` from the project and your home folder are read too.
+
+**Internet** (off by default, **Settings → Internet**): ask for every query, or a list of allowed domains. DuckDuckGo by default, or your own SearXNG. Local addresses are blocked. When the search engine refuses, Grafit pauses for 10 minutes.
+
+**Network model** (optional): an OpenAI-compatible API. Chat text and file fragments then leave your computer.
+
+## GPU memory, hibernation, diagnostics
+- **Monitor:** GPU, VRAM, RAM and CPU graphs.
+- **Hibernation:** the model frees memory and saves its cache to disk. It can do so by itself when a watched program starts (a game, Unity).
+- **Settings → Diagnostics:** programs on the card, profile benchmark (tok/s) and statistics.
+- **Settings → Logs:** `llama-server` messages.
+
+## Settings
+| Page | Contents |
+|---|---|
+| General | `llama-server`, notifications, tray, commit descriptions |
+| Context | summarizing long chats |
+| Appearance | theme, colours, font, language, how steps and thinking are shown, thinking limit |
+| Tools | paths to Blender and ComfyUI |
+| Internet, Network model | network access |
+| Updates, What's new | new versions and the change list |
+| Dictation | what is missing, speech model download |
+| Restore points, Backup | undo and copies |
+| Diagnostics, Logs, Tests | checking the app |
+
+**Updates** install only when you click. With an RPM install Grafit downloads the package and shows the command.
+
+**Dictation:** `sudo dnf install python3-pywhispercpp pipewire-utils`, then **Settings → Dictation → download the speech model** (about 500 MB). Recordings stay on your computer and are deleted after transcription.
+
+## Shortcuts, data, backup
+| Keys | Action |
+|---|---|
+| Ctrl+Enter | send |
+| Ctrl+N | new chat |
+| Ctrl+F | search chats |
+| Ctrl+. | stop |
+| Ctrl+R | answer again |
+| Ctrl+Shift+A / Ctrl+Shift+R | approve / reject a change |
+| F1 | manual |
+
+| Data | Where |
+|---|---|
+| settings and profiles | `~/.config/grafit` |
+| chats, speech model | `~/.local/share/grafit` |
+| backups | `Documents/Grafit/Kopie` |
+| file copies, restore points, rules | `.grafit/` in the project |
+
+A **backup** holds settings, profiles and chats, without tokens or keys.
+
+## When something does not work
+- **The model does not load:** look at the **Logs**. Usually memory is short: lower the context.
+- **The answer takes long to start:** the status line shows how much of the prompt has been read. Long chats take longer.
+- **The model uses tools badly:** try **Plan** mode or a larger model.
+- **Pictures do not work in chat:** the model must show that it sees images.
+- **Dictation:** the Dictation page says what is missing.
+- **Reporting a bug:** **Settings → Tests** has a test list and saves a report (the written test plan, `testy.md`, is in Polish).
