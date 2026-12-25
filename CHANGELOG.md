@@ -1,5 +1,10 @@
 # Zmiany w Grafit
 
+## 0.19.10
+- Zapętlony model (w kółko to samo) jest przerywany sam i pytany jeszcze raz z karą za powtórzenia
+- PCB: model dostaje gotowe piny ATmega328P i złącza ISP, żeby nad nimi nie krążył
+- Czytelniejszy pasek pod polem czatu: grupy, podświetlone włączone opcje, „Stop” w miejscu „Wyślij”
+
 ## 0.19.9
 - Ustawienia otwierają się nad bieżącą stroną, z widocznym tłem; po zamknięciu wracasz tam, gdzie byłeś
 - Tryb „Auto”: Grafit sam rozpoznaje kod, prop 3D, UI albo PCB (ręczny wybór został)

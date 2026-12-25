@@ -21,7 +21,7 @@ from PyQt6.QtWidgets import (QApplication, QComboBox, QFrame, QHBoxLayout, QLabe
 
 from . import pictures
 from .pictures import PicturePage, PictureStrip
-from . import (__version__, agents, attach, budget, comfy, diagnostics, discovery, docs, engine, ext, keyring, kicad, market, pcb, plugins, props, remote, remove,
+from . import (__version__, agents, attach, budget, comfy, diagnostics, discovery, docs, engine, ext, keyring, kicad, loopguard, market, pcb, plugins, props, remote, remove,
                tasks, uimode, updater, web)
 from . import server as srv
 from .client import StreamWorker
@@ -42,6 +42,7 @@ from .sidepanel import SidePanel
 from .project import Project, ToolError, is_unity
 from .project_dialog import ProjectDialog
 from .overlay import Overlay
+from .rows import Combo
 from .store import DownloadPanel, Downloads, PluginPage
 from .downloads_page import DownloadsPage
 from .sessions import Session, SessionStore, markdown
@@ -147,6 +148,7 @@ class MainWindow(QMainWindow):
         self.spawn = QProcess.startDetached
         self.load_after_stop = False  # another model was picked while one was loaded
         self.chat_open = {}          # blocks of the chat the user folded or unfolded
+        self.loop_guard, self.looped, self.loop_retried = loopguard.LoopGuard(), False, False
         self.under = None            # the page the settings lie on
         self.page = None             # settings / models / project / logs shown instead of the chat
         self.page_widget = None
@@ -343,10 +345,18 @@ class MainWindow(QMainWindow):
         self.btn_add.setToolTip(tr("Dodaj plik z projektu (@)"))
         self.btn_add.clicked.connect(self.add_file)
         row.addWidget(self.btn_add)
-        self.mode_box = QComboBox(objectName="chip")
+        def group_gap():                                    # a thin line between groups of the bar
+            line = QFrame(objectName="barline")
+            line.setFixedSize(1, 18)
+            row.addSpacing(6)
+            row.addWidget(line, 0, Qt.AlignmentFlag.AlignVCenter)
+            row.addSpacing(6)
+        self.mode_box = Combo(objectName="chip")
         self.mode_box.addItems([tr("Pytaj o zmiany"), tr("Automatycznie")])
         self.mode_box.setToolTip(tr("Czy zmiany w plikach czekają na Twoją zgodę (w tej sesji)"))
+        self.mode_box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         row.addWidget(self.mode_box)
+        group_gap()
         self.btn_plan = QPushButton("Plan", objectName="toggle", checkable=True)
         self.btn_plan.setToolTip(tr("Tryb planu: model najpierw opisuje, co zrobi, i nie zmienia plików"))
         row.addWidget(self.btn_plan)
@@ -359,7 +369,8 @@ class MainWindow(QMainWindow):
         self.btn_tools.setChecked(bool(self.cfg.data.get("tools_on", True)))
         self.btn_tools.clicked.connect(self.toggle_tools)
         row.addWidget(self.btn_tools)
-        self.kind_box = QComboBox(objectName="chip")
+        group_gap()
+        self.kind_box = Combo(objectName="chip")
         self.kind_box.setToolTip(tr("Rodzaj pracy. „Auto” rozpoznaje z Twojej wiadomości: kod, prop 3D, interfejs (UI) albo płytka PCB."))
         for text, value in ((tr("Auto"), -1), (tr("Kod"), workkind.CODE), (tr("Prop 3D"), workkind.PROP),
                             ("UI", workkind.UI), ("PCB", workkind.PCB)):
@@ -367,10 +378,10 @@ class MainWindow(QMainWindow):
         row.addWidget(self.kind_box)
         self.kind_box.currentIndexChanged.connect(lambda _: self._update_buttons())
         row.addStretch(1)
-        self.where_box = QComboBox(objectName="chip")
+        self.where_box = Combo(objectName="chip")
         self.where_box.addItems([tr("Lokalny"), tr("Sieciowy")])
         self.where_box.activated.connect(self._where_picked)
-        self.profile_box = QComboBox(objectName="chip")
+        self.profile_box = Combo(objectName="chip")
         self.profile_box.currentIndexChanged.connect(self._profile_changed)
         self.btn_model = QPushButton(tr("Wybierz model  ▾"), objectName="chip")
         self.btn_model.clicked.connect(self.show_model_menu)
@@ -384,11 +395,12 @@ class MainWindow(QMainWindow):
         self.btn_send = QPushButton("↑", objectName="send")
         self.btn_send.setToolTip(tr("Wyślij (Ctrl+Enter)"))
         self.btn_send.clicked.connect(self.send)
-        self.btn_stop = QPushButton("■ Stop", objectName="chip")
+        self.btn_stop = QPushButton("■", objectName="send")          # takes the place of "send" while working
+        self.btn_stop.setToolTip(tr("Stop (Ctrl+.)"))
         self.btn_stop.clicked.connect(self.stop_generation)
         self.btn_cont = QPushButton(tr("Kontynuuj"), objectName="chip")
         self.btn_cont.clicked.connect(self.continue_generation)
-        for w in (self.where_box, self.profile_box, self.btn_model, self.btn_stop, self.btn_cont, self.btn_mic, self.btn_send):
+        for w in (self.where_box, self.profile_box, self.btn_model, self.btn_cont, self.btn_mic, self.btn_stop, self.btn_send):
             row.addWidget(w)
         b.addLayout(row)
         col.addWidget(card)
@@ -629,7 +641,10 @@ class MainWindow(QMainWindow):
     def _show_kind(self):
         found = self.session.data.get("kind") if self.session else None
         names = {workkind.CODE: tr("Kod"), workkind.PROP: tr("Prop 3D"), workkind.UI: "UI", workkind.PCB: "PCB"}
-        self.kind_box.setItemText(0, tr("Auto") if found is None else tr("Auto · %s") % names[found])
+        self.kind_box.setItemText(0, tr("Auto") if found is None else tr("%s · auto") % names[found])
+        self.kind_box.ensurePolished()                 # Qt keeps the old width after a text change
+        width = self.kind_box.fontMetrics().horizontalAdvance(self.kind_box.currentText())
+        self.kind_box.setFixedWidth(width + 62)
 
     def _proj_key(self) -> str:
         return str(self.project.root) if self.project else ""
@@ -1821,6 +1836,7 @@ class MainWindow(QMainWindow):
         self.session.start_assistant()
         self.ask.close_bar()
         self.steps, self.recent_calls, self.cancel_run = 0, [], False
+        self.loop_retried = False
         self.pre_passed = set()
         self.fix_rounds = 0
         self.prop_script = self.design = ""
@@ -2262,7 +2278,11 @@ class MainWindow(QMainWindow):
                 msgs = [{"role": "system", "content": PLAN_PROMPT}] + msgs
         tools = tools or None
         self.chunks, self.t_start = 0, time.monotonic()
-        w = StreamWorker(p["host"], p["port"], mode, msgs, partial, copy.deepcopy(p), self, tools, far)
+        self.loop_guard, self.looped = loopguard.LoopGuard(), False
+        sampling = copy.deepcopy(p)
+        if self.loop_retried:
+            sampling.update(loopguard.penalties(sampling))
+        w = StreamWorker(p["host"], p["port"], mode, msgs, partial, sampling, self, tools, far)
         w.chunk.connect(self.on_chunk)
         w.done.connect(self.on_done)
         self.request_ctx = n_ctx
@@ -2273,6 +2293,9 @@ class MainWindow(QMainWindow):
         self._update_buttons()
 
     def on_chunk(self, kind, text):
+        if self.loop_guard.add(kind, text) and self.worker and not self.looped:
+            self.looped = True
+            self.worker.stop()
         if kind != "tool":
             self.session.append_assistant(kind, text)
         self.chunks += 1
@@ -2295,9 +2318,32 @@ class MainWindow(QMainWindow):
             "gen_tps": float(tm.get("predicted_per_second") or info.get("tps") or 0),
             "first_s": float(info.get("first_token_s") or 0)})
 
+    def _break_loop(self):
+        """The model said the same thing over and over: once more with a penalty, then give up."""
+        self.looped = False
+        if self.session.has_partial:
+            self.session.messages.pop()                 # the endless text is of no use
+        self.session.start_assistant()
+        if not self.loop_retried and not self.cancel_run:
+            self.loop_retried = True
+            self.lbl_stats.setText(tr("Model się zapętlił. Przerwałem i pytam jeszcze raz, z karą za powtórzenia."))
+            self._save_now()
+            self.render()
+            self._begin("chat")
+            return
+        self.session.drop_empty_partial()
+        self._save_now()
+        self._add_note(tr("**Model znów się zapętlił.** Napisz polecenie prościej, podziel je na części "
+                          "albo wybierz inny model."))
+        self.lbl_stats.setText(tr("Przerwano: model się zapętlił."))
+        self._update_buttons()
+
     def on_done(self, info):
         self._end_worker()
         self._log_request(info)
+        if self.looped and not self.cancel_run:
+            self._break_loop()
+            return
         calls = info.get("tool_calls") or []
         if info.get("tokens"):
             self.stats.add(answers=0 if calls else 1, tokens=info["tokens"],
@@ -3408,6 +3454,7 @@ class MainWindow(QMainWindow):
         self.btn_export.setVisible(bool(not self.busy and self.session and self.session.messages))
         self.btn_play.setVisible(bool(not self.busy and self.project and self.unity_project))
         self.btn_send.setEnabled(not self.busy)
+        self.btn_send.setVisible(not self.busy)
         self.btn_stop.setEnabled(self.busy)
         self.btn_stop.setVisible(self.busy)          # shown only when there is something to stop
         self.btn_cont.setEnabled(not self.busy and not self.use_remote

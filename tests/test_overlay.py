@@ -26,7 +26,26 @@ def test_auto_kind(env):
     assert win.kind_box.currentText() == "Auto"
     win.input.setPlainText("Zrób płytkę: dzielnik napięcia")
     win.send()
-    assert win.work_kind() == PCB and win.kind_box.currentText() == "Auto · PCB"
+    assert win.work_kind() == PCB and win.kind_box.currentText() == "PCB · auto"
     win.stop_generation()
     win.kind_box.setCurrentIndex(1)
     assert win.work_kind() == 0
+
+
+def test_a_looping_model_is_stopped_and_asked_once_more(env):
+    win, _proj, _H = env
+    stopped, begun = [], []
+    win._begin = begun.append
+    win.input.setPlainText("zrób coś")
+    win.send()
+    for attempt in range(2):
+        win.loop_guard.__init__()
+        win.looped = False
+        win.worker = type("W", (), {"stop": lambda _: stopped.append(1), "wait": lambda *_: True,
+                                    "deleteLater": lambda _: None})()
+        for _ in range(60):
+            win.on_chunk("reasoning", "wait ICSP1 = MOSI = PB3? no). ICSP: 1 = MOSI (PB3? no PB2... ")
+        assert win.looped and len(stopped) == attempt + 1
+        win.on_done({"stopped": True, "tokens": 0, "tps": 0, "finish": None, "tool_calls": []})
+    assert len(begun) == 2                       # the first request and one retry, no third
+    assert not win.session.has_partial and "zapętlił" in str(win.session.messages[-1])

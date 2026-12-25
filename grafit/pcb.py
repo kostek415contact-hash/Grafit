@@ -25,7 +25,11 @@ PCB_PROMPT = (
     '"description": "..."}], "nets": {"VCC": ["U1.8", "R1.1"], "GND": ["U1.4"]}, "no_connect": ["U1.5"]}\n'
     "Use KiCad footprint names (Library:Name). Pins are footprint pad numbers: take them from the datasheet "
     "pinout and say which pins you are unsure about. Include decoupling capacitors and connectors. "
-    "The app checks the file and reports problems; fix them.")
+    "The app checks the file and reports problems; fix them.\n"
+    "Facts, do not work them out again: ATmega328P DIP-28: 1 RESET, 7 VCC, 8 GND, 9-10 crystal, 17 MOSI, 18 MISO, "
+    "19 SCK, 20 AVCC, 21 AREF, 22 GND. AVR ISP 2x3 header: 1 MISO, 2 VCC, 3 SCK, 4 MOSI, 5 RESET, 6 GND.\n"
+    "Think briefly. When unsure about a pin, choose the usual one, say so in the description and go on; never "
+    "weigh the same question twice.")
 
 
 def footprint_dirs() -> list:

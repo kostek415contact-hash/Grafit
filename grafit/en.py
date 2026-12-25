@@ -2403,4 +2403,9 @@ EN = {
     'Auto': 'Auto',
     'Auto · %s': 'Auto · %s',
     'Rodzaj pracy. „Auto” rozpoznaje z Twojej wiadomości: kod, prop 3D, interfejs (UI) albo płytka PCB.': 'Kind of work. “Auto” reads it from your message: code, 3D prop, interface (UI) or PCB.',
+    'Stop (Ctrl+.)': 'Stop (Ctrl+.)',
+    '%s · auto': '%s · auto',
+    'Model się zapętlił. Przerwałem i pytam jeszcze raz, z karą za powtórzenia.': 'The model got stuck in a loop. Stopped it and asking once more, with a penalty for repeating.',
+    '**Model znów się zapętlił.** Napisz polecenie prościej, podziel je na części albo wybierz inny model.': '**The model looped again.** Word the request more simply, split it, or pick another model.',
+    'Przerwano: model się zapętlił.': 'Stopped: the model was looping.',
 }

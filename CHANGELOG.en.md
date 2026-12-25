@@ -1,5 +1,10 @@
 # Grafit changes
 
+## 0.19.10
+- A looping model (the same text again and again) is stopped and asked once more with a repetition penalty
+- PCB: the model is given the ATmega328P and ISP header pins so it does not go round in circles over them
+- A clearer bar under the chat box: groups, highlighted options that are on, “Stop” where “Send” was
+
 ## 0.19.9
 - Settings open on top of the current page, with the background visible; closing returns you there
 - “Auto” mode: Grafit recognises code, 3D prop, UI or PCB (manual choice stays)

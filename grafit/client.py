@@ -37,6 +37,9 @@ def sampling_params(profile: dict) -> dict:
         p["repeat_penalty"] = profile["repeat_penalty"]
     if profile.get("presence_penalty", 0.0):
         p["presence_penalty"] = profile["presence_penalty"]
+    if profile.get("dry_multiplier", 0) > 0:           # llama.cpp's penalty for repeating whole passages
+        p.update(dry_multiplier=profile["dry_multiplier"], dry_allowed_length=profile.get("dry_allowed_length", 40),
+                 dry_penalty_last_n=4096)
     if profile.get("seed", -1) >= 0:
         p["seed"] = profile["seed"]
     return p
@@ -105,7 +108,8 @@ class StreamWorker(QThread):
             e = self.endpoint
             if e:
                 body = {k: v for k, v in body.items()
-                        if k not in ("cache_prompt", "id_slot", "top_k", "min_p", "repeat_penalty")}   # llama.cpp only
+                        if k not in ("cache_prompt", "id_slot", "top_k", "min_p", "repeat_penalty",
+                                     "dry_multiplier", "dry_allowed_length", "dry_penalty_last_n")}   # llama.cpp only
                 body["messages"] = [{k: v for k, v in m.items() if k != "reasoning_content"}
                                     for m in body["messages"]]
                 body["model"], path = e["model"], e["path"]
