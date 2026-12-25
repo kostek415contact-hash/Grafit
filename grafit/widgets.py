@@ -259,6 +259,10 @@ class ToolsPanel(QWidget):
         self.found.setWordWrap(True)
         v.addWidget(self.found)
         self.blender.textChanged.connect(self._save)
+        v.addWidget(QLabel("Folder ComfyUI (puste = ~/ComfyUI)"))
+        self.comfy = QLineEdit(cfg.data.get("comfy_dir", ""))
+        v.addWidget(PathField(self.comfy, directories=True))
+        self.comfy.textChanged.connect(self._save)
         self._show()
 
     def _show(self):
@@ -267,5 +271,6 @@ class ToolsPanel(QWidget):
 
     def _save(self, *_):
         self.cfg.data["blender"] = self.blender.text().strip()
+        self.cfg.data["comfy_dir"] = self.comfy.text().strip()
         self.cfg.save()
         self._show()

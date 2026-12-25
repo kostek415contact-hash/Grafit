@@ -84,6 +84,8 @@ class Config:
             "compact_mode": "auto",
             "compact_at": 80,
             "blender": "",
+            "comfy_dir": "",
+            "image": {},
         }
         self.load()
 

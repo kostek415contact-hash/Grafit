@@ -11,10 +11,12 @@ from PyQt6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QListWidget
                              QMainWindow, QPlainTextEdit, QPushButton, QSplitter,
                              QStackedWidget, QTextBrowser, QVBoxLayout, QWidget)
 
-from . import __version__, attach, budget, diagnostics, discovery, docs, engine, props, tasks, updater
+from . import (__version__, attach, budget, comfy, diagnostics, discovery, docs, engine, pcb, props, tasks, uimode,
+               updater)
 from . import server as srv
 from .client import StreamWorker
 from .diag_page import DiagnosticsPage
+from .images_page import ImagesPage
 from .icons import icon
 from .paths import data_dir
 from .runner import CommandRunner
@@ -88,6 +90,17 @@ class MainWindow(QMainWindow):
         self.hibernated = None       # {"model": path, "saved": bool, "auto": bool}
         self.slot_worker = None      # saving or restoring the prompt cache
         self.bench_worker = None
+        self.comfy_url = comfy.URL
+        self.comfy = comfy.ComfyServer(self)
+        self.image_job = None        # parameters of the picture being made
+        self.image_worker = None
+        self.image_status = ""
+        self.last_image = ""
+        self.image_waited = 0.0
+        self.wake_after_image = False
+        self.image_timer = QTimer(self, interval=1000)
+        self.image_timer.timeout.connect(self._image_wait_comfy)
+        self.design = ""             # PCB or UI file changed in this run
         self.prop_script = ""        # prop script changed in this run, waiting to be built
         self.summary_worker = None
         self.after_summary = None    # generation to start once the history is summarized
@@ -175,6 +188,7 @@ class MainWindow(QMainWindow):
         s.addWidget(QLabel("Grafit", objectName="brand"))
         s.addWidget(nav("Nowy czat", "new", self.new_session))
         s.addWidget(nav("Modele", "model", self.open_library))
+        s.addWidget(nav("Obrazy", "image", self.open_images))
         s.addWidget(nav("Projekt", "folder", self.open_project_dialog))
         s.addWidget(nav("Logi", "logs", self.open_logs))
         s.addWidget(nav("Diagnostyka", "chart", self.open_diagnostics))
@@ -264,7 +278,7 @@ class MainWindow(QMainWindow):
         self.btn_cont.clicked.connect(self.continue_generation)
         row.addWidget(self.mode_box)
         self.kind_box = QComboBox(objectName="chip")
-        self.kind_box.addItems(["Tryb: kod", "Tryb: prop 3D"])
+        self.kind_box.addItems(["Tryb: kod", "Tryb: prop 3D", "Tryb: UI", "Tryb: PCB"])
         row.addWidget(self.kind_box)
         row.addStretch(1)
         for w in (self.btn_model, self.profile_box, self.btn_stop, self.btn_cont, self.btn_send):
@@ -346,7 +360,7 @@ class MainWindow(QMainWindow):
     @property
     def busy(self) -> bool:
         return bool(self.worker or self.pending or self.tool_queue or self.awaiting or self.runner.running
-                    or self.slot_worker or self.bench_worker or self.summary_worker)
+                    or self.slot_worker or self.bench_worker or self.summary_worker or self.image_job)
 
     @property
     def auto_edits(self) -> bool:
@@ -388,6 +402,9 @@ class MainWindow(QMainWindow):
         self.btn_server.setEnabled(state != srv.STOPPING)
         self.btn_server.setText("Zatrzymaj" if state in (srv.LOADING, srv.READY) else "Uruchom model")
         self._update_sleep_button()
+        if state == srv.STOPPED and self.image_job and not self.image_worker and self.hibernated is not None \
+                and not self.image_timer.isActive():
+            QTimer.singleShot(0, self._image_start_comfy)
         if state == srv.ERROR:
             self.pending = None
             tail = "\n".join(list(self.server.lines)[-60:]).lower()
@@ -447,6 +464,110 @@ class MainWindow(QMainWindow):
         self.pages.removeWidget(page)
         page.deleteLater()
         self.changes.setVisible(bool(self.edits))
+
+    # ---------- images (ComfyUI); the language model sleeps meanwhile to free VRAM
+    def open_images(self):
+        self.show_page("Obrazy", ImagesPage(self))
+
+    def _image_note(self, text):
+        self.image_status = text
+        self.lbl_stats.setText(text)
+        if isinstance(self.page_widget, ImagesPage):
+            self.page_widget.sync()
+
+    def generate_image(self, params: dict):
+        if self.busy or self.server.state in (srv.LOADING, srv.STOPPING):
+            self._image_note("Poczekaj, aż model skończy pracę.")
+            return
+        if params["seed"] < 0:
+            params["seed"] = comfy.random_seed()
+        self.image_job = params
+        self.wake_after_image = False
+        if self.server.state == srv.READY:
+            self.image_job = None            # hibernate() refuses while something is running
+            self.hibernate()
+            self.image_job = params
+            if self.hibernated is None:
+                self.image_job = None
+                self._image_note("Nie udało się uśpić modelu, przerwano.")
+                return
+            self.wake_after_image = True
+            self._image_note("Usypiam model, żeby zwolnić VRAM…")
+        else:
+            self._image_start_comfy()
+        self._update_buttons()
+
+    def _image_start_comfy(self):
+        if self.image_job is None:
+            return
+        if comfy.alive(self.comfy_url):
+            self._image_run()
+            return
+        folder = comfy.find_comfy(self.cfg.data.get("comfy_dir", ""))
+        if not folder:
+            self._image_finish([], "nie znaleziono ComfyUI (Ustawienia → Narzędzia)")
+            return
+        self.comfy.start(folder)
+        self.image_waited = time.monotonic()
+        self.image_timer.start()
+        self._image_note("Uruchamiam ComfyUI…")
+
+    def _image_wait_comfy(self):
+        if comfy.alive(self.comfy_url):
+            self.image_timer.stop()
+            self._image_run()
+        elif self.comfy.proc is None or time.monotonic() - self.image_waited > 240:
+            self.image_timer.stop()
+            self._image_finish([], "ComfyUI się nie uruchomiło: " + " | ".join(self.comfy.lines[-4:]))
+
+    def _image_run(self):
+        p = self.image_job
+        try:
+            if p["workflow"]:
+                flow = comfy.custom_workflow(p["workflow"], p)
+            else:
+                if not p["checkpoint"]:
+                    names = comfy.checkpoints(self.comfy_url)
+                    if isinstance(self.page_widget, ImagesPage):
+                        self.page_widget.load_checkpoints()
+                    if not names:
+                        raise ValueError("brak modelu obrazów. Pobierz SD 1.5:\n" + comfy.CHECKPOINT_COMMAND)
+                    p["checkpoint"] = names[0]
+                flow = comfy.build_workflow(p)
+            target = comfy.output_dir(self.project.root if self.project else None)
+            if self.project:
+                self.project.resolve(str(target))       # no link leading out of the project
+        except (OSError, ValueError, KeyError, ToolError) as e:
+            self._image_finish([], str(e))
+            return
+        w = comfy.GenerateWorker(flow, target, self.comfy_url, self)
+        w.done.connect(self._image_finish)
+        self.image_worker = w
+        w.start()
+        self._image_note("Generuję obraz (ziarno %d)…" % p["seed"])
+
+    def _image_finish(self, paths, error):
+        w, self.image_worker = self.image_worker, None
+        if w:
+            w.wait(5000)
+            w.deleteLater()
+        self.image_timer.stop()
+        self.image_job = None
+        if paths:
+            self.last_image = paths[0]
+            self._image_note("Zapisano: %s" % paths[0])
+        else:
+            self._image_note("Nie wygenerowano: %s" % error)
+        if self.wake_after_image and self.hibernated is not None and self.server.state in (srv.STOPPED, srv.ERROR):
+            self.wake_after_image = False
+            self._start_server()
+        self._update_buttons()
+
+    def stop_image(self):
+        if self.image_worker:
+            self.image_worker.cancel()
+        elif self.image_job:
+            self._image_finish([], "przerwano")
 
     def open_diagnostics(self):
         self.show_page("Diagnostyka", DiagnosticsPage(self))
@@ -549,7 +670,7 @@ class MainWindow(QMainWindow):
             self.hibernate(auto=True)
         elif started and self.server.state == srv.READY:
             return                               # busy: look again on the next tick
-        elif not now and asleep_auto and self.cfg.data.get("auto_wake") and self.server.state == srv.STOPPED:
+        elif not now and asleep_auto and not self.image_job and self.cfg.data.get("auto_wake") and self.server.state == srv.STOPPED:
             self._start_server()
         self.watch_seen = now
 
@@ -711,7 +832,7 @@ class MainWindow(QMainWindow):
         self.btn_project.setText("  %s · %s" % (proj.name, proj.kind))
         self.close_page()
         self.ask.close_bar()
-        self.run_changed, self.auto_check, self.prop_script = False, "", ""
+        self.run_changed, self.auto_check, self.prop_script, self.design = False, "", "", ""
         self.btn_project.setToolTip("%s\n%s" % (proj.root, proj.kind))
         self.session = None
         self._clear_edits()
@@ -769,7 +890,7 @@ class MainWindow(QMainWindow):
             return
         self.close_page()
         self.ask.close_bar()
-        self.run_changed, self.auto_check, self.prop_script = False, "", ""
+        self.run_changed, self.auto_check, self.prop_script, self.design = False, "", "", ""
         self._save_now()
         self.session = self.store.load(item.data(Qt.ItemDataRole.UserRole))
         self.ctx_used = 0
@@ -789,7 +910,7 @@ class MainWindow(QMainWindow):
         if self.busy:
             return
         self.ask.close_bar()
-        self.run_changed, self.auto_check, self.prop_script = False, "", ""
+        self.run_changed, self.auto_check, self.prop_script, self.design = False, "", "", ""
         self._save_now()
         self.session = Session.new(self._proj_key())
         self._bind_session()
@@ -846,7 +967,7 @@ class MainWindow(QMainWindow):
         self.ask.close_bar()
         self.steps, self.recent_calls, self.cancel_run = 0, [], False
         self.fix_rounds = 0
-        self.prop_script = ""
+        self.prop_script = self.design = ""
         self._save_now()
         self._refresh_sessions(self.session.id)
         if compact_first:
@@ -977,8 +1098,9 @@ class MainWindow(QMainWindow):
             text = docs.context(self.project)
             if text:
                 parts.append(text)
-            if self.kind_box.currentIndex() == 1:
-                parts.append(props.PROP_PROMPT)
+            extra = {1: props.PROP_PROMPT, 2: uimode.UI_PROMPT, 3: pcb.PCB_PROMPT}.get(self.kind_box.currentIndex())
+            if extra:
+                parts.append(extra)
             if self.project.rules.get("docs"):
                 parts.append("After finishing a task, update ROADMAP.md with edit_file. "
                              "API_SUMMARY.md is updated automatically; never edit it.")
@@ -1055,7 +1177,9 @@ class MainWindow(QMainWindow):
         self._update_buttons()
         self._refresh_tasks()
         if not info["stopped"] and info["finish"] != "length":
-            if self.prop_script:
+            if self.design:
+                self._offer_design()
+            elif self.prop_script:
                 self._offer_prop()
             else:
                 self._offer_check()
@@ -1074,6 +1198,8 @@ class MainWindow(QMainWindow):
     def stop_generation(self):
         self.pending = None
         self.cancel_run = True
+        if self.image_job:
+            self.stop_image()
         self.ask.close_bar()
         if self.runner.running:
             self.runner.kill()
@@ -1173,6 +1299,9 @@ class MainWindow(QMainWindow):
                     self.stats.add(edits_ok=1)
                 if edit.rel.startswith(props.SCRIPT_DIR + "/") and edit.rel.endswith(".py"):
                     self.prop_script = edit.rel
+                elif (edit.rel.startswith(pcb.DESIGN_DIR + "/") and edit.rel.endswith(".json")) or \
+                        (edit.rel.startswith(uimode.DESIGN_DIR + "/") and edit.rel.endswith(".html")):
+                    self.design = edit.rel
                 elif not edit.rel.lower().endswith(".md") and edit.rel != props.UNITY_SCRIPT:
                     self.run_changed = True
                 self._tool_result(call, "Edit applied to %s." % edit.rel, "zapisano" if edit.auto else "zatwierdzono")
@@ -1425,11 +1554,96 @@ class MainWindow(QMainWindow):
         self._update_summary()
         self.lbl_stats.setText("Dodano. W Unity: Tools → Grafit → Build prefabs from Assets/Props.")
 
+    # ---------- PCB and UI designs
+    def _add_note(self, text: str, image: str = ""):
+        self.session.messages.append({"role": "note", "content": text, "image": image})
+        self._save_now()
+        self.render()
+
+    def _offer_design(self):
+        rel, self.design = self.design, ""
+        if not (self.project and rel):
+            return
+        try:
+            source = self.project.resolve(rel)
+            self.project.ensure_kod()
+        except (ToolError, OSError) as e:
+            self.lbl_stats.setText(str(e))
+            return
+        if rel.endswith(".json"):
+            self._build_pcb(rel, source)
+            return
+        if not uimode.engine_available():
+            self.lbl_stats.setText("Makieta zapisana. Podgląd wymaga: " + uimode.INSTALL_HINT)
+            return
+        png = self.project.root / ".grafit" / "previews" / (source.stem + ".png")
+        sandbox = props.sandbox_works()
+        if sandbox:                     # no scripts, no network, read-only disk: safe to show at once
+            self._run_ui(rel, source, png, True)
+        else:
+            self.ask.ask("Wyrenderować podgląd makiety %s?\nBrak piaskownicy (bwrap); JavaScript i treści z sieci "
+                         "są wyłączone." % rel,
+                         [("Pokaż", lambda _: self._run_ui(rel, source, png, False)), ("Nie", lambda _: None)])
+
+    def _build_pcb(self, rel, source):
+        """Only parses data, so it runs without asking."""
+        out = self.project.root / "pcb" / source.stem
+        try:
+            self.project.resolve(str(out))
+            errors, warnings, files = pcb.build(source, out)
+        except (ToolError, OSError) as e:
+            self.lbl_stats.setText("PCB: %s" % e)
+            return
+        if errors:
+            self.lbl_stats.setText("✗ PCB: %d błędów w projekcie" % len(errors))
+            if self.fix_rounds < MAX_FIX_ROUNDS:
+                self._send_errors("PCB", "PCB check of " + rel, 1, "\n".join(errors[:30]))
+            else:
+                self._add_note("**Projekt PCB nadal ma błędy:**\n" + "\n".join("- " + e for e in errors[:15]))
+            return
+        note = "**Netlista gotowa:** %s\n%s" % (self.project.rel(out),
+                                                 ", ".join(f.name for f in files))
+        if warnings:
+            note += "\n**Ostrzeżenia:**\n" + "\n".join("- " + w for w in warnings[:15])
+        note += "\nW KiCad (edytor PCB): File → Import → Netlist. Sprawdź numery pinów z notami katalogowymi."
+        self._add_note(note)
+        self.lbl_stats.setText("✓ PCB sprawdzone, pliki w %s" % self.project.rel(out))
+
+    def _run_ui(self, rel, source, png, sandbox):
+        if self.busy:
+            return
+        try:
+            self.project.resolve(str(png))
+            png.parent.mkdir(parents=True, exist_ok=True)
+            png.unlink(missing_ok=True)
+        except (ToolError, OSError) as e:
+            self.lbl_stats.setText("Podgląd: %s" % e)
+            return
+        self.cancel_run = False
+        self.checking = ("ui", rel)
+        self.lbl_stats.setText("Renderuję podgląd…")
+        self.runner.start(uimode.command(source, png, sandbox), self._proj_key())
+        self._update_buttons()
+
+    def _ui_done(self, rel, code, output):
+        png = self.project.root / ".grafit" / "previews" / (Path(rel).stem + ".png")
+        if self.cancel_run:
+            return
+        if code == 0 and png.is_file():
+            self._add_note("Podgląd: %s" % rel, str(png))
+            self.lbl_stats.setText("✓ Podgląd makiety gotowy")
+        else:
+            self.lbl_stats.setText("Nie udało się wyrenderować podglądu: %s" % output.strip()[-200:])
+
     def _check_done(self, code, output):
         if not self.checking:
             return
         kind, cmd = self.checking
         self.checking = None
+        if kind == "ui":
+            self._update_buttons()
+            self._ui_done(cmd, code, output)
+            return
         if kind == "prop":
             self._update_buttons()
             self._prop_done(cmd, code, output)
@@ -1535,7 +1749,7 @@ class MainWindow(QMainWindow):
             if m["role"] == "tool":
                 continue
             if m["role"] == "note":
-                img = ('<br><img src="%s" width="320">' % QUrl.fromLocalFile(m["image"]).toString()
+                img = ('<br><img src="%s" width="480">' % QUrl.fromLocalFile(m["image"]).toString()
                        if m.get("image") and Path(m["image"]).is_file() else "")
                 parts.append('<div class="a">%s%s</div>' % (md_to_html(m["content"]), img))
                 continue
@@ -1588,6 +1802,11 @@ class MainWindow(QMainWindow):
         self.cfg.save()
         self.gpu.stop()
         self.watch_timer.stop()
+        self.image_timer.stop()
+        if self.image_worker:
+            self.image_worker.cancel()
+            self.image_worker.wait(3000)
+        self.comfy.stop()
         for w in (self.slot_worker, self.bench_worker, self.summary_worker):
             if w:
                 w.wait(3000)

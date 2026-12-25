@@ -40,6 +40,9 @@ Starą paczkę RPM można usunąć: `sudo dnf remove kod-lokalny`.
 - Kompakcja kontekstu: automatyczna (próg w Ustawienia → Kontekst) lub przyciskiem „Streść”, z cofnięciem.
 - „Cofnij całe zadanie” przywraca pliki sprzed ostatniego polecenia (dopóki aplikacja jest otwarta).
 - Tryb „prop 3D”: model pisze skrypt Blendera (`Tools/Props/`), po Twojej zgodzie powstaje FBX i podgląd (w piaskownicy `bwrap`); dla Unity dochodzi skrypt tworzący prefaby.
+- Obrazy: generowanie przez lokalne ComfyUI (SD 1.5 / SDXL lub własny workflow API); model językowy jest na ten czas usypiany, potem wraca.
+- Tryb „UI”: makieta HTML w `Tools/UI/` z podglądem w czacie (bez JavaScriptu i sieci; wymaga `python3-pyqt6-webengine`).
+- Tryb „PCB”: model opisuje układ w `Tools/PCB/*.json`; aplikacja sprawdza footprinty i pady w bibliotekach KiCad i zapisuje netlistę, BOM i tabelę połączeń w `pcb/`. To nie jest ERC/DRC ani kontrola bezpieczeństwa.
 - Aktualizacje: Ustawienia → Aktualizacje (gałąź `main` tego repozytorium). Instalacja tylko po kliknięciu; przy instalacji z RPM aplikacja pobiera nową paczkę i pokazuje komendę.
 
 ## Uwaga o poleceniach testów

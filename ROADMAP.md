@@ -1,21 +1,20 @@
 # Roadmap – Grafit
 
 ## Teraz
-- [ ] Testy 0.10.0 z prawdziwym modelem (narzędzia, hibernacja, pomiar profilu)
+- [ ] Testy 0.12.0 z prawdziwym modelem (narzędzia, hibernacja, pomiar profilu)
 - [ ] Dopracowanie wyglądu według uwag ze zrzutów
 
 ## Następne
 
-### Etap 7 – tryby tworzenia
-- [ ] UI: makiety z podglądem
-- [ ] Obrazy przez ComfyUI (z zatrzymaniem modelu na czas generowania)
-- [ ] PCB: projekty KiCad z kontrolą ERC/DRC
 
 ### Etap 8 – reszta
 - [ ] Dostęp do internetu (wyszukiwanie i strony, za zgodą)
 - [ ] Powiadomienia systemowe i zasobnik
 - [ ] Przełącznik na model sieciowy
 - [ ] Pluginy w formacie Claude Code (komendy, skille)
+
+### Po Etapie 7 – później
+- [ ] PCB: pełne ERC/DRC w KiCad
 
 ### Etap 9 – zmiany ręczne
 - [ ] Poprawki i zmiany zgłaszane po testach (lista od autora)
@@ -30,3 +29,5 @@
 - [x] Etap 5: hibernacja, programy na GPU, pomiar profilu, statystyki, budowanie RPM w GitHub Actions
 - [x] Etap 6: pliki przez @, kompakcja kontekstu, cofanie całego zadania
 - [x] Etap 7 (część): propy 3D – skrypt Blendera w piaskownicy, FBX, podgląd, skrypt prefabów Unity
+- [x] Etap 7 (część): obrazy przez ComfyUI z usypianiem modelu
+- [x] Etap 7: tryby UI (makiety HTML z podglądem) i PCB (netlista KiCad, BOM, kontrola pinów)
