@@ -26,7 +26,19 @@ def image_models() -> tuple:
     return (("Stable Diffusion 1.5  ·  2 GB", tr("Polecany na start. Szybki, mieści się w 8 GB VRAM. Rozmiar 512 × 512."),
              "Comfy-Org/stable-diffusion-v1-5-archive", "v1-5-pruned-emaonly-fp16.safetensors"),
             ("Stable Diffusion XL  ·  7 GB", tr("Ładniejsze obrazy, wolniej. Rozmiar 1024 × 1024."),
-             "stabilityai/stable-diffusion-xl-base-1.0", "sd_xl_base_1.0.safetensors"))
+             "stabilityai/stable-diffusion-xl-base-1.0", "sd_xl_base_1.0.safetensors"),
+            ("SDXL Turbo  ·  7 GB", tr("Bardzo szybki: 4 kroki. Trochę mniej dokładny."),
+             "stabilityai/sdxl-turbo", "sd_xl_turbo_1.0_fp16.safetensors"))
+
+
+def preset(name: str) -> tuple:
+    """Settings that suit a model, guessed from its name: (size, steps, CFG)."""
+    low = name.lower()
+    if any(w in low for w in ("turbo", "lightning", "hyper")):
+        return "512 × 512" if "xl_turbo" in low or "sdxl-turbo" in low else "1024 × 1024", 4, 1.5
+    if "xl" in low:
+        return "1024 × 1024", 25, 7.0
+    return "512 × 512", 25, 7.0
 
 
 def checkpoint_folder(folder: str) -> Path:

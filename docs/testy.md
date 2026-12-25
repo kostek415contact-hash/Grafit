@@ -220,7 +220,7 @@ Opisz, co widać na tym obrazie.
 Ma być: miniatura nad tekstem, podgląd po kliknięciu, sensowny opis. Przy „Bez wizji” zaznacz „Pomiń”.
 
 ### T32 Obrazy (ComfyUI)
-1. Potrzebne ComfyUI. Obrazy → „Pobierz” przy Stable Diffusion 1.5 (jeśli nie masz), opisz obraz i „Generuj”.
+1. Potrzebne ComfyUI. Obrazy → „Modele” → pobierz model z „Polecanych” (jeśli nie masz) i kliknij „Użyj”. W „Tworzeniu” opisz obraz po angielsku i „Generuj”.
 ```
 mała metalowa szafa serwerowa, zielone diody, widok z przodu, styl gry low poly
 ```

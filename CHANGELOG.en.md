@@ -1,5 +1,10 @@
 # Grafit changes
 
+## 0.19.6
+- Images → Models: an image model centre like the chat one (“Discover” and “On this computer”, search, description, download)
+- Picking a model sets a fitting size, steps and CFG
+- A warning when the picture description is in Polish (the models understand English)
+
 ## 0.19.5
 - PCB: Grafit places the parts and routes tracks on two layers (a draft .kicad_pcb); with 230 V nets it only places
 - Vision: for a model you already have, the model centre offers “Download vision”

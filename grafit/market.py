@@ -29,6 +29,7 @@ MAX_ZIP = 80_000_000
 MAX_TEXT = 100_000
 MAX_PART, MAX_TOTAL = 2_000_000, 20_000_000     # a plugin with programs: one file, all of them
 MAX_FILES = 200
+NOT_FULL = re.compile(r"(?i)lora|lycoris|controlnet|inpaint|refiner|(^|[-_/])(vae|unet)([-_.]|$)")
 NOT_A_MODEL = re.compile(r"(?i)(^|/)(mmproj|mtp|dflash|imatrix|ggml-vocab)|(^|/)(mtp|draft|engram)/")
 
 
@@ -89,6 +90,46 @@ def search_models(text: str, sort: str = "downloads", limit: int = 30, author: s
         query["author"] = author
     rows = json.loads(fetch("%s/api/models?%s" % (HF, urllib.parse.urlencode(query))))
     return [row for row in map(_row, rows) if row and row["task"] in TEXT_TASKS]
+
+
+def search_images(text: str, sort: str = "downloads", limit: int = 80) -> list:
+    """Repositories of picture generators; add-ons (LoRA) and formats ComfyUI cannot load as one file are out."""
+    query = {"pipeline_tag": "text-to-image", "sort": sort, "limit": str(limit), "full": "true"}
+    if text:
+        query["search"] = text
+    rows = json.loads(fetch("%s/api/models?%s" % (HF, urllib.parse.urlencode(query))))
+    out = []
+    for r in rows:
+        tags = [str(t).lower() for t in r.get("tags") or []]
+        if "lora" in tags or "gguf" in tags or NOT_FULL.search(str(r.get("id", ""))):
+            continue
+        files = [str(s.get("rfilename", "")) for s in r.get("siblings") or []]
+        if files and not any(_checkpoint_name(f) for f in files):
+            continue
+        row = _row(r)
+        if row:
+            out.append(row)
+    return out
+
+
+def _checkpoint_name(path: str) -> bool:
+    return "/" not in path and path.lower().endswith((".safetensors", ".ckpt")) and not NOT_FULL.search(path)
+
+
+def checkpoint_files(repo: str) -> dict:
+    """Whole checkpoints of one repository (the files ComfyUI loads on their own)."""
+    if not REPO.match(repo):
+        raise ValueError(tr("zła nazwa repozytorium"))
+    out = []
+    for r in json.loads(fetch("%s/api/models/%s/tree/main" % (HF, repo))):
+        path = str(r.get("path", ""))
+        lfs = r.get("lfs") or {}
+        size = int(lfs.get("size") or r.get("size") or 0)
+        # smaller files are add-ons (LoRA, VAE), not models
+        if r.get("type") == "file" and _safe_path(path) and _checkpoint_name(path) and size >= 1_500_000_000:
+            out.append({"label": path, "files": [{"path": path, "size": size, "sha": str(lfs.get("oid") or "")}],
+                        "size": size})
+    return {"models": sorted(out, key=lambda m: m["size"]), "mmproj": []}
 
 
 def _row(r: dict):
@@ -183,18 +224,6 @@ def avatar(org: str) -> str:
 def _safe_path(path: str) -> bool:
     return bool(path) and not path.startswith("/") and "\\" not in path \
         and all(part not in ("", ".", "..") for part in path.split("/"))
-
-
-def one_file(repo: str, name: str) -> dict:
-    """{label, files, size} of one file of a repository (size and hash, so the download is checked)."""
-    if not REPO.match(repo) or not _safe_path(name):
-        raise ValueError(tr("zła nazwa repozytorium"))
-    for r in json.loads(fetch("%s/api/models/%s/tree/main" % (HF, repo))):
-        if r.get("type") == "file" and r.get("path") == name:
-            lfs = r.get("lfs") or {}
-            f = {"path": name, "size": int(lfs.get("size") or r.get("size") or 0), "sha": str(lfs.get("oid") or "")}
-            return {"label": name, "files": [f], "size": f["size"]}
-    raise ValueError(tr("nie ma już takiego pliku w repozytorium"))
 
 
 def model_files(repo: str) -> dict:

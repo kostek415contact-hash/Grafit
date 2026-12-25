@@ -141,6 +141,7 @@ class DownloadPanel(QWidget):
         self.row, self.readmes = None, {}    # the model whose page is open
         self.searched = False
         self.asked = None
+        self.list_files = market.model_files
         self.from_local = False              # the page was opened from "Na tym komputerze"
         ram = sysinfo.ram_gb()
         self.ram = ram[1] if ram else 0.0
@@ -394,7 +395,7 @@ class DownloadPanel(QWidget):
         self.stack.setCurrentIndex(1)
         self._fill_files()
         if repo not in self.files:
-            background(self, lambda found, error: self._listed(repo, found, error), market.model_files, repo)
+            background(self, lambda found, error: self._listed(repo, found, error), self.list_files, repo)
         if repo in self.readmes:
             self._about(repo, self.readmes[repo], "")
         else:

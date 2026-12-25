@@ -2339,4 +2339,36 @@ EN = {
         'Models for chat and code. Image models are downloaded on the Images page.',
     'Pobierz wizję (%.1f GB)':
         'Download vision (%.1f GB)',
+    'Bardzo szybki: 4 kroki. Trochę mniej dokładny.':
+        'Very fast: 4 steps. A bit less accurate.',
+    '▶  Użyj':
+        '▶  Use',
+    'Modele do obrazów. Rysuje nimi ComfyUI, nie model czatu.':
+        'Image models. ComfyUI draws with them, not the chat model.',
+    'Ulubiony':
+        'Favourite',
+    'Polecane na ten komputer':
+        'Recommended for this computer',
+    'Użyj tego modelu':
+        'Use this model',
+    'Brak pliku dla ComfyUI (to dodatek albo inny format)':
+        'No file for ComfyUI (it is an add-on or another format)',
+    'Pobrano %s. Jest na liście w zakładce Obrazy.':
+        'Downloaded %s. It is on the list in the Images tab.',
+    'Wybrany':
+        'Selected',
+    'Opis modelu':
+        'About the model',
+    'Nie masz jeszcze modeli obrazów. Pobierz któryś w zakładce „Odkrywaj”.':
+        'You have no image models yet. Download one in the “Discover” tab.',
+    'Te modele rozumieją tylko angielski. Polski opis da przypadkowy obraz.':
+        'These models understand English only. A Polish description gives a random picture.',
+    'Tworzenie':
+        'Create',
+    'Modele':
+        'Models',
+    'Odśwież listę modeli':
+        'Refresh the model list',
+    'Centrum modeli obrazów':
+        'Image model centre',
 }

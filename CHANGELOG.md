@@ -1,5 +1,10 @@
 # Zmiany w Grafit
 
+## 0.19.6
+- Obrazy → Modele: centrum modeli obrazów jak dla czatu („Odkrywaj” i „Na tym komputerze”, wyszukiwanie, opis, pobieranie)
+- Po wybraniu modelu Grafit sam ustawia rozmiar, kroki i CFG
+- Ostrzeżenie, gdy opis obrazu jest po polsku (modele rozumieją angielski)
+
 ## 0.19.5
 - PCB: Grafit sam układa części i prowadzi ścieżki na dwóch warstwach (szkic płytki .kicad_pcb); przy 230 V tylko układa
 - Wizja: przy modelu już pobranym Centrum modeli ma przycisk „Pobierz wizję”

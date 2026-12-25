@@ -128,6 +128,7 @@ class Config:
             "close_to_tray": False,
             "git_auto_message": True,
             "git_advanced": False,
+            "image_repos": {},
         }
         self.load()
 

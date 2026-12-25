@@ -48,3 +48,7 @@ Settings `~/.config/grafit`, chats `~/.local/share/grafit`, project copies `.gra
 In **PCB** mode describe the circuit. Grafit writes a netlist, a parts list and a draft board
 (`pcb/name/name.kicad_pcb`) with placed parts and routed tracks. Check the placement and run DRC.
 With 230 V nets only the parts are placed.
+
+## Images
+**Create**: describe the picture in English and click **Generate**. **Models**: the image model centre (Hugging Face);
+these are not the chat models. **Use** selects a model and sets a fitting size, steps and CFG.

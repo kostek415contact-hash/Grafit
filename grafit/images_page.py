@@ -4,10 +4,12 @@ from pathlib import Path
 from PyQt6.QtCore import QSize, Qt, QUrl
 from PyQt6.QtGui import QDesktopServices, QIcon, QPixmap
 from PyQt6.QtWidgets import (QDialog, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
-                             QPlainTextEdit, QSpinBox, QVBoxLayout, QWidget)
+                             QPlainTextEdit, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
 
-from . import comfy, market
-from .hubparts import background, button, label, scroller
+from . import comfy
+from .hubparts import button, label, scroller
+from .imagehub import ImageModels
+from .modelhub import Segmented
 from .rows import Combo
 from .widgets import PathField
 from .i18n import tr
@@ -30,7 +32,17 @@ class ImagesPage(QDialog):
         super().__init__(win)
         self.win = win
         d = win.cfg.data.get("image", {})
-        outer = QHBoxLayout(self)
+        page = QVBoxLayout(self)
+        page.setContentsMargins(0, 0, 0, 0)
+        self.seg = Segmented([tr("Tworzenie"), tr("Modele")], self.show_tab)
+        page.addWidget(self.seg, 0, Qt.AlignmentFlag.AlignLeft)
+        self.stack = QStackedWidget()
+        page.addWidget(self.stack, 1)
+        make = QWidget()
+        self.stack.addWidget(make)
+        self.models = None
+        self.seg.set_current(0)
+        outer = QHBoxLayout(make)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(16)
 
@@ -44,6 +56,10 @@ class ImagesPage(QDialog):
         self.prompt.setPlaceholderText(tr("Opisz obraz (najlepiej po angielsku)"))
         self.prompt.setFixedHeight(110)
         v.addWidget(self.prompt)
+        self.english = label(tr("Te modele rozumieją tylko angielski. Polski opis da przypadkowy obraz."), "muted", True)
+        v.addWidget(self.english)
+        self.prompt.textChanged.connect(self._language)
+        self._language()
         v.addWidget(label(tr("Czego unikać"), "muted"))
         self.negative = QLineEdit(d.get("negative", "blurry, low quality, text, watermark"))
         v.addWidget(self.negative)
@@ -56,21 +72,10 @@ class ImagesPage(QDialog):
         row = QHBoxLayout()
         self.checkpoint = Combo()
         row.addWidget(self.checkpoint, 1)
-        row.addWidget(button("↻", self.load_checkpoints, "iconbtn", tr("Odśwież listę modeli z ComfyUI")))
+        row.addWidget(button("↻", self.refresh_models, "iconbtn", tr("Odśwież listę modeli")))
         v.addLayout(row)
-        self.offers = {}
-        for title, note, repo, name in comfy.image_models():
-            line = QHBoxLayout()
-            text = QVBoxLayout()
-            text.setSpacing(0)
-            text.addWidget(label(title))
-            text.addWidget(label(note, "muted", True))
-            line.addLayout(text, 1)
-            self.offers[name] = button(tr("Pobierz"), lambda repo=repo, name=name: self.get_model(repo, name))
-            line.addWidget(self.offers[name])
-            v.addLayout(line)
-        self.download_state = label("", "muted", True)
-        v.addWidget(self.download_state)
+        self.checkpoint.activated.connect(lambda _: self.apply_preset())
+        v.addWidget(button(tr("Centrum modeli obrazów"), lambda: self.show_tab(1)))
         v.addWidget(label(tr("Rozmiar"), "muted"))
         self.size = Combo()
         for w, h in SIZES:
@@ -151,9 +156,7 @@ class ImagesPage(QDialog):
         self.shown = ""
         self.listed = None
         self.sync()
-        win.downloads.watchers.append(self.sync_download)
         self.finished.connect(lambda _: self.stop())
-        self.sync_download()
         if comfy.alive(win.comfy_url):
             self.load_checkpoints()
         else:
@@ -167,8 +170,44 @@ class ImagesPage(QDialog):
         return comfy.find_comfy(self.win.cfg.data.get("comfy_dir", ""))
 
     def stop(self):                          # also called when the page is closed
-        if self.sync_download in self.win.downloads.watchers:
-            self.win.downloads.watchers.remove(self.sync_download)
+        if self.models:
+            self.models.stop()
+
+    def show_tab(self, index: int):
+        if index and self.models is None:    # made when first asked for: it goes to the internet
+            self.models = ImageModels(self.win)
+            self.models.chosen.connect(self.use)
+            self.stack.addWidget(self.models)
+        self.stack.setCurrentIndex(index)
+        self.seg.set_current(index)
+
+    def use(self, name: str):
+        """A model picked in the centre: select it, with settings that suit it."""
+        self.refresh_models()
+        if self.checkpoint.findText(name) < 0:
+            self.checkpoint.addItem(name)
+        self.checkpoint.setCurrentText(name)
+        self.apply_preset()
+        self.win.cfg.data["image"] = self.params()
+        self.win.cfg.save()
+        if self.models:
+            self.models.render_local()
+        self.show_tab(0)
+
+    def apply_preset(self):
+        size, steps, cfg = comfy.preset(self.checkpoint.currentText())
+        self.size.setCurrentIndex(max(0, self.size.findText(size)))
+        self.steps.setValue(steps)
+        self.cfg_scale.setValue(cfg)
+
+    def refresh_models(self):
+        if comfy.alive(self.win.comfy_url):
+            self.load_checkpoints()
+        else:
+            self.list_from_disk()
+
+    def _language(self):
+        self.english.setVisible(any(c in "ąćęłńóśźż" for c in self.prompt.toPlainText().lower()))
 
     def list_from_disk(self):
         wanted = self.win.cfg.data.get("image", {}).get("checkpoint", "")
@@ -177,32 +216,6 @@ class ImagesPage(QDialog):
         self.checkpoint.addItems(names)
         if wanted in names:
             self.checkpoint.setCurrentText(wanted)
-
-    def get_model(self, repo: str, name: str):
-        folder = self.comfy_folder()
-        if not folder:
-            self.download_state.setText(tr("Najpierw zainstaluj ComfyUI albo wskaż jego folder w Ustawienia → Narzędzia."))
-            return
-        self.download_state.setText(tr("Sprawdzam plik…"))
-
-        def done(found, error):
-            if error:
-                self.download_state.setText(tr("Nie pobrano: %s") % error)
-                return
-            win = self.win
-            win.downloads.start(repo, {"label": name, "files": []}, found, comfy.checkpoint_folder(folder),
-                                lambda: win.lbl_stats.setText(tr("Model obrazów pobrany. Otwórz Obrazy i kliknij Generuj.")))
-        background(self, done, market.one_file, repo, name)
-
-    def sync_download(self):
-        downloads = self.win.downloads
-        have = comfy.on_disk(self.comfy_folder())
-        for name, b in self.offers.items():
-            b.setText(tr("● na dysku") if name in have else tr("Pobierz"))
-            b.setEnabled(name not in have and not downloads.running)
-        self.download_state.setText(downloads.text if downloads.running else "")
-        if not downloads.running and len(have) > self.checkpoint.count():
-            self.list_from_disk()
 
     def folder(self) -> Path:
         return comfy.output_dir(self.win.project.root if self.win.project else None)

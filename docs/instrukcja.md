@@ -89,3 +89,7 @@ Internet jest domyślnie wyłączony. Po włączeniu wyszukiwanie i strony wymag
 ## PCB
 Tryb **PCB**: opisz układ. Grafit zapisze netlistę, listę części i szkic płytki (`pcb/nazwa/nazwa.kicad_pcb`)
 z częściami i ścieżkami. Sprawdź rozmieszczenie i DRC. Przy 230 V ścieżki prowadzisz sam.
+
+## Obrazy
+**Tworzenie**: opis po angielsku i **Generuj**. **Modele**: centrum modeli obrazów (Hugging Face) — to osobne modele,
+nie ten od czatu. **Użyj** wybiera model i ustawia pasujący rozmiar, kroki i CFG.
