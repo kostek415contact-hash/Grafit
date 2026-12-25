@@ -42,13 +42,16 @@ class Session:
     def has_partial(self) -> bool:
         return bool(self.messages) and bool(self.messages[-1].get("partial"))
 
-    def add_user(self, text: str, full: str | None = None, files: list | None = None) -> None:
+    def add_user(self, text: str, full: str | None = None, files: list | None = None,
+                 images: list | None = None) -> None:
         if not self.data.get("named") and not any(m["role"] == "user" for m in self.messages):
             line = text.strip().splitlines()[0] if text.strip() else tr("Nowa sesja")
             self.data["title"] = line[:48]
         m = {"role": "user", "content": full if full is not None else text}
         if files:
             m["display"], m["files"] = text, files
+        if images:
+            m["images"] = list(images)
         self.messages.append(m)
 
     def rename(self, title: str) -> None:

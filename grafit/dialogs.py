@@ -185,7 +185,7 @@ HELP = {
            "„Auto” zostawia decyzję llama-server."),
     "n_cpu_moe": tr("Dla modeli MoE (np. A3B): tyle warstw ma „ekspertów” liczonych na procesorze i w RAM. "
                  "Zwiększ, gdy brakuje VRAM."),
-    "vision": tr("Pozwala wysłać modelowi obraz przez @. Wymaga pliku mmproj i zajmuje dodatkowo VRAM."),
+    "vision": tr("Pozwala wysłać modelowi obraz (przeciągnij go na czat). Wymaga pliku mmproj i zajmuje dodatkowo VRAM."),
     "mmproj": tr("Plik „oczu” modelu. Puste pole: Grafit szuka go obok modelu."),
     # speed
     "spec": tr("Zgaduje kolejne tokeny z tekstu, który już był. Przyspiesza przepisywanie kodu i nie wymaga "
@@ -653,6 +653,9 @@ class SettingsDialog(QDialog):
         self.tray = self._app_switch("close_to_tray", False)
         f0.addRow(tr("Zamykaj do zasobnika"), self.tray,
                   tr("Zamknięcie okna chowa Grafit, a model zostaje w pamięci."))
+        self.git_auto = self._app_switch("git_auto_message", True)
+        f0.addRow(tr("Sam opisuj commity"), self.git_auto,
+                  tr("Gdy opis na stronie Git jest pusty, Grafit wpisze nazwy zmienionych plików."))
         f0.addRow(QLabel(tr("Aktualizacje"), objectName="group"))
         f0.addRow(UpdatePanel(cfg))
         tabs.addTab(app_tab, tr("Ogólne"), "settings", tr("Preferencje całej aplikacji."))

@@ -17,7 +17,8 @@ The language is chosen in **Settings → Appearance** and applies after a restar
 Models are downloaded in the **Model hub**. The gear next to a model opens its settings and profiles.
 
 ## Chat
-- **@** adds a project file, **/** lists plugin commands. Drop or paste files and pictures.
+- **@** adds a project file, **/** lists plugin commands. Drop or paste files and pictures; pictures show as thumbnails
+  above the text and need a model with vision (an mmproj file).
 - **edit** under your message, **answer again** under a reply. Earlier file changes stay.
 
 ## File changes
@@ -29,7 +30,7 @@ Models are downloaded in the **Model hub**. The gear next to a model opens its s
 
 ## Unity, Git, Terminal
 - Compile errors are read from `Editor.log` after a script change; **Game errors** sends Play mode errors.
-- The Git page stages, commits, pulls and pushes, only when you click.
+- The Git page stages, commits, merges, pulls and pushes, only when you click.
 - The Terminal page is yours; the model has no access to it. Programs that ask questions do not work there.
 
 ## Dictation

@@ -83,6 +83,34 @@ def diff(root, rel: str) -> str:
     return text[:MAX_DIFF]
 
 
+def auto_message(paths: list) -> str:
+    """A plain description for when you do not want to write one."""
+    names = [p.rsplit("/", 1)[-1] for p in paths]
+    more = tr(" i jeszcze %d") % (len(names) - 3) if len(names) > 3 else ""
+    return tr("Zmiany: %s") % (", ".join(names[:3]) + more)
+
+
+def merge(root, name: str, hooks: bool = False) -> None:
+    """Bring another branch into the current one. On a conflict nothing stays half merged."""
+    if name.startswith("-"):
+        raise GitError(tr("zła nazwa gałęzi"))
+    try:
+        run(root, "merge", "--no-edit", name, hooks=hooks)
+    except GitError as e:
+        try:
+            run(root, "merge", "--abort")
+        except GitError:
+            raise e from None                       # it never started
+        raise GitError(tr("obie gałęzie zmieniły to samo miejsce, scalenie przerwane")) from None
+
+
+def delete_branch(root, name: str) -> None:
+    """Git refuses when the branch has work that was not merged anywhere."""
+    if name.startswith("-"):
+        raise GitError(tr("zła nazwa gałęzi"))
+    run(root, "branch", "-d", name)
+
+
 def commit(root, paths: list, message: str, hooks: bool = False) -> str:
     if not message.strip():
         raise GitError(tr("wpisz opis commita"))

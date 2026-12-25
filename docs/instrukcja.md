@@ -18,7 +18,8 @@ Przy 8 GB VRAM zacznij od kontekstu 16 tys.
 
 ## Czat
 - **@** dodaje plik z projektu, **/** pokazuje komendy z pluginów.
-- Pliki i obrazy można przeciągnąć albo wkleić (Ctrl+V).
+- Pliki i obrazy można przeciągnąć albo wkleić (Ctrl+V). Obraz pojawia się jako miniatura nad tekstem.
+  Model musi mieć wizję (plik mmproj) — obok nazwy projektu widać **Widzi obrazy** albo **Bez wizji**.
 - **edytuj** pod Twoją wiadomością i **odpowiedz jeszcze raz** pod odpowiedzią. Zmiany w plikach z poprzedniej
   próby zostają.
 - Ołówek nad listą czatów (lub dwuklik) zmienia nazwę. **Zapisz czat** tworzy plik w Dokumentach.
@@ -36,7 +37,8 @@ Przy 8 GB VRAM zacznij od kontekstu 16 tys.
 - Błąd w grze (tryb Play)? Kliknij **Błędy z gry** pod polem czatu.
 
 ## Git
-Zaznacz pliki, wpisz opis, kliknij **Zapisz commit**. **Pobierz** i **Wyślij** łączą z serwerem.
+Zaznacz pliki i kliknij **Zapisz commit**. Pusty opis Grafit wypełni sam (można wyłączyć w Ustawienia → Ogólne).
+Gałąź: wpisz nazwę i Enter; **Scal tutaj** i **Usuń** działają na gałęzi z dolnej listy. **Pobierz** i **Wyślij** łączą z serwerem.
 **Cofnij zmiany w pliku** zostawia kopię w `.grafit/backups/git`.
 
 ## Terminal

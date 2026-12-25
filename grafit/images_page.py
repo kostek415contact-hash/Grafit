@@ -50,6 +50,9 @@ class ImagesPage(QDialog):
         col.addWidget(card)
 
         card, v = _card(tr("Model obrazów"))
+        v.addWidget(label(tr("To nie jest model czatu. Obrazy rysuje osobny program ComfyUI własnym modelem "
+                             "(plik z folderu models/checkpoints), więc wybór modelu czatu nic tu nie zmienia."),
+                          "muted", True))
         row = QHBoxLayout()
         self.checkpoint = Combo()
         row.addWidget(self.checkpoint, 1)

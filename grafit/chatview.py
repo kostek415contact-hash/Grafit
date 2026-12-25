@@ -12,6 +12,7 @@ from .highlight import diff_line, lang_of
 from .textfmt import md_to_html
 from .theme import c
 from .tools import describe_call
+from . import attach, pictures
 from .i18n import tr
 
 EDIT_TOOLS = ("edit_file", "create_file")
@@ -70,7 +71,8 @@ def used_line(calls: list) -> str:
 
 class ChatView:
     def __init__(self, session, opened: dict, live: bool, awaiting: str, mode: str = "auto",
-                 thinking: bool = False):
+                 thinking: bool = False, project=None):
+        self.project = project
         self.session, self.opened = session, opened
         self.live, self.awaiting = live, awaiting          # awaiting: id of the edit waiting for a decision
         self.mode, self.thinking = mode, thinking
@@ -231,6 +233,17 @@ class ChatView:
             text = tr("Przetwarzam prompt…")
         return '<div class="now">● %s</div>' % text
 
+    def pictures(self, i: int, m: dict) -> str:
+        """Small previews above the text; a click opens the picture."""
+        if not self.project:
+            return ""
+        out = []
+        for n, path in enumerate(attach.pictures_of(m, self.project)):
+            small = pictures.thumb(path)
+            if small:
+                out.append('<a href="img:%d:%d"><img src="%s"></a>' % (i, n, QUrl.fromLocalFile(small).toString()))
+        return "<p>%s</p>" % "&nbsp; ".join(out) if out else ""
+
     def html(self) -> str:
         msgs = self.session.messages
         parts, turn = [], []
@@ -271,8 +284,8 @@ class ChatView:
                                 ("◆" if f.startswith(tr("komenda ")) else "+", html.escape(f))
                                 for f in m.get("files", []))
                 parts.append('<table width="100%%" cellspacing="0" cellpadding="10" style="margin-top:10px">'
-                             '<tr><td width="24%%"></td><td bgcolor="%s">%s%s</td></tr></table>' %
-                             (c("#2a2a2a"), md_to_html(m.get("display") or m["content"]), chips) + edit)
+                             '<tr><td width="24%%"></td><td bgcolor="%s">%s%s%s</td></tr></table>' %
+                             (c("#2a2a2a"), self.pictures(i, m), md_to_html(m.get("display") or m["content"]), chips) + edit)
         close()
         if not self.live and not self.awaiting and msgs and msgs[-1]["role"] in ("assistant", "tool"):
             parts.append(tr('<div class="row"><a class="step" href="regen:">↻ odpowiedz jeszcze raz</a></div>'))

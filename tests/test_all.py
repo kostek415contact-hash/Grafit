@@ -87,7 +87,9 @@ def test_dropped_and_pasted_files(env, tmp_path):
     image.fill(QColor("red"))
     win.attach_image(image)
     text = win.input.toPlainText()
-    assert '@".grafit/attachments/notes from disk.txt"' in text and ".grafit/attachments/wklejone-" in text
+    assert '@".grafit/attachments/notes from disk.txt"' in text and "wklejone" not in text    # no path for pictures
+    assert len(win.pictures) == 1 and win.pictures[0].startswith(".grafit/attachments/wklejone-")
+    assert not win.strip.isHidden()
     assert (proj.root / ".grafit/attachments/.gitignore").read_text() == "*\n"
 
 

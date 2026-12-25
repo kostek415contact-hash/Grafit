@@ -1,5 +1,13 @@
 # Zmiany w Grafit
 
+## 0.19.4
+- Czat trzyma się końca odpowiedzi, także przy długim kodzie; przewinięcie w górę zatrzymuje widok
+- Lista po @ pokazuje wszystkie pliki (przewijana) i otwiera się też zaraz po „?” lub „.”
+- Obrazy: miniatury nad tekstem, podgląd po kliknięciu, „✕” usuwa; obok projektu widać „Widzi obrazy” / „Bez wizji”
+- Git: scalanie i usuwanie gałęzi, spacje w nazwie zamieniane na „-”, pusty opis commita wypełnia się sam
+- „Streść” jest zawsze widoczny (szary, gdy jeszcze nie ma co streszczać)
+- Strona Obrazy wyjaśnia, że ComfyUI ma własny model; PCB pokazuje krok po kroku, gdzie w KiCad wczytać netlistę
+
 ## 0.19.3
 - Dyktowanie działa z pakietem python3-pywhispercpp (whisper-cpp z Fedory nie ma programu)
 

@@ -126,6 +126,7 @@ class Config:
             "remote": {"url": "", "key": "", "model": "", "context": 32768},
             "notify": True,
             "close_to_tray": False,
+            "git_auto_message": True,
         }
         self.load()
 

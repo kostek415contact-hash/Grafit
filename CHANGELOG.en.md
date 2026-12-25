@@ -1,5 +1,13 @@
 # Grafit changes
 
+## 0.19.4
+- The chat stays at the end of the answer, long code included; scrolling up holds the view
+- The @ list shows every file (scrollable) and also opens right after “?” or “.”
+- Pictures: thumbnails above the text, click to preview, “✕” removes; “Sees images” / “No vision” next to the project
+- Git: merge and delete branches, spaces in a name become “-”, an empty commit description is filled in
+- “Summarize” is always visible (greyed out while there is nothing to summarize)
+- The Images page explains that ComfyUI has its own model; PCB shows where to import the netlist in KiCad
+
 ## 0.19.3
 - Dictation works with the python3-pywhispercpp package (Fedora's whisper-cpp has no program)
 

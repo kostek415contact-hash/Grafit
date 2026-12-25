@@ -19,6 +19,8 @@ from PyQt6.QtWidgets import (QApplication, QComboBox, QFrame, QHBoxLayout, QLabe
                              QMainWindow, QPlainTextEdit, QPushButton, QSplitter,
                              QStackedWidget, QTextBrowser, QVBoxLayout, QWidget)
 
+from . import pictures
+from .pictures import PicturePage, PictureStrip
 from . import (__version__, agents, attach, budget, comfy, diagnostics, discovery, docs, engine, ext, keyring, kicad, market, pcb, plugins, props, remote,
                tasks, uimode, updater, web)
 from . import server as srv
@@ -299,6 +301,10 @@ class MainWindow(QMainWindow):
         self.chat.anchorClicked.connect(self._link)
         self.chat.document().setDefaultStyleSheet(theme.chat_css())
         c.addWidget(self.chat, 100)
+        self.follow, self.rendering, self.rendered = True, False, None
+        bar = self.chat.verticalScrollBar()
+        bar.valueChanged.connect(self._chat_scrolled)
+        bar.rangeChanged.connect(self._chat_grew)
 
         column = QWidget()
         column.setMaximumWidth(860)
@@ -320,6 +326,11 @@ class MainWindow(QMainWindow):
         self.input.pasted.connect(self.attach_image)
         self.input.mentions = self.mentions
         self.input.textChanged.connect(self._mention_update)
+        self.pictures = []
+        self.strip = PictureStrip()
+        self.strip.opened.connect(self.preview_picture)
+        self.strip.removed.connect(self._drop_picture)
+        b.addWidget(self.strip)
         b.addWidget(self.input)
         row = QHBoxLayout()
         row.setSpacing(2)
@@ -356,6 +367,9 @@ class MainWindow(QMainWindow):
         self.profile_box.currentIndexChanged.connect(self._profile_changed)
         self.btn_model = QPushButton(tr("Wybierz model  ▾"), objectName="chip")
         self.btn_model.clicked.connect(self.show_model_menu)
+        self.lbl_vision = QLabel("", objectName="muted")
+        self.lbl_vision.hide()
+        self.where_box.currentIndexChanged.connect(lambda _: self._update_vision())
         self.btn_mic = QPushButton("", objectName="chip")
         self.btn_mic.setIcon(icon("mic"))
         self.btn_mic.setToolTip(tr("Dyktuj (kliknij, mów, kliknij jeszcze raz)"))
@@ -379,6 +393,7 @@ class MainWindow(QMainWindow):
         self.btn_project.setIcon(icon("folder", "#9a9a9a"))
         self.btn_project.clicked.connect(self.open_project_dialog)
         chips.addWidget(self.btn_project)
+        chips.addWidget(self.lbl_vision)
         chips.addStretch(1)
         col.addLayout(chips)
         wrap = QHBoxLayout()
@@ -1321,6 +1336,7 @@ class MainWindow(QMainWindow):
             proj.save_rules()
         self._save_now()
         self.project = proj
+        self._clear_pictures()
         self.unity_project = is_unity(proj.root)
         self.play_seen = 0
         self.toolbox = ToolBox(proj)
@@ -1433,8 +1449,10 @@ class MainWindow(QMainWindow):
                         raise OSError(tr("plik większy niż 8 MB"))
                     target = self._attach_dir() / re.sub(r'[^\w ._-]', "_", source.name)
                     shutil.copyfile(source, target)
-                self._mention(self.project.rel(target))
-                self._picture_hint(target)
+                if target.suffix.lower() in attach.IMAGE_TYPES:
+                    self._add_picture(self.project.rel(target))
+                else:
+                    self._mention(self.project.rel(target))
             except (OSError, ToolError) as e:
                 self.lbl_stats.setText(tr("Nie dodano %s: %s") % (source.name, e))
 
@@ -1449,12 +1467,64 @@ class MainWindow(QMainWindow):
         except (OSError, ToolError, AttributeError) as e:
             self.lbl_stats.setText(tr("Nie dodano obrazu: %s") % e)
             return
-        self._mention(self.project.rel(target))
-        self._picture_hint(target)
+        self._add_picture(self.project.rel(target))
 
-    def _picture_hint(self, path: Path):
-        if path.suffix.lower() in attach.IMAGE_TYPES and not self.use_remote and not self.launched_vision:
-            self.lbl_stats.setText(tr("Obraz dodany, ale model jest wczytany bez wizji: włącz ją w ustawieniach modelu."))
+    def _add_picture(self, rel: str):
+        try:
+            path = self.project.resolve(rel)
+            if path.stat().st_size > attach.MAX_IMAGE:
+                raise OSError(tr("plik większy niż 8 MB"))
+            if not pictures.thumb(path):
+                raise OSError(tr("to nie jest obraz"))
+        except (OSError, ToolError) as e:
+            self.lbl_stats.setText(tr("Nie dodano obrazu: %s") % e)
+            return
+        if rel not in self.pictures:
+            self.pictures.append(rel)
+        self._show_pictures()
+        self.input.setFocus()
+
+    def _drop_picture(self, rel: str):
+        self.pictures = [r for r in self.pictures if r != rel]
+        self._show_pictures()
+
+    def _clear_pictures(self):
+        self.pictures = []
+        self._show_pictures()
+
+    def _show_pictures(self):
+        items = []
+        for rel in self.pictures if self.project else []:
+            try:
+                items.append((rel, self.project.resolve(rel)))
+            except ToolError:
+                pass
+        note = ""
+        if self.use_remote:
+            note = tr("Model sieciowy nie dostaje obrazów.")
+        elif self.server.state == srv.READY and not self.launched_vision:
+            note = tr("Ten model nie widzi obrazów. %s") % self._vision_help()
+        self.strip.show_pictures(items, note)
+
+    def _vision_help(self) -> str:
+        if self.launched and self.launched.get("vision"):
+            return tr("Brakuje pliku mmproj: pobierz plik „mmproj….gguf” ze strony modelu i wskaż go w ustawieniach modelu (Plik projektora wizji).")
+        return tr("Włącz „Wizja” w ustawieniach modelu.")
+
+    def preview_picture(self, rel: str):
+        try:
+            path = self.project.resolve(rel)
+        except (ToolError, AttributeError):
+            return
+        self.show_page(path.name, PicturePage(path))
+
+    def _update_vision(self):
+        known = not self.use_remote and self.server.state == srv.READY
+        self.lbl_vision.setVisible(known)
+        if known:
+            self.lbl_vision.setText("   " + tr("◉ Widzi obrazy") if self.launched_vision else "   " + tr("○ Bez wizji"))
+            self.lbl_vision.setToolTip(tr("Możesz przeciągnąć lub wkleić obraz.") if self.launched_vision
+                                       else self._vision_help())
 
     # ---------- git
     def open_git(self):
@@ -1516,6 +1586,7 @@ class MainWindow(QMainWindow):
         self.close_page()
         self.ask.close_bar()
         self._drop_edit()
+        self._clear_pictures()
         self.run_changed, self.auto_check, self.prop_script, self.design = False, "", "", ""
         self._save_now()
         self.session = self.store.load(item.data(Qt.ItemDataRole.UserRole))
@@ -1535,6 +1606,7 @@ class MainWindow(QMainWindow):
         if self.editing:
             self.editing = None
             self.input.clear()
+            self._clear_pictures()
 
     def new_session(self):
         self.close_page()
@@ -1542,6 +1614,7 @@ class MainWindow(QMainWindow):
             return
         self.ask.close_bar()
         self._drop_edit()
+        self._clear_pictures()
         self.run_changed, self.auto_check, self.prop_script, self.design = False, "", "", ""
         self._save_now()
         self.session = Session.new(self._proj_key())
@@ -1566,6 +1639,7 @@ class MainWindow(QMainWindow):
                 return
             self.store.delete(sid)
             self.session = None
+            self._clear_pictures()
             self._refresh_sessions()
             self._select_first_session()
         self.ask.ask(tr("Usunąć czat „%s” bezpowrotnie?") % self.session.title, [(tr("Usuń"), yes), (tr("Anuluj"), lambda _: None)])
@@ -1582,6 +1656,8 @@ class MainWindow(QMainWindow):
     # ---------- generation
     def send(self):
         text = self.input.toPlainText().strip()
+        if self.pictures and not text:
+            text = tr("Co widać na obrazie?")
         if not text or self.busy:
             return
         if self.session is None:
@@ -1597,7 +1673,8 @@ class MainWindow(QMainWindow):
         full, files = attach.expand(prompt, self.project)
         if command:
             files = [tr("komenda /%s") % command] + files
-        self.session.add_user(text, full, files)
+        self.session.add_user(text, full, files, self.pictures)
+        self._clear_pictures()
         compact_first = self._needs_compaction()
         self.input.clear()
         self._new_answer()
@@ -1605,6 +1682,7 @@ class MainWindow(QMainWindow):
 
     def _new_answer(self):
         """Reset what belongs to one request and open an empty answer."""
+        self.follow = True
         self.task_no += 1
         self.restore_id = restore.new_id()
         self.planning = self.btn_plan.isChecked()
@@ -1629,6 +1707,8 @@ class MainWindow(QMainWindow):
             return
         self.editing = (self.session.id, index)
         self.input.setPlainText(m.get("display") or m["content"])
+        self.pictures = list(m.get("images", []))
+        self._show_pictures()
         self.input.moveCursor(self.input.textCursor().MoveOperation.End)
         self.input.setFocus()
 
@@ -1849,7 +1929,7 @@ class MainWindow(QMainWindow):
         cur = self.input.textCursor()
         before = cur.block().text()[:cur.positionInBlock()]
         at = before.rfind("@")
-        if at < 0 or (at and not before[at - 1].isspace()):
+        if at < 0 or (at and (before[at - 1].isalnum() or before[at - 1] in "_@")):
             return None
         q = before[at + 1:]
         if q.startswith('"'):
@@ -1885,8 +1965,16 @@ class MainWindow(QMainWindow):
             return
         cur = self.input.textCursor()
         before = cur.block().text()[:cur.positionInBlock()]
-        cur.movePosition(cur.MoveOperation.Left, cur.MoveMode.KeepAnchor, len(before) - before.rfind("@"))
-        cur.insertText(attach.quote(rel) + " ")
+        at = before.rfind("@")
+        cur.movePosition(cur.MoveOperation.Left, cur.MoveMode.KeepAnchor, len(before) - at)
+        if Path(rel).suffix.lower() in attach.IMAGE_TYPES:    # a picture: a thumbnail, not a path in the text
+            cur.removeSelectedText()
+            self.input.setTextCursor(cur)
+            self.mentions.hide()
+            self._add_picture(rel)
+            return
+        gap = " " if at and not before[at - 1].isspace() else ""
+        cur.insertText(gap + attach.quote(rel) + " ")
         self.input.setTextCursor(cur)
         self.mentions.hide()
         self.input.setFocus()
@@ -2997,11 +3085,15 @@ class MainWindow(QMainWindow):
             else:
                 self._add_note(tr("**Projekt PCB nadal ma błędy:**\n") + "\n".join("- " + e for e in errors[:15]))
             return
-        note = tr("**Netlista gotowa:** %s\n%s") % (self.project.rel(out),
-                                                 ", ".join(f.name for f in files))
+        note = tr("**Netlista gotowa:** `%s`") % files[0]
+        note += "\n" + ", ".join(f.name for f in files)
         if warnings:
             note += tr("\n**Ostrzeżenia:**\n") + "\n".join("- " + w for w in warnings[:15])
-        note += tr("\nW KiCad (edytor PCB): File → Import → Netlist. Sprawdź numery pinów z notami katalogowymi.")
+        note += tr("\n\nJak wczytać ją w KiCad:\n"
+                   "1. Otwórz **edytor PCB** (płytki). W edytorze schematu i oknie projektu tej opcji nie ma.\n"
+                   "2. Menu **Plik → Importuj → Netlista…** (File → Import → Netlist).\n"
+                   "3. Wskaż plik podany wyżej i kliknij „Wczytaj i przetestuj”, potem „Zaktualizuj PCB”.\n"
+                   "Sprawdź numery pinów z notami katalogowymi.")
         self._add_note(note)
         self.lbl_stats.setText(tr("✓ PCB sprawdzone, pliki w %s") % self.project.rel(out))
 
@@ -3099,8 +3191,15 @@ class MainWindow(QMainWindow):
             self.chat_open[key] = state == "1"
             bar = self.chat.verticalScrollBar()
             keep = bar.value()
+            self.follow = False
             self.render()
             bar.setValue(keep)                           # stay where the user clicked
+        elif s.startswith("img:") and self.session and self.project:
+            _, i, n = s.split(":")
+            if int(i) < len(self.session.messages):
+                found = attach.pictures_of(self.session.messages[int(i)], self.project)
+                if int(n) < len(found):
+                    self.preview_picture(self.project.rel(found[int(n)]))
         elif s.startswith("edit:"):
             self.changes.show_tab(sidepanel.CHANGES)
             self.changes.setVisible(True)
@@ -3119,8 +3218,13 @@ class MainWindow(QMainWindow):
 
     def _update_buttons(self):
         self.btn_sleep.setEnabled(not self.busy)
-        self.btn_compact.setVisible(bool(not self.busy and self.session and self.server.state == srv.READY
-                                         and self.session.compact_point()))
+        self.btn_compact.setVisible(bool(not self.busy and self.session and self.session.messages))
+        ready = self.server.state == srv.READY and bool(self.session and self.session.compact_point())
+        self.btn_compact.setEnabled(ready)
+        self.btn_compact.setToolTip(
+            tr("Zastąp starszą część czatu streszczeniem (dla modelu)") if ready else
+            tr("Dostępne, gdy model jest wczytany i wysłałeś co najmniej dwie wiadomości"))
+        self._update_vision()
         self.btn_kicad.setVisible(bool(not self.busy and self.project and self.kind_box.currentIndex() == 3))
         self.btn_export.setVisible(bool(not self.busy and self.session and self.session.messages))
         self.btn_play.setVisible(bool(not self.busy and self.project and self.unity_project))
@@ -3132,10 +3236,20 @@ class MainWindow(QMainWindow):
         self.btn_cont.setVisible(self.btn_cont.isEnabled())
         self._update_edit_buttons()
 
+    def _chat_scrolled(self, value):
+        """Only your own scrolling decides whether the chat follows the answer."""
+        if not self.rendering:
+            self.follow = value >= self.chat.verticalScrollBar().maximum() - 4
+
+    def _chat_grew(self, _low, high):
+        if self.follow:                     # long code blocks are measured a moment later
+            self.chat.verticalScrollBar().setValue(high)
+
     def render(self):
         bar = self.chat.verticalScrollBar()
-        at_bottom = bar.value() >= bar.maximum() - 4
         old = bar.value()
+        if self.session is not self.rendered:
+            self.rendered, self.follow = self.session, True
         if not self.session or not self.session.messages:
             self.chat.clear()
             self._set_empty(True)
@@ -3148,9 +3262,15 @@ class MainWindow(QMainWindow):
         opts = self.cfg.data.get("chat") or {}
         view = ChatView(self.session, self.chat_open, bool(self.worker),
                         self.awaiting[0]["id"] if self.awaiting else "",
-                        opts.get("steps", "auto"), bool(opts.get("thinking", False)))
-        self.chat.setHtml(view.html())
-        bar.setValue(bar.maximum() if at_bottom else old)
+                        opts.get("steps", "auto"), bool(opts.get("thinking", False)), self.project)
+        self.rendering = True
+        try:
+            self.chat.setHtml(view.html())
+            doc = self.chat.document()
+            doc.documentLayout().blockBoundingRect(doc.lastBlock())     # lay everything out now
+            bar.setValue(bar.maximum() if self.follow else old)
+        finally:
+            self.rendering = False
 
     def apply_theme(self, settings: dict):
         """Repaint the whole window in the given theme."""

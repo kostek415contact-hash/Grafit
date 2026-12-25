@@ -1,12 +1,12 @@
 """The Git view: changed files on the left, the difference on the right."""
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import (QComboBox, QDialog, QFrame, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem,
+from PyQt6.QtWidgets import (QDialog, QFrame, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem,
                              QPlainTextEdit, QTextBrowser, QVBoxLayout, QWidget)
 
 from . import gitrepo
 from .highlight import diff_line, lang_of
 from .hubparts import background, button, label
-from .rows import Switch
+from .rows import Combo, Switch
 from .i18n import tr
 
 GIT_ERRORS = (gitrepo.GitError, OSError)
@@ -24,6 +24,7 @@ class GitPage(QDialog):
         self.win, self.root = win, win.project.root if win.project else None
         self.armed = ""                       # file waiting for the second click on "discard"
         self.busy = False
+        self.armed_branch = ""
         outer = QHBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(16)
@@ -38,7 +39,7 @@ class GitPage(QDialog):
         head.addWidget(button("↻", self.refresh, "iconbtn", tr("Sprawdź zmiany od nowa")))
         v.addLayout(head)
         row = QHBoxLayout()
-        self.branch_box = QComboBox()
+        self.branch_box = Combo()
         self.branch_box.setToolTip(tr("Przełącz gałąź"))
         self.branch_box.textActivated.connect(lambda name: self.switch(name))
         self.new_branch = QLineEdit()
@@ -46,12 +47,26 @@ class GitPage(QDialog):
         self.new_branch.returnPressed.connect(lambda: self.switch(self.new_branch.text(), True))
         row.addWidget(self.branch_box, 1)
         row.addWidget(self.new_branch, 1)
+        self.btn_branch = button("+", lambda: self.switch(self.new_branch.text(), True), "iconbtn",
+                                 tr("Utwórz gałąź i przejdź na nią"))
+        row.addWidget(self.btn_branch)
+        v.addLayout(row)
+        row = QHBoxLayout()
+        self.other_box = Combo()
+        self.other_box.setToolTip(tr("Druga gałąź: do scalenia albo usunięcia"))
+        self.other_box.currentTextChanged.connect(lambda _: self._disarm_branch())
+        self.btn_merge = button(tr("Scal tutaj"), self.merge, tip=tr("Dołącz zmiany z wybranej gałęzi do bieżącej"))
+        self.btn_delete = button(tr("Usuń"), self.delete_branch, tip=tr("Usuń wybraną gałąź (tylko już scaloną)"))
+        row.addWidget(self.other_box, 1)
+        row.addWidget(self.btn_merge)
+        row.addWidget(self.btn_delete)
         v.addLayout(row)
         self.files = QListWidget(objectName="sections")
         self.files.currentItemChanged.connect(lambda *_: self.show_file())
         v.addWidget(self.files, 1)
         self.message = QPlainTextEdit()
-        self.message.setPlaceholderText(tr("Opis commita, np. „Poprawka skoku gracza”"))
+        self.message.setPlaceholderText(tr("Opis commita (może zostać puste)") if self.auto_message()
+                                        else tr("Opis commita, np. „Poprawka skoku gracza”"))
         self.message.setFixedHeight(64)
         v.addWidget(self.message)
         self.hooks = Switch(tr("Uruchom hooki repozytorium"))
@@ -85,6 +100,9 @@ class GitPage(QDialog):
         outer.addLayout(right, 1)
         self.refresh()
 
+    def auto_message(self) -> bool:
+        return bool(self.win.cfg.data.get("git_auto_message", True))
+
     def current(self) -> str:
         item = self.files.currentItem()
         return item.data(Qt.ItemDataRole.UserRole) if item else ""
@@ -100,7 +118,8 @@ class GitPage(QDialog):
         self.files.clear()
         self.view.clear()
         repo = bool(self.root) and gitrepo.is_repo(self.root)
-        for w in (self.branch_box, self.new_branch, self.btn_pull, self.files, self.message, self.hooks, self.btn_commit, self.btn_push, self.past, self.btn_discard):
+        for w in (self.branch_box, self.new_branch, self.btn_branch, self.other_box, self.btn_merge,
+                  self.btn_delete, self.btn_pull, self.files, self.message, self.hooks, self.btn_commit, self.btn_push, self.past, self.btn_discard):
             w.setVisible(repo)
         self.btn_init.setVisible(bool(self.root) and not repo)
         if not self.root:
@@ -118,6 +137,11 @@ class GitPage(QDialog):
             self.branch_box.clear()
             self.branch_box.addItems(gitrepo.branches(self.root) or [gitrepo.branch(self.root)])
             self.branch_box.setCurrentText(gitrepo.branch(self.root))
+            others = [n for n in gitrepo.branches(self.root) if n != gitrepo.branch(self.root)]
+            self.other_box.clear()
+            self.other_box.addItems(others)
+            for w in (self.other_box, self.btn_merge, self.btn_delete):
+                w.setVisible(bool(others))
         except GIT_ERRORS as e:
             self.status.setText(str(e))
             return
@@ -156,8 +180,11 @@ class GitPage(QDialog):
     def commit(self):
         if self._blocked():
             return
+        text = self.message.toPlainText()
+        if not text.strip() and self.auto_message() and self.checked():
+            text = gitrepo.auto_message(self.checked())
         try:
-            done = gitrepo.commit(self.root, self.checked(), self.message.toPlainText(), self.hooks.isChecked())
+            done = gitrepo.commit(self.root, self.checked(), text, self.hooks.isChecked())
         except GIT_ERRORS as e:
             self.status.setText(tr("Nie zapisano: %s") % e)
             return
@@ -177,6 +204,8 @@ class GitPage(QDialog):
         background(self, done, gitrepo.push, self.root, self.hooks.isChecked())
 
     def switch(self, name: str, create: bool = False):
+        if create:
+            name = "-".join(name.split())                # git does not allow spaces
         if self._blocked() or not name.strip():
             return
         try:
@@ -187,7 +216,44 @@ class GitPage(QDialog):
             return
         self.new_branch.clear()
         self._files_changed()
-        self.status.setText(tr("Jesteś na gałęzi %s.") % name.strip())
+        note = tr("Jesteś na gałęzi %s.") % name.strip()
+        if self.files.count():
+            note += " " + tr("Niezapisane zmiany przeszły razem z Tobą; zapisz commit, żeby zostały na tej gałęzi.")
+        self.status.setText(note)
+
+    def _disarm_branch(self):
+        self.armed_branch = ""
+        self.btn_delete.setText(tr("Usuń"))
+
+    def merge(self):
+        name = self.other_box.currentText()
+        if not name or self._blocked():
+            return
+        try:
+            gitrepo.merge(self.root, name, self.hooks.isChecked())
+        except GIT_ERRORS as e:
+            self.refresh()
+            self.status.setText(tr("Nie scalono: %s") % e)
+            return
+        self._files_changed()
+        self.status.setText(tr("Dołączono zmiany z gałęzi %s.") % name)
+
+    def delete_branch(self):
+        name = self.other_box.currentText()
+        if not name or self._blocked():
+            return
+        if self.armed_branch != name:
+            self.armed_branch = name
+            self.btn_delete.setText(tr("Na pewno?"))
+            return
+        try:
+            gitrepo.delete_branch(self.root, name)
+        except GIT_ERRORS as e:
+            self._disarm_branch()
+            self.status.setText(tr("Nie usunięto: %s") % e)
+            return
+        self.refresh()
+        self.status.setText(tr("Usunięto gałąź %s.") % name)
 
     def pull(self):
         if self._blocked():

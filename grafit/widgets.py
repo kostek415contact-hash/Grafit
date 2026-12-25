@@ -189,6 +189,7 @@ class MentionList(QListWidget):
     def __init__(self):
         super().__init__(objectName="mentions")
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
         self.itemClicked.connect(lambda it: self.chosen.emit(it.text()))
         self.hide()
 

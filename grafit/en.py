@@ -2207,4 +2207,68 @@ EN = {
         '✻ Thinking (%d characters)',
     '✻ Myśli teraz…':
         '✻ Thinking now…',
+    'Pozwala wysłać modelowi obraz (przeciągnij go na czat). Wymaga pliku mmproj i zajmuje dodatkowo VRAM.':
+        'Lets you send an image to the model (drag it onto the chat). Needs an mmproj file and uses extra VRAM.',
+    'Sam opisuj commity':
+        'Describe commits for me',
+    'Gdy opis na stronie Git jest pusty, Grafit wpisze nazwy zmienionych plików.':
+        'When the description on the Git page is empty, Grafit writes the names of the changed files.',
+    'Utwórz gałąź i przejdź na nią':
+        'Create the branch and switch to it',
+    'Druga gałąź: do scalenia albo usunięcia':
+        'The other branch: to merge or delete',
+    'Scal tutaj':
+        'Merge here',
+    'Dołącz zmiany z wybranej gałęzi do bieżącej':
+        'Bring the changes of the chosen branch into the current one',
+    'Usuń wybraną gałąź (tylko już scaloną)':
+        'Delete the chosen branch (only if already merged)',
+    'Opis commita (może zostać puste)':
+        'Commit description (may stay empty)',
+    'Niezapisane zmiany przeszły razem z Tobą; zapisz commit, żeby zostały na tej gałęzi.':
+        'Uncommitted changes came with you; commit them so they stay on this branch.',
+    'Dołączono zmiany z gałęzi %s.':
+        'Merged the changes from branch %s.',
+    'Na pewno?':
+        'Sure?',
+    'Usunięto gałąź %s.':
+        'Deleted branch %s.',
+    'Nie scalono: %s':
+        'Not merged: %s',
+    'Nie usunięto: %s':
+        'Not deleted: %s',
+    'Zmiany: %s':
+        'Changes: %s',
+    ' i jeszcze %d':
+        ' and %d more',
+    'obie gałęzie zmieniły to samo miejsce, scalenie przerwane':
+        'both branches changed the same place, merge cancelled',
+    'To nie jest model czatu. Obrazy rysuje osobny program ComfyUI własnym modelem (plik z folderu models/checkpoints), więc wybór modelu czatu nic tu nie zmienia.':
+        'This is not the chat model. Pictures are drawn by a separate program, ComfyUI, with its own model (a file in models/checkpoints), so choosing a chat model changes nothing here.',
+    'Włącz „Wizja” w ustawieniach modelu.':
+        'Turn on “Vision” in the model settings.',
+    '\n\nJak wczytać ją w KiCad:\n1. Otwórz **edytor PCB** (płytki). W edytorze schematu i oknie projektu tej opcji nie ma.\n2. Menu **Plik → Importuj → Netlista…** (File → Import → Netlist).\n3. Wskaż plik podany wyżej i kliknij „Wczytaj i przetestuj”, potem „Zaktualizuj PCB”.\nSprawdź numery pinów z notami katalogowymi.':
+        '\n\nHow to load it in KiCad:\n1. Open the **PCB editor**. The schematic editor and the project window do not have this option.\n2. Menu **File → Import → Netlist…**.\n3. Choose the file named above, click “Load and Test Netlist”, then “Update PCB”.\nCheck the pin numbers against the datasheets.',
+    'Model sieciowy nie dostaje obrazów.':
+        'The network model does not get images.',
+    'Brakuje pliku mmproj: pobierz plik „mmproj….gguf” ze strony modelu i wskaż go w ustawieniach modelu (Plik projektora wizji).':
+        'The mmproj file is missing: download “mmproj….gguf” from the model page and choose it in the model settings (vision projector file).',
+    'Co widać na obrazie?':
+        'What is in the picture?',
+    '**Netlista gotowa:** `%s`':
+        '**Netlist ready:** `%s`',
+    'Dostępne, gdy model jest wczytany i wysłałeś co najmniej dwie wiadomości':
+        'Available when the model is loaded and you have sent at least two messages',
+    'to nie jest obraz':
+        'this is not an image',
+    'Ten model nie widzi obrazów. %s':
+        'This model cannot see images. %s',
+    '◉ Widzi obrazy':
+        '◉ Sees images',
+    '○ Bez wizji':
+        '○ No vision',
+    'Możesz przeciągnąć lub wkleić obraz.':
+        'You can drag or paste an image.',
+    'Usuń obraz':
+        'Remove image',
 }

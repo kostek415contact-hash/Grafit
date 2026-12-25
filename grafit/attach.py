@@ -6,7 +6,7 @@ from pathlib import Path
 
 from .project import Project, ToolError
 
-AT = re.compile(r"(?<!\S)@")
+AT = re.compile(r"(?<![\w@])@")       # also right after "?" or "(", not inside an e-mail
 MAX_WORDS = 12                       # unquoted paths with spaces: how many words may belong to one
 PER_FILE, TOTAL = 6000, 12000
 
@@ -41,7 +41,7 @@ def list_files(project: Project, cap: int = 40000) -> list:
     return out
 
 
-def match(files: list, query: str, limit: int = 8) -> list:
+def match(files: list, query: str, limit: int = 300) -> list:
     q = query.casefold()
 
     def rank(rel):
@@ -51,8 +51,8 @@ def match(files: list, query: str, limit: int = 8) -> list:
         if q in name:
             return 1
         return 2 if q in rel.casefold() else None
-    hits = [(rank(f), len(f), f) for f in files]
-    return [f for r, _, f in sorted(h for h in hits if h[0] is not None)][:limit]
+    hits = [(rank(f), f.startswith(".") or "/." in f, len(f) if q else 0, f) for f in files]
+    return [h[-1] for h in sorted(h for h in hits if h[0] is not None)][:limit]
 
 
 def expand(text: str, project: Project | None):
@@ -103,6 +103,20 @@ def images_in(text: str, project: Project) -> list:
     return out
 
 
+def pictures_of(message: dict, project: Project) -> list:
+    """Pictures of one message: the attached ones first, then those named with @."""
+    out = []
+    for rel in message.get("images", []):
+        try:
+            p = project.resolve(rel)
+            if p.suffix.lower() in IMAGE_TYPES and p.is_file() and p.stat().st_size <= MAX_IMAGE:
+                out.append(p)
+        except (ToolError, OSError):
+            continue
+    named = images_in(message.get("display", message.get("content", "")), project)
+    return out + [p for p in named if p not in out]
+
+
 def with_images(api: list, history: list, project: Project) -> list:
     """Add the pictures of the latest user message to the request (stored history stays text)."""
     last = next((m for m in reversed(history) if m["role"] == "user"), None)
@@ -110,7 +124,7 @@ def with_images(api: list, history: list, project: Project) -> list:
     if last is None or index is None:
         return api
     parts = []
-    for p in images_in(last.get("display", last.get("content", "")), project):
+    for p in pictures_of(last, project):
         data = base64.b64encode(p.read_bytes()).decode("ascii")
         parts.append({"type": "image_url", "image_url": {"url": "data:%s;base64,%s" % (IMAGE_TYPES[p.suffix.lower()], data)}})
     if not parts:
