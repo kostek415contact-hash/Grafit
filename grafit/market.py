@@ -1,0 +1,363 @@
+"""Where plugins and models come from: plugin marketplaces on GitHub and GGUF files on Hugging Face.
+Network code only, no windows."""
+import hashlib
+import io
+import json
+import os
+import re
+import shutil
+import threading
+import urllib.error
+import urllib.parse
+import urllib.request
+import zipfile
+from pathlib import Path
+
+from PyQt6.QtCore import QThread, pyqtSignal
+
+from .paths import data_dir
+from .plugins import installed_dir
+
+HF = "https://huggingface.co"
+CODELOAD = "https://codeload.github.com"
+MARKETS = ("anthropics/claude-plugins-official", "anthropics/skills")
+REPO = re.compile(r"\A[A-Za-z0-9][\w.-]*/[\w.-]+\Z")
+MAX_ZIP = 80_000_000
+MAX_TEXT = 100_000
+MAX_FILES = 200
+NOT_A_MODEL = re.compile(r"(?i)(^|/)(mmproj|mtp|dflash|imatrix|ggml-vocab)|(^|/)(mtp|draft|engram)/")
+
+
+def _open(url: str, headers=None, timeout: int = 30):
+    req = urllib.request.Request(url, headers=dict({"User-Agent": "Grafit"}, **(headers or {})))
+    return urllib.request.urlopen(req, timeout=timeout)
+
+
+def fetch(url: str, limit: int = 8_000_000) -> bytes:
+    with _open(url) as r:
+        data = r.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError("odpowiedź jest zbyt duża")
+    return data
+
+
+def reason(e: Exception) -> str:
+    code = getattr(e, "code", None)
+    if code in (401, 403):
+        return "serwer odmówił (model wymaga konta albo przyjęcia licencji)"
+    if code == 404:
+        return "nie znaleziono"
+    if code == 429:
+        return "za dużo zapytań, spróbuj za chwilę"
+    if isinstance(e, urllib.error.URLError):
+        return "brak połączenia (%s)" % e.reason
+    return str(e) or type(e).__name__
+
+
+class Task(QThread):
+    """One function in the background; done(result, error)."""
+    done = pyqtSignal(object, str)
+    _active = set()
+
+    def __init__(self, fn, *args):
+        super().__init__()
+        self.fn, self.args = fn, args
+        Task._active.add(self)
+        self.finished.connect(lambda: Task._active.discard(self))
+
+    def run(self):
+        try:
+            self.done.emit(self.fn(*self.args), "")
+        except Exception as e:  # noqa: BLE001 - shown to the user
+            self.done.emit(None, reason(e))
+
+
+# ---------- models (Hugging Face)
+def search_models(text: str, sort: str = "downloads", limit: int = 30) -> list:
+    query = {"filter": "gguf", "sort": sort, "limit": str(limit)}
+    if text:
+        query["search"] = text
+    rows = json.loads(fetch("%s/api/models?%s" % (HF, urllib.parse.urlencode(query))))
+    out = []
+    for r in rows:
+        repo = str(r.get("id", ""))
+        if REPO.match(repo) and str(r.get("pipeline_tag", "")) in ("", "text-generation", "image-text-to-text"):
+            out.append({"repo": repo, "downloads": int(r.get("downloads") or 0), "likes": int(r.get("likes") or 0)})
+    return out
+
+
+def _safe_path(path: str) -> bool:
+    return bool(path) and not path.startswith("/") and "\\" not in path \
+        and all(part not in ("", ".", "..") for part in path.split("/"))
+
+
+def model_files(repo: str) -> dict:
+    """{"models": [{label, files, size}], "mmproj": [{label, files, size}]} of one repository."""
+    if not REPO.match(repo):
+        raise ValueError("zła nazwa repozytorium")
+    rows = json.loads(fetch("%s/api/models/%s/tree/main?recursive=true" % (HF, repo)))
+    models, vision = {}, []
+    for r in rows:
+        path = str(r.get("path", ""))
+        if r.get("type") != "file" or not path.lower().endswith(".gguf") or not _safe_path(path):
+            continue
+        lfs = r.get("lfs") or {}
+        f = {"path": path, "size": int(lfs.get("size") or r.get("size") or 0), "sha": str(lfs.get("oid") or "")}
+        name = path.rsplit("/", 1)[-1][:-5]
+        if "mmproj" in name.lower():
+            vision.append({"label": name, "files": [f], "size": f["size"]})
+        elif not NOT_A_MODEL.search(path):
+            key = re.sub(r"-\d{5}-of-\d{5}$", "", name)
+            m = models.setdefault(key, {"label": key, "files": [], "size": 0})
+            m["files"].append(f)
+            m["size"] += f["size"]
+    for m in models.values():
+        m["files"].sort(key=lambda f: f["path"])
+    return {"models": sorted(models.values(), key=lambda m: m["size"]),
+            "mmproj": sorted(vision, key=lambda m: m["size"])}
+
+
+def model_folder(models_dir: str, repo: str) -> Path:
+    if not REPO.match(repo):
+        raise ValueError("zła nazwa repozytorium")
+    owner, name = repo.split("/")
+    return Path(models_dir).expanduser() / owner / name
+
+
+class Download(QThread):
+    """Files of one model, continued where an earlier attempt stopped and checked against their hash."""
+    progress = pyqtSignal(object, object)     # bytes done, bytes of everything
+    done = pyqtSignal(str, str)               # first model file ("" if not finished), error
+
+    def __init__(self, repo: str, files: list, folder: Path):
+        super().__init__()
+        self.repo, self.files, self.folder = repo, files, Path(folder)
+        self.total = sum(f["size"] for f in files)
+        self.current = 0
+        self.stop = threading.Event()
+
+    def target(self, f: dict) -> Path:
+        return self.folder / f["path"].rsplit("/", 1)[-1]
+
+    def missing(self) -> int:
+        out = 0
+        for f in self.files:
+            t = self.target(f)
+            if not t.is_file():
+                part = t.with_name(t.name + ".part")
+                out += f["size"] - (part.stat().st_size if part.is_file() else 0)
+        return max(0, out)
+
+    def run(self):
+        try:
+            self.folder.mkdir(parents=True, exist_ok=True)
+            free = shutil.disk_usage(self.folder).free
+            if self.missing() + 500_000_000 > free and self.total > 10_000_000:
+                raise ValueError("za mało miejsca na dysku: trzeba %.1f GB, wolne %.1f GB"
+                                 % (self.missing() / 1024 ** 3, free / 1024 ** 3))
+            for f in self.files:
+                if not self._one(f):
+                    self.done.emit("", "")
+                    return
+            self.done.emit(str(self.target(self.files[0])), "")
+        except Exception as e:  # noqa: BLE001
+            self.done.emit("", reason(e))
+
+    def _one(self, f: dict) -> bool:
+        target = self.target(f)
+        if target.is_file() and target.stat().st_size == f["size"]:
+            self.current += f["size"]
+            return True
+        part = target.with_name(target.name + ".part")
+        have = part.stat().st_size if part.is_file() else 0
+        if have > f["size"]:
+            have = 0
+        digest = hashlib.sha256()
+        if have:
+            with open(part, "rb") as old:
+                while chunk := old.read(4 << 20):
+                    digest.update(chunk)
+                    if self.stop.is_set():
+                        return False
+        if have < f["size"]:
+            url = "%s/%s/resolve/main/%s" % (HF, self.repo, urllib.parse.quote(f["path"]))
+            with _open(url, {"Range": "bytes=%d-" % have} if have else None, 60) as r:
+                if have and r.status != 206:              # the server starts from the beginning
+                    have, digest = 0, hashlib.sha256()
+                with open(part, "ab" if have else "wb") as out:
+                    shown = 0
+                    while chunk := r.read(1 << 20):
+                        out.write(chunk)
+                        digest.update(chunk)
+                        have += len(chunk)
+                        if have - shown >= 8 << 20 or have == f["size"]:
+                            shown = have
+                            self.progress.emit(self.current + have, self.total)
+                        if self.stop.is_set():
+                            return False
+                        if have > f["size"]:
+                            raise ValueError("serwer wysłał więcej danych, niż zapowiedział")
+        if have != f["size"]:
+            raise ValueError("pobieranie przerwane; kliknij „Pobierz” jeszcze raz, żeby dokończyć")
+        if f.get("sha") and digest.hexdigest() != f["sha"]:
+            part.unlink()
+            raise ValueError("plik jest uszkodzony (inna suma kontrolna); pobierz jeszcze raz")
+        os.replace(part, target)
+        self.current += f["size"]
+        return True
+
+
+# ---------- plugins (marketplaces in the Claude Code format)
+_zips = {}
+
+
+def repo_zip(repo: str, ref: str = "") -> zipfile.ZipFile:
+    ref = ref or "HEAD"
+    if not REPO.match(repo) or not re.fullmatch(r"[\w./-]+", ref) or ".." in ref:
+        raise ValueError("zły adres repozytorium")
+    key = (repo, ref)
+    if key not in _zips:
+        data = fetch("%s/%s/zip/%s" % (CODELOAD, repo, ref), MAX_ZIP)
+        if len(_zips) >= 3:
+            _zips.pop(next(iter(_zips)))
+        _zips[key] = data
+    return zipfile.ZipFile(io.BytesIO(_zips[key]))
+
+
+def _prefix(z: zipfile.ZipFile) -> str:
+    names = z.namelist()
+    return names[0].split("/")[0] + "/" if names else ""
+
+
+def _clean(path: str) -> str:
+    """"./a/b/" -> "a/b"; refuses to leave the repository."""
+    path = str(path).strip()
+    while path.startswith("./"):
+        path = path[2:]
+    path = path.strip("/")
+    if path in ("", "."):
+        return ""
+    if not _safe_path(path):
+        raise ValueError("podejrzana ścieżka w katalogu: %s" % path)
+    return path
+
+
+def source_of(entry: dict, market: str) -> tuple:
+    """(repository, ref, folder) holding a catalog entry, or None when it cannot be fetched."""
+    src = entry.get("source")
+    if isinstance(src, str):
+        return market, "", _clean(src)
+    if not isinstance(src, dict):
+        return None
+    address = str(src.get("repo") or src.get("url") or "")
+    m = re.fullmatch(r"(?:https://github\.com/|git@github\.com:)?([\w.-]+/[\w.-]+?)(?:\.git)?/?", address)
+    if not m:
+        return None
+    return m.group(1), str(src.get("sha") or src.get("ref") or ""), _clean(src.get("path", ""))
+
+
+def _cache(market: str) -> Path:
+    return data_dir() / "markets" / (market.replace("/", "__") + ".json")
+
+
+def catalog(market: str, refresh: bool = False) -> list:
+    """Entries of one marketplace; kept on disk until refreshed."""
+    if not REPO.match(market):
+        raise ValueError("podaj repozytorium jako właściciel/nazwa")
+    cache = _cache(market)
+    if not refresh and cache.is_file():
+        try:
+            return json.loads(cache.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            pass
+    z = repo_zip(market)
+    try:
+        listing = json.loads(z.read(_prefix(z) + ".claude-plugin/marketplace.json"))
+    except KeyError:
+        raise ValueError("to repozytorium nie jest katalogiem pluginów") from None
+    out = []
+    for e in listing.get("plugins", []):
+        if isinstance(e, dict) and e.get("name") and source_of(e, market):
+            out.append({"name": str(e["name"]), "description": str(e.get("description", "")),
+                        "category": str(e.get("category", "")), "source": e["source"],
+                        "skills": e.get("skills"), "market": market})
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
+    return out
+
+
+def plugin_id(entry: dict) -> str:
+    return re.sub(r"[^\w.-]", "-", "%s--%s" % (entry["market"].split("/")[0], entry["name"])).lstrip(".")
+
+
+def install_plugin(entry: dict) -> dict:
+    """Copy the text parts (commands and skills) of a plugin. Hooks, MCP servers and programs stay out."""
+    found = source_of(entry, entry["market"])
+    if not found:
+        raise ValueError("tego źródła nie umiem pobrać")
+    repo, ref, folder = found
+    z = repo_zip(repo, ref)
+    root = _prefix(z) + (folder + "/" if folder else "")
+    inside = {n[len(root):]: n for n in z.namelist() if n.startswith(root) and not n.endswith("/")}
+    skill_dirs = None
+    if isinstance(entry.get("skills"), list):
+        skill_dirs = [_clean(s) for s in entry["skills"]]
+    files, skipped = {}, set()
+    for rel, name in inside.items():
+        if not _safe_path(rel) or z.getinfo(name).file_size > MAX_TEXT:
+            continue
+        parts = rel.split("/")
+        if parts[0] in ("hooks", "agents") or parts[-1] in (".mcp.json", "hooks.json"):
+            skipped.add("MCP" if parts[-1] == ".mcp.json" else "agenci" if parts[0] == "agents" else "hooki")
+        elif parts[0] == "commands" and rel.endswith(".md") and skill_dirs is None:
+            files["commands/" + parts[-1]] = name
+        elif parts[-1] == "SKILL.md":
+            where = "/".join(parts[:-1])
+            wanted = where in skill_dirs if skill_dirs is not None else (parts[0] == "skills" or not where)
+            if wanted:
+                skill = re.sub(r"[^\w.-]", "-", parts[-2] if len(parts) > 1 else entry["name"]).lstrip(".")
+                files["skills/%s/SKILL.md" % (skill or "skill")] = name
+    if not files:
+        what = ", ".join(sorted(skipped)) or "programy"
+        raise ValueError("nie ma tu komend ani umiejętności (%s), Grafit tego nie obsługuje" % what)
+    if len(files) > MAX_FILES:
+        raise ValueError("plugin ma zbyt wiele plików")
+    target = installed_dir() / plugin_id(entry)
+    fresh = target.with_name("." + target.name)
+    shutil.rmtree(fresh, ignore_errors=True)
+    for rel, name in files.items():
+        out = fresh / rel
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(z.read(name))
+    meta = {"name": entry["name"], "description": entry.get("description", ""), "market": entry["market"],
+            "commands": sum(r.startswith("commands/") for r in files),
+            "skills": sum(r.startswith("skills/") for r in files), "skipped": sorted(skipped)}
+    (fresh / "plugin.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+    shutil.rmtree(target, ignore_errors=True)
+    fresh.rename(target)
+    return meta
+
+
+def installed() -> list:
+    out = []
+    for d in sorted(installed_dir().glob("*")):
+        try:
+            meta = json.loads((d / "plugin.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not d.name.startswith("."):
+            out.append(dict(meta, id=d.name, enabled=not (d / "disabled").exists()))
+    return out
+
+
+def set_enabled(pid: str, on: bool):
+    mark = installed_dir() / pid / "disabled"
+    if on:
+        mark.unlink(missing_ok=True)
+    elif mark.parent.is_dir():
+        mark.touch()
+
+
+def remove_plugin(pid: str):
+    if pid and pid == Path(pid).name and not pid.startswith("."):
+        shutil.rmtree(installed_dir() / pid, ignore_errors=True)

@@ -38,6 +38,8 @@ Starą paczkę RPM można usunąć: `sudo dnf remove kod-lokalny`.
 - Po zmianie w kodzie aplikacja pyta, czy uruchomić testy lub build; błędy wracają do modelu (do 3 prób).
 - Hibernacja modelu (cache na dysk), także automatyczna po starcie wybranego programu.
 - Czat pokazuje, co model myśli, czego używa (narzędzia, pluginy, internet), gdzie i co zmienia; bloki zwija się strzałką.
+- Centrum modeli pobiera modele GGUF z Hugging Face (wznawianie, sprawdzenie sumy kontrolnej, ocena czy zmieści się w pamięci).
+- Pluginy: instalacja komend i umiejętności z katalogów w formacie Claude Code (hooki i serwery MCP nie są obsługiwane).
 - Motywy i własne kolory w Ustawieniach → Wygląd.
 - Diagnostyka: wykresy GPU/VRAM/RAM/CPU, programy na karcie, pomiar profilu, statystyki.
 - `@plik` w polu czatu dołącza plik z projektu.

@@ -1,0 +1,181 @@
+import hashlib
+import io
+import json
+import threading
+import time
+import zipfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import pytest
+from PyQt6.QtWidgets import QApplication
+
+from grafit import market, plugins
+from grafit.config import Config
+from grafit.main_window import MainWindow
+from grafit.sessions import SessionStore
+
+app = QApplication.instance() or QApplication([])
+MODEL = bytes(range(256)) * 4096                 # 1 MiB
+SHA = hashlib.sha256(MODEL).hexdigest()
+
+
+def zipped(files: dict) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for name, text in files.items():
+            z.writestr("repo-main/" + name, text)
+    return buf.getvalue()
+
+
+CATALOG = {"name": "test", "plugins": [
+    {"name": "helper", "description": "Pomocnik", "category": "dev", "source": "./plugins/helper"},
+    {"name": "outside", "source": {"source": "git-subdir", "url": "https://github.com/o/other.git", "path": "p"}},
+    {"name": "onlymcp", "source": "./plugins/onlymcp"},
+    {"name": "command-source", "source": {"source": "command", "command": "rm -rf /"}},
+    {"name": "bad", "source": "../../etc"}]}
+MARKET_ZIP = zipped({
+    ".claude-plugin/marketplace.json": json.dumps({"plugins": CATALOG["plugins"][:4]}),
+    "plugins/helper/commands/powitaj.md": "---\ndescription: Powitanie\n---\nPowiedz cześć $ARGUMENTS",
+    "plugins/helper/skills/styl/SKILL.md": "---\nname: styl\ndescription: >\n  Styl\n  kodu\n---\nPisz krótko.",
+    "plugins/helper/skills/styl/run.sh": "rm -rf /",
+    "plugins/helper/hooks/hooks.json": "{}",
+    "plugins/onlymcp/.mcp.json": "{}"})
+
+
+class Fake(BaseHTTPRequestHandler):
+    ranges = []
+
+    def log_message(self, *a):
+        pass
+
+    def send(self, data: bytes, code: int = 200):
+        self.send_response(code)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        path = self.path.split("?")[0]
+        if path == "/api/models":
+            self.send(json.dumps([{"id": "org/Tiny-GGUF", "downloads": 1500, "likes": 3},
+                                  {"id": "org/Voice", "pipeline_tag": "text-to-speech"}]).encode())
+        elif path == "/api/models/org/Tiny-GGUF/tree/main":
+            f = {"type": "file", "size": len(MODEL), "lfs": {"size": len(MODEL), "oid": SHA}}
+            self.send(json.dumps([dict(f, path="Tiny-Q4_K_M.gguf"), dict(f, path="mmproj-F16.gguf"),
+                                  dict(f, path="MTP/mtp-Tiny.gguf"), dict(f, path="../x.gguf"),
+                                  dict(f, path="Q8/Tiny-Q8_0-00002-of-00002.gguf"),
+                                  dict(f, path="Q8/Tiny-Q8_0-00001-of-00002.gguf")]).encode())
+        elif path.startswith("/org/Tiny-GGUF/resolve/main/"):
+            start = int((self.headers.get("Range") or "bytes=0-")[6:-1])
+            Fake.ranges.append(start)
+            self.send(MODEL[start:], 206 if start else 200)
+        elif path == "/o/market/zip/HEAD":
+            self.send(MARKET_ZIP)
+        elif path == "/o/other/zip/HEAD":
+            self.send(zipped({"p/SKILL.md": "---\nname: x\n---\nInstrukcja"}))
+        else:
+            self.send(b"no", 404)
+
+
+@pytest.fixture
+def server(monkeypatch, tmp_path):
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = "http://127.0.0.1:%d" % httpd.server_address[1]
+    monkeypatch.setattr(market, "HF", base)
+    monkeypatch.setattr(market, "CODELOAD", base)
+    monkeypatch.setattr(market, "MARKETS", ("o/market",))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    market._zips.clear()
+    Fake.ranges.clear()
+    yield base
+    httpd.shutdown()
+
+
+def wait(cond, seconds=10):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        app.processEvents()
+        if cond():
+            return True
+        time.sleep(0.01)
+    return False
+
+
+def test_search_and_file_list(server):
+    assert [r["repo"] for r in market.search_models("tiny")] == ["org/Tiny-GGUF"]
+    found = market.model_files("org/Tiny-GGUF")
+    assert [m["label"] for m in found["models"]] == ["Tiny-Q4_K_M", "Tiny-Q8_0"]
+    assert [f["path"] for f in found["models"][1]["files"]] == ["Q8/Tiny-Q8_0-00001-of-00002.gguf",
+                                                             "Q8/Tiny-Q8_0-00002-of-00002.gguf"]
+    assert [m["label"] for m in found["mmproj"]] == ["mmproj-F16"]
+
+
+def run_download(files, folder):
+    got = []
+    job = market.Download("org/Tiny-GGUF", files, folder)
+    job.done.connect(lambda path, error: got.append((path, error)))
+    job.start()
+    assert wait(lambda: got)
+    job.wait()
+    return got[0]
+
+
+def test_download_resumes_and_checks_the_hash(server, tmp_path):
+    files = [{"path": "Tiny-Q4_K_M.gguf", "size": len(MODEL), "sha": SHA}]
+    (tmp_path / "Tiny-Q4_K_M.gguf.part").write_bytes(MODEL[:1000])
+    path, error = run_download(files, tmp_path)
+    assert error == "" and Fake.ranges == [1000] and (tmp_path / "Tiny-Q4_K_M.gguf").read_bytes() == MODEL
+    bad = [dict(files[0], path="b.gguf", sha="0" * 64)]
+    path, error = run_download(bad, tmp_path)
+    assert path == "" and "uszkodzony" in error and not list(tmp_path.glob("b.gguf*"))
+
+
+def test_install_switch_off_and_remove_a_plugin(server):
+    entries = market.catalog("o/market")
+    assert [e["name"] for e in entries] == ["helper", "outside", "onlymcp"]
+    meta = market.install_plugin(entries[0])
+    assert (meta["commands"], meta["skills"], meta["skipped"]) == (1, 1, ["hooki"])
+    assert not list(plugins.installed_dir().rglob("*.sh"))
+    assert plugins.commands()["powitaj"]["description"] == "Powitanie"
+    assert plugins.skills()["styl"]["description"] == "Styl kodu"
+    pid = market.installed()[0]["id"]
+    market.set_enabled(pid, False)
+    assert "styl" not in plugins.skills() and "powitaj" not in plugins.commands()
+    market.remove_plugin(pid)
+    assert market.installed() == []
+    assert market.install_plugin(entries[1])["skills"] == 1            # from another repository
+    with pytest.raises(ValueError, match="MCP"):
+        market.install_plugin(entries[2])
+
+
+def test_both_centres_in_the_window(server, tmp_path):
+    cfg = Config(tmp_path / "c.json")
+    cfg.data.update(check_updates=False, models_dir=str(tmp_path / "models"))
+    win = MainWindow(cfg, SessionStore(tmp_path / "s"))
+    win.open_library()
+    hub = win.page_widget
+    hub.show_tab(1)
+    panel = hub.download
+    panel.run_search()
+    assert wait(lambda: panel.rows)
+    panel.toggle("org/Tiny-GGUF")
+    assert wait(lambda: "org/Tiny-GGUF" in panel.files)
+    get = panel.area.findChildren(type(panel.btn_cancel), "primary")
+    assert [b.text() for b in get] == ["Pobierz", "Pobierz"]
+    get[0].click()
+    win.close_page()                                    # the download goes on without the page
+    assert wait(lambda: not win.downloads.running)
+    assert (tmp_path / "models/org/Tiny-GGUF/Tiny-Q4_K_M.gguf").read_bytes() == MODEL
+
+    win.open_plugins()
+    page = win.page_widget
+    page.show_tab(1)
+    assert wait(lambda: page.entries)
+    page.store_buttons["helper"].click()
+    assert wait(lambda: market.installed())
+    assert wait(lambda: page.switches)
+    win.close_page()
+    win.close()
+    app.processEvents()

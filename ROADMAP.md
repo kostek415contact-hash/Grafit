@@ -43,3 +43,5 @@
       i profile w tym samym panelu (jak w Unslocie)
 - [x] 0.14.7: motywy (Ustawienia → Wygląd), czytelniejszy czat: myślenie, kroki pracy, pluginy i zmiany
       w plikach w blokach zwijanych strzałką
+- [x] 0.15.0: centrum pluginów (katalogi z GitHuba: komendy i umiejętności) oraz pobieranie modeli GGUF
+      z Hugging Face w Centrum modeli

@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PyQt6.QtCore import QSize, Qt, pyqtSignal
 from PyQt6.QtWidgets import (QComboBox, QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,
-                             QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
+                             QScrollArea, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget)
 
 from .discovery import find_mmproj
 
@@ -78,14 +78,33 @@ def _label(text, name="", tip=""):
 
 
 class ModelHub(QDialog):
-    def __init__(self, rows: list, cfg, current: str = "", parent=None):
+    def __init__(self, rows: list, cfg, current: str = "", parent=None, download=None):
         super().__init__(parent)
         self.cfg, self.current = cfg, current
         self.groups = group(rows)
         self.selected, self.configure = None, False
-        v = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        tabs = QHBoxLayout()
+        self.stack = QStackedWidget()
+        self.tabs = []
+        for i, text in enumerate(("Na tym komputerze", "Do pobrania")):
+            b = QPushButton(text, objectName="view", checkable=True)
+            b.clicked.connect(lambda _=False, n=i: self.show_tab(n))
+            tabs.addWidget(b)
+            self.tabs.append(b)
+        tabs.addStretch(1)
+        outer.addLayout(tabs)
+        outer.addWidget(self.stack, 1)
+        local = QWidget()
+        self.stack.addWidget(local)
+        self.download = download
+        if download is not None:
+            self.stack.addWidget(download)
+        else:
+            self.tabs[1].hide()
+        v = QVBoxLayout(local)
+        v.setContentsMargins(0, 0, 0, 0)
         head = QHBoxLayout()
-        head.addWidget(_label("Na tym komputerze", "hubtitle"))
         head.addStretch(1)
         self.toggles = []
         for columns, text, tip in ((2, "▦", "Dwie kolumny"), (1, "☰", "Lista")):
@@ -100,6 +119,16 @@ class ModelHub(QDialog):
         self.area.setFrameShape(QFrame.Shape.NoFrame)
         v.addWidget(self.area, 1)
         self.set_columns(cfg.data.get("model_columns", 2), save=False)
+        self.show_tab(0)
+
+    def show_tab(self, index: int):
+        self.stack.setCurrentIndex(index)
+        for i, b in enumerate(self.tabs):
+            b.setChecked(i == index)
+
+    def stop(self):
+        if self.download is not None:
+            self.download.stop()
 
     def set_columns(self, columns: int, save: bool = True):
         self.columns = 1 if columns == 1 else 2
@@ -135,8 +164,7 @@ class ModelHub(QDialog):
                 grid.addWidget(self._card(g, g["key"] in fav), i // self.columns, i % self.columns)
             v.addLayout(grid)
         if not self.groups:
-            empty = _label("Nie znaleziono modeli GGUF. Pobierz model albo wskaż plik w Ustawieniach "
-                           "→ Wczytywanie modelu.", "muted")
+            empty = _label("Nie masz jeszcze modeli GGUF. Pobierz któryś w zakładce „Do pobrania”.", "muted")
             empty.setWordWrap(True)
             v.addWidget(empty)
         v.addStretch(1)

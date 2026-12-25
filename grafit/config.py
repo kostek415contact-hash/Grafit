@@ -97,6 +97,7 @@ class Config:
             "model_columns": 2,
             "theme": {},                     # name, own colours, contrast, font size
             "chat": {},                      # how the blocks of an answer fold
+            "markets": [],                   # plugin catalogs added by the user (owner/repo)
             "tools_on": True,
             "right_panel": None,             # None = shown when there is a project
             "model_memory": {},

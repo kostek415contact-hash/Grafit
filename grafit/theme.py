@@ -161,6 +161,8 @@ QMenu::item:selected { background: #333333; }
 #tasks { border: 1px solid #303030; border-radius: 14px; }
 QListWidget#sections { background: #212121; border-radius: 12px; padding: 6px; }
 QScrollArea { border: none; }
+QProgressBar { background: #333333; border: none; border-radius: 3px; }
+QProgressBar::chunk { background: #6f8fb0; border-radius: 3px; }
 #mpanel, #mpanel QWidget { background: #222222; }
 #mpanel { border: 1px solid #3a3a3a; border-radius: 16px; }
 #mpanel QLabel { background: transparent; }

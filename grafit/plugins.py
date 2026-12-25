@@ -3,23 +3,43 @@ import os
 import re
 from pathlib import Path
 
+from .paths import data_dir
+
+
+def installed_dir() -> Path:
+    """Plugins added from the plugin centre (kept apart from ~/.claude, so Claude Code is not touched)."""
+    d = data_dir() / "plugins"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
 
 def _front(text: str) -> tuple:
     """(front matter fields, body)."""
     m = re.match(r"\A---\s*\n(.*?)\n---\s*\n?", text, re.S)
     if not m:
         return {}, text
-    meta = {}
+    meta, folded = {}, ""
     for line in m.group(1).splitlines():
+        if folded and line.startswith((" ", "\t")):          # "description: >" goes on below
+            meta[folded] = (meta[folded] + " " + line.strip()).strip()
+            continue
+        folded = ""
         key, sep, value = line.partition(":")
         if sep:
             meta[key.strip()] = value.strip().strip("\"'")
+            if value.strip() in (">", "|", ">-", "|-"):
+                folded = key.strip()
+                meta[folded] = ""
     return meta, text[m.end():]
 
 
 def _bases(project_root):
-    """User folder first, so a project entry with the same name wins."""
-    out = [(Path.home() / ".claude", None)]
+    """Installed plugins, then the user folder, then the project: a later entry with the same name wins."""
+    out = []
+    for d in sorted(installed_dir().glob("*")):
+        if d.is_dir() and not d.name.startswith(".") and not (d / "disabled").exists():
+            out.append((d, Path(os.path.realpath(d))))
+    out.append((Path.home() / ".claude", None))
     if project_root:
         root = Path(os.path.realpath(project_root))
         out.append((root / ".claude", root))

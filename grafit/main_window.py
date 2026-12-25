@@ -35,6 +35,7 @@ from . import sidepanel
 from .sidepanel import SidePanel
 from .project import Project, ToolError, is_unity
 from .project_dialog import ProjectDialog
+from .store import DownloadPanel, Downloads, PluginPage
 from .sessions import Session, SessionStore
 from .sysinfo import GpuPoller, ram_gb
 from . import theme
@@ -136,6 +137,8 @@ class MainWindow(QMainWindow):
         self.t_start = 0.0
         self.dirty = False
         self.logs = None
+        self.downloads = Downloads(self)
+        self.gpu_total = 0.0         # GiB of video memory, 0 until it is known
         self.server = srv.LlamaServer(self)
         self.server.state_changed.connect(self.on_state)
         theme.use(cfg.data.get("theme"))         # the style sheet itself is applied at start, in __main__
@@ -393,6 +396,7 @@ class MainWindow(QMainWindow):
         s.addWidget(self.search)
         s.addWidget(self._nav("Nowy czat", "new", self.new_session))
         s.addWidget(self._nav("Centrum modeli", "model", self.open_library))
+        s.addWidget(self._nav("Pluginy", "plugin", self.open_plugins))
         s.addWidget(self._nav("Obrazy", "image", self.open_images))
         s.addWidget(self._nav("Monitor", "chart", self.open_monitor))
         more = self._nav("Więcej", "more", lambda: self.more_box.setVisible(self.more_box.isHidden()))
@@ -1039,7 +1043,8 @@ class MainWindow(QMainWindow):
     def open_library(self):
         if self.busy:
             return
-        dlg = ModelHub(model_rows(self.cfg), self.cfg, self.profile().get("model_path", ""), self)
+        dlg = ModelHub(model_rows(self.cfg), self.cfg, self.profile().get("model_path", ""), self,
+                       download=DownloadPanel(self))
 
         def done(result):
             if not (result and dlg.selected):
@@ -1049,6 +1054,9 @@ class MainWindow(QMainWindow):
                 return
             self.open_model_settings(dlg.selected)
         self.show_page("Centrum modeli", dlg, done)
+
+    def open_plugins(self):
+        self.show_page("Pluginy", PluginPage(self))
 
     # ---------- restart after an update
     def request_restart(self, version: str):
@@ -1083,6 +1091,8 @@ class MainWindow(QMainWindow):
             self.lbl_stats.setText("Dostępna aktualizacja %s: Ustawienia → Aktualizacje." % latest)
 
     def _on_gpu(self, val):
+        if val:
+            self.gpu_total = val[1]
         self._gpu_text = "VRAM: %.1f / %.1f GB" % val if val else "VRAM: —"
         self._update_mem()
 
@@ -2290,6 +2300,7 @@ class MainWindow(QMainWindow):
             self.page_widget.stop()
         self._save_now()
         self.cfg.save()
+        self.downloads.shutdown()
         self.gpu.stop()
         self.watch_timer.stop()
         self.image_timer.stop()
