@@ -316,6 +316,10 @@ class ChatView:
         return "<p>%s</p>" % "&nbsp; ".join(out) if out else ""
 
     def html(self) -> str:
+        return "".join(self.parts())
+
+    def parts(self) -> tuple:
+        """(finished turns, the last turn): while the model writes only the second one changes."""
         msgs = self.session.messages
         parts, turn = [], []
         summary = self.session.data.get("summary")
@@ -357,8 +361,9 @@ class ChatView:
                 parts.append('<table width="100%%" cellspacing="0" cellpadding="10" style="margin-top:10px">'
                              '<tr><td width="24%%"></td><td bgcolor="%s">%s%s%s</td></tr></table>' %
                              (c("#2a2a2a"), self.pictures(i, m), md_to_html(m.get("display") or m["content"]), chips) + edit)
+        done = len(parts)
         close()
         if not (self.live or self.readonly or self.awaiting) and msgs and msgs[-1]["role"] in ("assistant", "tool"):
             parts.append(tr('<div class="row"><a class="step" href="regen:">↻ odpowiedz jeszcze raz</a></div>'))
         parts.append(self.activity())
-        return "".join(parts)
+        return "".join(parts[:done]), "".join(parts[done:])

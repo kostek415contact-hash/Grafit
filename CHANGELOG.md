@@ -1,5 +1,10 @@
 # Zmiany w Grafit
 
+## 0.20.0
+- Czat działa płynniej: w trakcie odpowiedzi przerysowywany jest tylko ostatni fragment, a nie cała rozmowa
+- Lista czatów nie czyta przy każdym odświeżeniu wszystkich zapisanych rozmów
+- Kod okna głównego podzielony na osobne pliki tematyczne (`grafit/window/`, opis w `docs/architektura.md`); działanie bez zmian
+
 ## 0.19.14
 - PCB: Grafit porównuje schemat z nazwami pinów w bibliotekach KiCad i odrzuca oczywiste błędy: zły numer pinu, pin NC, zamienione D+/D-, masa nie na tym pinie, odwrócona dioda LED, element podłączony tylko jednym końcem
 - PCB: naprawiona niepołączona masa przy gniazdach, w których dwa pady leżą w tym samym miejscu (np. USB-C)

@@ -219,6 +219,7 @@ class SessionStore:
     def __init__(self, directory: Path | None = None):
         self.dir = Path(directory) if directory else sessions_dir()
         self.dir.mkdir(parents=True, exist_ok=True)
+        self._meta = {}                              # path -> (file stamp, what the chat list shows)
 
     def _path(self, sid: str) -> Path:
         return self.dir / (sid + ".json")
@@ -253,15 +254,24 @@ class SessionStore:
             pass
 
     def list_meta(self) -> list:
-        out = []
+        out, seen = [], {}
         for p in self.dir.glob("*.json"):
             try:
-                d = json.loads(p.read_text(encoding="utf-8"))
-                out.append({"id": d["id"], "title": d.get("title", ""), "project": d.get("project", ""),
+                st = p.stat()
+                stamp = (st.st_mtime_ns, st.st_size, st.st_ino)     # a save replaces the file
+                kept = self._meta.get(p)
+                if kept and kept[0] == stamp:        # reading every long chat again made the list slow
+                    meta = kept[1]
+                else:
+                    d = json.loads(p.read_text(encoding="utf-8"))
+                    meta = {"id": d["id"], "title": d.get("title", ""), "project": d.get("project", ""),
                             "updated": d.get("updated", ""),
-                            "partial": bool(d["messages"] and d["messages"][-1].get("partial"))})
+                            "partial": bool(d["messages"] and d["messages"][-1].get("partial"))}
+                seen[p] = (stamp, meta)
+                out.append(dict(meta))
             except (OSError, ValueError, KeyError):
                 continue
+        self._meta = seen
         out.sort(key=lambda m: m["updated"], reverse=True)
         return out
 

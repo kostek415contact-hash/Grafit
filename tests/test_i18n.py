@@ -9,7 +9,7 @@ HOLE = re.compile(r"%[-+ #0]*\d*(?:\.\d+)?[sdifr%]|\{\w*\}")
 
 
 def wrapped():
-    for path in sorted((Path(__file__).parent.parent / "grafit").glob("*.py")):
+    for path in sorted((Path(__file__).parent.parent / "grafit").rglob("*.py")):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "tr" and node.args \
                     and isinstance(node.args[0], ast.Constant):

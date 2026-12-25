@@ -1,5 +1,10 @@
 # Grafit changes
 
+## 0.20.0
+- Smoother chat: while the model answers only the last part is redrawn, not the whole conversation
+- The chat list no longer reads every saved conversation on each refresh
+- The main window's code is split into files by subject (`grafit/window/`, described in `docs/architektura.md`); behaviour is unchanged
+
 ## 0.19.14
 - PCB: the design is compared with the pin names in the KiCad libraries and clear mistakes are refused: wrong pin number, NC pin, swapped D+/D-, ground on the wrong pin, backwards LED, a part wired at one end only
 - PCB: fixed unrouted ground at connectors that draw two pads on the same spot (e.g. USB-C)
