@@ -7,6 +7,7 @@ BuildArch:  noarch
 Requires:   python3 >= 3.10
 Requires:   python3-pyqt6
 Recommends: python3-pyqt6-webengine
+Recommends: bubblewrap
 Obsoletes:  kod-lokalny < 1.0
 
 %description

@@ -173,6 +173,7 @@ QScrollArea { border: none; }
 #setcard QLabel { background: transparent; }
 #setcard QLabel#modelname { font-weight: 600; }
 #setcard QLineEdit { background: #1a1a1a; }
+#setcard QPlainTextEdit, #setcard QSpinBox, #setcard QDoubleSpinBox, #setcard QComboBox { background: #1a1a1a; }
 QScrollBar:horizontal { background: transparent; height: 8px; }
 QScrollBar::handle:horizontal { background: #3a3a3a; border-radius: 4px; min-width: 30px; }
 QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; }

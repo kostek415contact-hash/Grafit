@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import (QSizePolicy, QApplication, QDialog, QFrame, QHBoxLa
 from . import market, plugins, sysinfo
 from .hubparts import Avatar, Grid, Readme, background, button, hub_card, label, scroller, strip
 from .modelhub import SIZE, NameLabel, Segmented, quant_of
+from .runpanel import RunPanel
 from .rows import Combo, Switch
 
 GIB = 1024 ** 3
@@ -493,7 +494,7 @@ class PluginPage(QDialog):
         v = QVBoxLayout(self)
         v.setSpacing(8)
         v.addWidget(label("Komendy „/nazwa” i umiejętności dla modelu. Instaluj tylko od autorów, którym ufasz; "
-                          "hooki, serwery MCP i programy z pluginów nie są uruchamiane.", "muted", True))
+                          "serwery MCP i hooki działają dopiero po włączeniu na stronie pluginu.", "muted", True))
         bar = QHBoxLayout()
         self.seg = Segmented(["Odkrywaj", "Zainstalowane"], lambda i: self.show_tab(1 - i))
         bar.addWidget(self.seg)
@@ -633,6 +634,8 @@ class PluginPage(QDialog):
         v.addLayout(head)
         self.d_note = label("", "", True)
         v.addWidget(self.d_note)
+        self.d_run = RunPanel(self.win)
+        v.addWidget(self.d_run)
         self.d_text = Readme()
         v.addWidget(self.d_text, 1)
         self.d_url = ""
@@ -672,7 +675,8 @@ class PluginPage(QDialog):
         have = {p["id"]: p for p in market.installed()}
         info = entry or have.get(pid) or {}
         found = self.details.get(pid)
-        usable = bool(found and (found.get("commands") or found.get("skills")))
+        usable = bool(found and any(found.get(k) for k in ("commands", "skills", "mcp", "hooks")))
+        self.d_run.show_for(pid if pid in have else "")
         parts = [info.get("description", "")]
         self.d_url = (found or {}).get("url", "")
         if found is None:
@@ -686,10 +690,18 @@ class PluginPage(QDialog):
                     parts.append("### %s: %d" % (title, len(found[key])))
                     parts.append("\n".join("- **%s%s** – %s" % (mark, n, " ".join(d.split()))
                                            for n, d in found[key]))
+            if found.get("mcp"):
+                parts.append("### Serwery MCP (narzędzia dla modelu): %d" % len(found["mcp"]))
+                parts.append("\n".join("- **%s**: `%s`" % (n, c.replace("`", "'")) for n, c in found["mcp"].items()))
+            if found.get("hooks"):
+                parts.append("### Hooki: %d" % len(found["hooks"]))
+                parts.append("\n".join("- **%s**: `%s`" % (e, c.replace("`", "'")) for e, c in found["hooks"][:10]))
+            if (found.get("mcp") or found.get("hooks")) and pid not in have:
+                parts.append("*Po instalacji są wyłączone. Włączasz je na tej stronie.*")
             if found.get("skipped"):
                 parts.append("*Grafit pomija: %s.*" % ", ".join(found["skipped"]))
             if not usable:
-                parts.append("**W Grafit ten plugin nic nie doda** (nie ma komend ani umiejętności).")
+                parts.append("**W Grafit ten plugin nic nie doda.**")
             if found.get("readme"):
                 parts.append("---\n\n" + found["readme"])
         self.d_text.show_markdown("\n\n".join(x for x in parts if x))
@@ -765,10 +777,15 @@ class PluginPage(QDialog):
 
     def toggle(self, pid: str, on: bool):
         market.set_enabled(pid, on)
+        self.win.mcp_reset()
         self.render_installed()
 
     def remove(self, pid: str):
         market.remove_plugin(pid)
+        self.win.cfg.data.get("plugin_run", {}).pop(pid, None)
+        self.win.cfg.data.get("plugin_env", {}).pop(pid, None)
+        self.win.cfg.save()
+        self.win.mcp_reset()
         self.note.pop(pid, None)
         self.render_installed()
         self.render_store()
@@ -824,4 +841,9 @@ class PluginPage(QDialog):
 
 
 def _parts(meta: dict) -> str:
-    return "komendy: %d, umiejętności: %d" % (meta.get("commands", 0), meta.get("skills", 0))
+    text = "komendy: %d, umiejętności: %d" % (meta.get("commands", 0), meta.get("skills", 0))
+    if meta.get("mcp"):
+        text += ", serwery MCP: %d" % len(meta["mcp"])
+    if meta.get("hooks"):
+        text += ", hooki"
+    return text

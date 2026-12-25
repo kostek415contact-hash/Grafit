@@ -39,7 +39,7 @@ Starą paczkę RPM można usunąć: `sudo dnf remove kod-lokalny`.
 - Hibernacja modelu (cache na dysk), także automatyczna po starcie wybranego programu.
 - Czat pokazuje, co model myśli, czego używa (narzędzia, pluginy, internet), gdzie i co zmienia; bloki zwija się strzałką.
 - Centrum modeli pobiera modele GGUF z Hugging Face (wznawianie, sprawdzenie sumy kontrolnej, ocena czy zmieści się w pamięci).
-- Pluginy: instalacja komend i umiejętności z katalogów w formacie Claude Code (hooki i serwery MCP nie są obsługiwane).
+- Pluginy: instalacja komend i umiejętności z katalogów w formacie Claude Code oraz serwery MCP i hooki, które włączasz ręcznie na stronie pluginu. Programy lokalne działają w piaskownicy `bwrap`: folder domowy jest ukryty, projekt tylko do odczytu, hooki bez internetu. Każde użycie narzędzia MCP wymaga zgody.
 - Motywy i własne kolory w Ustawieniach → Wygląd.
 - Diagnostyka: wykresy GPU/VRAM/RAM/CPU, programy na karcie, pomiar profilu, statystyki.
 - `@plik` w polu czatu dołącza plik z projektu.
@@ -48,11 +48,11 @@ Starą paczkę RPM można usunąć: `sudo dnf remove kod-lokalny`.
 - Tryb „prop 3D”: model pisze skrypt Blendera (`Tools/Props/`), po Twojej zgodzie powstaje FBX i podgląd (w piaskownicy `bwrap`); dla Unity dochodzi skrypt tworzący prefaby.
 - Obrazy: generowanie przez lokalne ComfyUI (SD 1.5 / SDXL lub własny workflow API); model językowy jest na ten czas usypiany, potem wraca.
 - Tryb „UI”: makieta HTML w `Tools/UI/` z podglądem w czacie (bez JavaScriptu i sieci; wymaga `python3-pyqt6-webengine`).
-- Tryb „PCB”: model opisuje układ w `Tools/PCB/*.json`; aplikacja sprawdza footprinty i pady w bibliotekach KiCad i zapisuje netlistę, BOM i tabelę połączeń w `pcb/`. To nie jest ERC/DRC ani kontrola bezpieczeństwa.
+- Tryb „PCB”: model opisuje układ w `Tools/PCB/*.json`; aplikacja sprawdza footprinty i pady w bibliotekach KiCad i zapisuje netlistę, BOM i tabelę połączeń w `pcb/`. Netlisty nie da się sprawdzić ERC. Jeśli w projekcie są pliki `.kicad_sch` / `.kicad_pcb`, przycisk „Sprawdź w KiCad” uruchamia ERC i DRC (KiCad 8+). To nie jest kontrola bezpieczeństwa.
 - Internet (domyślnie wyłączony): wyszukiwanie i strony za zgodą lub z listy domen; adresy lokalne są blokowane, a po użyciu sieci nic nie zatwierdza się samo.
 - Model sieciowy (API zgodne z OpenAI) jako opcjonalny przełącznik.
 - Powiadomienia i zasobnik systemowy.
-- Komendy `/nazwa` z `.claude/commands` i skille z `.claude/skills` (projekt i katalog domowy); bez hooków i MCP.
+- Komendy `/nazwa` z `.claude/commands` i skille z `.claude/skills` (projekt i katalog domowy); hooki i MCP tylko z pluginów zainstalowanych w Grafit.
 - Aktualizacje: Ustawienia → Aktualizacje (gałąź `main` tego repozytorium). Instalacja tylko po kliknięciu; przy instalacji z RPM aplikacja pobiera nową paczkę i pokazuje komendę.
 
 ## Uwaga o poleceniach testów

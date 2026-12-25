@@ -99,6 +99,8 @@ class Config:
             "chat": {},                      # how the blocks of an answer fold
             "hub_tab": 1,                    # model hub: 1 = discover, 0 = on this computer
             "markets": [],                   # plugin catalogs added by the user (owner/repo)
+            "plugin_run": {},                # MCP servers and hooks the user switched on, per plugin
+            "plugin_env": {},                # values the plugin asks for (tokens)
             "tools_on": True,
             "right_panel": None,             # None = shown when there is a project
             "model_memory": {},

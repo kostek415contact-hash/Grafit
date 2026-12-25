@@ -8,8 +8,7 @@
 
 
 ### Po Etapie 7 – później
-- [ ] PCB: pełne ERC/DRC w KiCad
-- [ ] Pluginy: hooki i serwery MCP
+- [ ] Sprawdzić u siebie: serwery MCP, hooki i KiCad z prawdziwymi programami
 
 ### Etap 9 – zmiany ręczne
 - [ ] Poprawki i zmiany zgłaszane po testach (lista od autora)
@@ -50,3 +49,5 @@
 - [x] 0.15.2: opis modelu z zakładki „Na tym komputerze” (▶ uruchamia od razu), ustawienia modelu
   wewnątrz Centrum modeli, zdjęcia w opisach, strona pluginu z listą komend i umiejętności.
 - [x] 0.15.3: ekran Projekt od nowa: projekty jako karty, ustawienia w kartach z opisami
+- [x] 0.16.0: serwery MCP i hooki z pluginów (włączane ręcznie, w piaskownicy), ERC/DRC przez KiCad,
+      ekran Obrazy od nowa z galerią

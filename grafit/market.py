@@ -15,7 +15,7 @@ from pathlib import Path
 
 from PyQt6.QtCore import QThread, pyqtSignal
 
-from . import plugins
+from . import ext, plugins
 from .paths import data_dir
 from .plugins import installed_dir
 
@@ -26,6 +26,7 @@ MARKETS = ("anthropics/claude-plugins-official", "anthropics/skills")
 REPO = re.compile(r"\A[A-Za-z0-9][\w.-]*/[\w.-]+\Z")
 MAX_ZIP = 80_000_000
 MAX_TEXT = 100_000
+MAX_PART, MAX_TOTAL = 2_000_000, 20_000_000     # a plugin with programs: one file, all of them
 MAX_FILES = 200
 NOT_A_MODEL = re.compile(r"(?i)(^|/)(mmproj|mtp|dflash|imatrix|ggml-vocab)|(^|/)(mtp|draft|engram)/")
 
@@ -375,7 +376,7 @@ def catalog(market: str, refresh: bool = False) -> list:
         if isinstance(e, dict) and e.get("name") and source_of(e, market):
             out.append({"name": str(e["name"]), "description": str(e.get("description", "")),
                         "category": str(e.get("category", "")), "source": e["source"],
-                        "skills": e.get("skills"), "market": market})
+                        "skills": e.get("skills"), "mcpServers": e.get("mcpServers"), "market": market})
     cache.parent.mkdir(parents=True, exist_ok=True)
     cache.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
     return out
@@ -403,7 +404,8 @@ def _collect(entry: dict) -> tuple:
             continue
         parts = rel.split("/")
         if parts[0] in ("hooks", "agents") or parts[-1] in (".mcp.json", "hooks.json"):
-            skipped.add("MCP" if parts[-1] == ".mcp.json" else "agenci" if parts[0] == "agents" else "hooki")
+            if parts[0] == "agents":
+                skipped.add("agenci")
         elif parts[0] == "commands" and rel.endswith(".md") and skill_dirs is None:
             files["commands/" + parts[-1]] = name
         elif parts[-1] == "SKILL.md":
@@ -416,7 +418,52 @@ def _collect(entry: dict) -> tuple:
     if readme_name and z.getinfo(readme_name).file_size > 1_000_000:
         readme_name = None
     where = "%s/%s/%s" % (repo, ref or "HEAD", folder + "/" if folder else "")
-    return z, files, sorted(skipped), readme_name, where
+    return z, files, sorted(skipped), readme_name, where, inside
+
+
+def _runnable(z, entry: dict, inside: dict) -> tuple:
+    """(MCP servers, hooks) the plugin declares."""
+    def read(rel: str) -> dict:
+        name = inside.get(rel)
+        if not name or z.getinfo(name).file_size > MAX_TEXT:
+            return {}
+        try:
+            data = json.loads(z.read(name).decode("utf-8", "replace"))
+        except ValueError:
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    manifest = read(".claude-plugin/plugin.json")
+    servers = ext.servers_from(entry.get("mcpServers"), read(".mcp.json"),
+                               manifest.get("mcpServers") if isinstance(manifest.get("mcpServers"), dict) else None)
+    hooks = ext.hooks_from(read("hooks/hooks.json"),
+                           manifest.get("hooks") if isinstance(manifest.get("hooks"), dict) else None)
+    return servers, hooks
+
+
+def _left_out(skipped: list, inside: dict, servers: dict, hooks: dict) -> list:
+    """Also name MCP and hook files that hold nothing Grafit can run."""
+    out = set(skipped)
+    if not servers and any(r.split("/")[-1] == ".mcp.json" for r in inside):
+        out.add("MCP")
+    if not hooks and any(r.startswith("hooks/") for r in inside):
+        out.add("hooki")
+    return sorted(out)
+
+
+def _copy_files(z, inside: dict, out: Path):
+    """The whole plugin folder, needed by its servers and hooks."""
+    total = count = 0
+    for rel, name in inside.items():
+        size = z.getinfo(name).file_size
+        if not _safe_path(rel) or size > MAX_PART:
+            continue
+        total, count = total + size, count + 1
+        if total > MAX_TOTAL or count > 600:
+            raise ValueError("plugin jest za duży, żeby go bezpiecznie zainstalować")
+        target = out / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(z.read(name))
 
 
 def _readme_of(z, name: str, where: str) -> str:
@@ -441,10 +488,14 @@ def _front_lines(files: list) -> dict:
 
 def describe_plugin(entry: dict) -> dict:
     """What a catalog entry would add, without installing it."""
-    z, files, skipped, readme_name, where = _collect(entry)
+    z, files, skipped, readme_name, where, inside = _collect(entry)
+    servers, hooks = _runnable(z, entry, inside)
+    skipped = _left_out(skipped, inside, servers, hooks)
     out = _front_lines([(rel, z.read(name).decode("utf-8", "replace")) for rel, name in files.items()])
     repo, ref, folder = where.split("/")[0] + "/" + where.split("/")[1], where.split("/")[2], where.split("/", 3)[3]
     return dict(out, skipped=skipped, readme=_readme_of(z, readme_name, where),
+                mcp={n: ext.command_line(v) for n, v in servers.items()},
+                hooks=[(e, c) for e, rows in hooks.items() for _m, c, _t in rows],
                 url="https://github.com/%s/tree/%s/%s" % (repo, ref, folder))
 
 
@@ -455,14 +506,20 @@ def describe_installed(pid: str) -> dict:
     files = [(f.relative_to(root).as_posix(), f.read_text(encoding="utf-8", errors="replace"))
              for f in root.rglob("*.md")]
     readme_file = root / "README.md"
-    return dict(_front_lines(files), skipped=meta.get("skipped", []), url=meta.get("url", ""),
+    info = ext.declared(pid)
+    return dict(_front_lines([(r, t) for r, t in files if not r.startswith("files/")]),
+                mcp={n: ext.command_line(v) for n, v in info["servers"].items()},
+                hooks=[(e, c) for e, rows in info["hooks"].items() for _m, c, _t in rows],
+                skipped=meta.get("skipped", []), url=meta.get("url", ""),
                 readme=readme_file.read_text(encoding="utf-8") if readme_file.is_file() else "")
 
 
 def install_plugin(entry: dict) -> dict:
     """Copy the text parts (commands and skills) of a plugin. Hooks, MCP servers and programs stay out."""
-    z, files, skipped, readme_name, where = _collect(entry)
-    if not files:
+    z, files, skipped, readme_name, where, inside = _collect(entry)
+    servers, hooks = _runnable(z, entry, inside)
+    skipped = _left_out(skipped, inside, servers, hooks)
+    if not files and not servers and not hooks:
         what = ", ".join(skipped) or "programy"
         raise ValueError("nie ma tu komend ani umiejętności (%s), Grafit tego nie obsługuje" % what)
     if len(files) > MAX_FILES:
@@ -470,10 +527,13 @@ def install_plugin(entry: dict) -> dict:
     target = installed_dir() / plugin_id(entry)
     fresh = target.with_name("." + target.name)
     shutil.rmtree(fresh, ignore_errors=True)
+    fresh.mkdir(parents=True)
     for rel, name in files.items():
         out = fresh / rel
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_bytes(z.read(name))
+    if servers or hooks:
+        _copy_files(z, inside, fresh / "files")
     owner, repo, ref, folder = where.split("/", 3)
     text = _readme_of(z, readme_name, where)
     if text:
@@ -481,7 +541,10 @@ def install_plugin(entry: dict) -> dict:
     meta = {"url": "https://github.com/%s/%s/tree/%s/%s" % (owner, repo, ref, folder),
             "name": entry["name"], "description": entry.get("description", ""), "market": entry["market"],
             "commands": sum(r.startswith("commands/") for r in files),
-            "skills": sum(r.startswith("skills/") for r in files), "skipped": skipped}
+            "skills": sum(r.startswith("skills/") for r in files), "skipped": skipped,
+            "mcp": sorted(servers), "hooks": sorted(hooks)}
+    if isinstance(entry.get("mcpServers"), dict):
+        meta["mcpServers"] = entry["mcpServers"]
     (fresh / "plugin.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
     shutil.rmtree(target, ignore_errors=True)
     fresh.rename(target)

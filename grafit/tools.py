@@ -80,6 +80,8 @@ def describe_call(name: str, args: dict) -> str:
         return "symbole %s" % (p or "projektu")
     if name == "update_tasks":
         return "lista zadań"
+    if name == "kicad_check":
+        return "sprawdzam w KiCad (ERC/DRC)"
     if name == "read_log":
         return "czytam log projektu"
     return name

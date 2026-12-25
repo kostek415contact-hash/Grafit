@@ -1,16 +1,27 @@
 """Images view (ComfyUI)."""
 from pathlib import Path
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QPixmap
-from PyQt6.QtWidgets import (QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel,
-                             QLineEdit, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QVBoxLayout,
-                             QWidget)
+from PyQt6.QtCore import QSize, Qt, QUrl
+from PyQt6.QtGui import QDesktopServices, QIcon, QPixmap
+from PyQt6.QtWidgets import (QDialog, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
+                             QPlainTextEdit, QSpinBox, QVBoxLayout, QWidget)
 
 from . import comfy
+from .hubparts import button, label, scroller
+from .rows import Combo
 from .widgets import PathField
 
 SIZES = ((512, 512), (768, 768), (512, 768), (768, 512), (1024, 1024), (832, 1216), (1216, 832))
+
+
+def _card(title: str = "") -> tuple:
+    card = QFrame(objectName="setcard")
+    v = QVBoxLayout(card)
+    v.setContentsMargins(14, 11, 14, 12)
+    v.setSpacing(6)
+    if title:
+        v.addWidget(label(title, "modelname"))
+    return card, v
 
 
 class ImagesPage(QDialog):
@@ -20,70 +31,108 @@ class ImagesPage(QDialog):
         d = win.cfg.data.get("image", {})
         outer = QHBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(16)
 
-        left = QWidget()
-        form = QFormLayout(left)
-        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
+        body = QWidget()
+        col = QVBoxLayout(body)
+        col.setContentsMargins(0, 0, 8, 0)
+        col.setSpacing(8)
+
+        card, v = _card("Co ma być na obrazie?")
         self.prompt = QPlainTextEdit(d.get("prompt", ""))
         self.prompt.setPlaceholderText("Opisz obraz (najlepiej po angielsku)")
-        self.prompt.setFixedHeight(90)
-        form.addRow("Opis", self.prompt)
+        self.prompt.setFixedHeight(110)
+        v.addWidget(self.prompt)
+        v.addWidget(label("Czego unikać", "muted"))
         self.negative = QLineEdit(d.get("negative", "blurry, low quality, text, watermark"))
-        form.addRow("Czego unikać", self.negative)
+        v.addWidget(self.negative)
+        col.addWidget(card)
+
+        card, v = _card("Model obrazów")
         row = QHBoxLayout()
-        self.checkpoint = QComboBox()
-        refresh = QPushButton("Odśwież")
-        refresh.clicked.connect(self.load_checkpoints)
+        self.checkpoint = Combo()
         row.addWidget(self.checkpoint, 1)
-        row.addWidget(refresh)
-        form.addRow("Model obrazów", row)
-        self.size = QComboBox()
+        row.addWidget(button("↻", self.load_checkpoints, "iconbtn", "Odśwież listę modeli z ComfyUI"))
+        v.addLayout(row)
+        v.addWidget(label("Rozmiar", "muted"))
+        self.size = Combo()
         for w, h in SIZES:
+            shape = "kwadrat" if w == h else "pionowy" if h > w else "poziomy"
             self.size.addItem("%d × %d" % (w, h), (w, h))
+            self.size.setItemData(self.size.count() - 1, shape, Qt.ItemDataRole.ToolTipRole)
         self.size.setCurrentIndex(max(0, self.size.findText(d.get("size", "512 × 512"))))
-        form.addRow("Rozmiar", self.size)
+        v.addWidget(self.size)
+        col.addWidget(card)
+
+        card, v = _card("Dokładność")
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(10)
         self.steps = QSpinBox()
         self.steps.setRange(1, 100)
         self.steps.setValue(d.get("steps", 25))
-        form.addRow("Kroki", self.steps)
         self.cfg_scale = QDoubleSpinBox()
         self.cfg_scale.setRange(0.0, 20.0)
         self.cfg_scale.setSingleStep(0.5)
         self.cfg_scale.setValue(d.get("cfg", 7.0))
-        form.addRow("CFG", self.cfg_scale)
         self.seed = QSpinBox()
         self.seed.setRange(-1, 2 ** 31 - 1)
         self.seed.setSpecialValueText("losowe")
         self.seed.setValue(d.get("seed", -1))
-        form.addRow("Ziarno", self.seed)
+        for i, (name, help_text, box) in enumerate((
+                ("Kroki", "więcej = dokładniej i wolniej", self.steps),
+                ("CFG", "jak mocno trzymać się opisu", self.cfg_scale),
+                ("Ziarno", "ta sama liczba = ten sam obraz", self.seed))):
+            box.setToolTip(help_text)
+            box.setButtonSymbols(QSpinBox.ButtonSymbols.NoButtons)      # type, or use the wheel
+            grid.addWidget(label(name, "muted"), 0, i)
+            grid.addWidget(box, 1, i)
+        v.addLayout(grid)
+        v.addWidget(label("Kroki: więcej to dokładniej i wolniej. CFG: jak mocno trzymać się opisu. "
+                          "Ziarno: ta sama liczba daje ten sam obraz.", "muted", True))
+        col.addWidget(card)
+
+        card, v = _card("Własny workflow (opcjonalnie)")
         self.workflow = QLineEdit(d.get("workflow", ""))
-        self.workflow.setPlaceholderText("opcjonalnie: własny workflow (API) z {prompt}, {negative}, {seed}")
-        form.addRow("Własny workflow", PathField(self.workflow, suffix=".json"))
+        self.workflow.setPlaceholderText("plik API z {prompt}, {negative}, {seed}")
+        v.addWidget(PathField(self.workflow, suffix=".json"))
+        col.addWidget(card)
+        col.addStretch(1)
+
+        left = QWidget()
+        left.setFixedWidth(400)
+        lv = QVBoxLayout(left)
+        lv.setContentsMargins(0, 0, 0, 0)
+        area = scroller()
+        area.setWidget(body)
+        lv.addWidget(area, 1)
         row = QHBoxLayout()
-        self.btn_go = QPushButton("Generuj", objectName="primary")
-        self.btn_go.clicked.connect(self.generate)
-        self.btn_stop = QPushButton("Stop")
-        self.btn_stop.clicked.connect(win.stop_image)
-        row.addWidget(self.btn_go)
+        self.btn_go = button("Generuj", self.generate, "primary")
+        self.btn_stop = button("Stop", win.stop_image)
+        row.addWidget(self.btn_go, 1)
         row.addWidget(self.btn_stop)
-        row.addStretch(1)
-        form.addRow(row)
-        area = QScrollArea()
-        area.setWidgetResizable(True)
-        area.setWidget(left)
-        area.setFixedWidth(380)
-        outer.addWidget(area)
+        lv.addLayout(row)
+        outer.addWidget(left)
 
         right = QVBoxLayout()
-        self.status = QLabel("")
-        self.status.setWordWrap(True)
+        self.status = label("", "muted", True)
         self.status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        right.addWidget(self.status)
+        card, v = _card()
         self.preview = QLabel("Tu pojawi się obraz.", objectName="muted")
         self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.preview.setMinimumSize(320, 320)
-        right.addWidget(self.status)
-        right.addWidget(self.preview, 1)
+        v.addWidget(self.preview, 1)
+        right.addWidget(card, 1)
+        head = QHBoxLayout()
+        head.addWidget(label("Ostatnie obrazy", "section"), 1)
+        head.addWidget(button("Otwórz folder", self.open_folder))
+        right.addLayout(head)
+        self.gallery = scroller()
+        self.gallery.setFixedHeight(112)
+        right.addWidget(self.gallery)
         outer.addLayout(right, 1)
+        self.shown = ""
+        self.listed = None
         self.sync()
         if comfy.alive(win.comfy_url):
             self.load_checkpoints()
@@ -91,6 +140,55 @@ class ImagesPage(QDialog):
             self.status.setText("Nie znaleziono ComfyUI. Wskaż folder w Ustawienia → Narzędzia.")
         else:
             self.status.setText("ComfyUI nie działa. Uruchomię je przy pierwszym generowaniu.")
+
+    def folder(self) -> Path:
+        return comfy.output_dir(self.win.project.root if self.win.project else None)
+
+    def recent(self) -> list:
+        found = []
+        try:
+            for f in self.folder().glob("*"):
+                if f.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp") and f.is_file():
+                    found.append((f.stat().st_mtime, str(f)))
+        except OSError:
+            pass
+        return [p for _t, p in sorted(found, reverse=True)[:12]]
+
+    def show_image(self, path: str):
+        pm = QPixmap(path)
+        if not pm.isNull():
+            self.shown = path
+            self.preview.setPixmap(pm.scaled(560, 560, Qt.AspectRatioMode.KeepAspectRatio,
+                                             Qt.TransformationMode.SmoothTransformation))
+            self.preview.setToolTip(path)
+
+    def open_folder(self):
+        folder = self.folder()
+        if folder.is_dir():
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
+        else:
+            self.status.setText("Folder powstanie po pierwszym obrazie: %s" % folder)
+
+    def _fill_gallery(self):
+        paths = self.recent()
+        if paths == self.listed:
+            return
+        self.listed = paths
+        box = QWidget()
+        h = QHBoxLayout(box)
+        h.setContentsMargins(0, 0, 0, 0)
+        self.thumbs = {}
+        for p in paths:
+            b = self.thumbs[p] = button("", lambda p=p: self.show_image(p), "chip", Path(p).name)
+            pm = QPixmap(p)
+            b.setIcon(QIcon(pm.scaled(176, 176, Qt.AspectRatioMode.KeepAspectRatio,
+                                      Qt.TransformationMode.SmoothTransformation)))
+            b.setIconSize(QSize(88, 88))
+            h.addWidget(b)
+        if not paths:
+            h.addWidget(label("Jeszcze nic nie ma w %s" % self.folder(), "muted", True))
+        h.addStretch(1)
+        self.gallery.setWidget(box)
 
     def load_checkpoints(self):
         try:
@@ -131,8 +229,10 @@ class ImagesPage(QDialog):
         self.btn_stop.setEnabled(running)
         if self.win.image_status:
             self.status.setText(self.win.image_status)
-        if self.win.last_image and Path(self.win.last_image).is_file():
-            pm = QPixmap(self.win.last_image)
-            if not pm.isNull():
-                self.preview.setPixmap(pm.scaled(560, 560, Qt.AspectRatioMode.KeepAspectRatio,
-                                                 Qt.TransformationMode.SmoothTransformation))
+        self._fill_gallery()
+        last = self.win.last_image
+        if last and Path(last).is_file():
+            if last != self.shown:
+                self.show_image(last)
+        elif not self.shown and self.listed:
+            self.show_image(self.listed[0])
