@@ -1,74 +1,183 @@
-"""Open-project dialog: recent projects, folder picker, detected info and per-project rules."""
+"""Project page: your projects as cards on the left, the chosen one's settings on the right."""
 from pathlib import Path
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QLabel, QLineEdit,
-                             QListWidget, QListWidgetItem, QVBoxLayout)
+from PyQt6.QtWidgets import QDialog, QFrame, QHBoxLayout, QLineEdit, QSizePolicy, QVBoxLayout, QWidget
 
+from .hubparts import Avatar, button, hub_card, label, scroller
 from .project import Project, is_unity, suggest_commands
+from .rows import Switch
 from .widgets import PathField
+
+
+def _setting(title: str, help_text: str, control: QWidget) -> QFrame:
+    """One card: what it is, what it does, and the control."""
+    card = QFrame(objectName="setcard")
+    v = QVBoxLayout(card)
+    v.setContentsMargins(14, 11, 14, 12)
+    v.setSpacing(4)
+    v.addWidget(label(title, "modelname"))
+    v.addWidget(label(help_text, "muted", True))
+    v.addWidget(control)
+    return card
 
 
 class ProjectDialog(QDialog):
     def __init__(self, cfg, current: Project | None, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Otwórz projekt")
-        self.cfg = cfg
+        self.cfg, self.win = cfg, parent
+        self.current = str(current.root) if current else ""
         self.root = None
         self.rules = None
         self._project = None
+        self.cards, self.removers = {}, {}
 
-        self.recent = QListWidget()
-        self.recent.setMaximumHeight(130)
-        for r in cfg.data.get("recent_projects", []):
-            if Path(r).is_dir():
-                it = QListWidgetItem("%s\n%s" % (Path(r).name, r))
-                it.setData(Qt.ItemDataRole.UserRole, r)
-                self.recent.addItem(it)
-        self.recent.itemClicked.connect(lambda it: self.path.setText(it.data(Qt.ItemDataRole.UserRole)))
-        self.path = QLineEdit(str(current.root) if current else "")
-        self.info = QLabel("")
-        self.info.setWordWrap(True)
-        self.ignore = QLineEdit()
-        self.log = QLineEdit()
-        self.log.setPlaceholderText("opcjonalnie: log builda, serwera, aplikacji (tylko odczyt)")
-        self.test_cmd = QLineEdit()
-        self.build_cmd = QLineEdit()
+        self.path = QLineEdit(placeholderText="np. ~/Projekty/moja-gra")
+        self.info = label("", "muted", True)
+        self.ignore = QLineEdit(placeholderText="node_modules, build, …")
+        self.log = QLineEdit(placeholderText="opcjonalnie")
+        self.test_cmd = QLineEdit(placeholderText="np. pytest -q, npm test, cargo test (puste = brak)")
+        self.build_cmd = QLineEdit(placeholderText="np. npm run build, cargo build (puste = brak)")
+        self.docs = Switch("Twórz i aktualizuj CLAUDE.md, ROADMAP.md i API_SUMMARY.md")
         self.commands = {}
-        self.path.textChanged.connect(self._detect)
-
-        lay = QVBoxLayout(self)
-        lay.addWidget(QLabel("OSTATNIE PROJEKTY"))
-        lay.addWidget(self.recent)
-        lay.addWidget(QLabel("FOLDER PROJEKTU"))
         self.path_field = PathField(self.path, directories=True)
-        lay.addWidget(self.path_field)
-        lay.addWidget(self.info)
-        lay.addWidget(QLabel("FOLDERY UKRYTE PRZED WYSZUKIWANIEM (po przecinku)"))
-        lay.addWidget(self.ignore)
-        lay.addWidget(QLabel("PLIK LOGU DLA NARZĘDZIA read_log"))
-        lay.addWidget(PathField(self.log))
-        lay.addWidget(QLabel("POLECENIE TESTÓW (uruchamiane w folderze projektu, zawsze za Twoją zgodą)"))
-        lay.addWidget(self.test_cmd)
-        lay.addWidget(QLabel("POLECENIE BUILDA"))
-        lay.addWidget(self.build_cmd)
-        self.docs = QCheckBox("Twórz i aktualizuj CLAUDE.md, ROADMAP.md i API_SUMMARY.md w projekcie")
-        lay.addWidget(self.docs)
-        lay.addStretch(1)
-        btns = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        btns.button(QDialogButtonBox.StandardButton.Ok).setText("Otwórz projekt")
-        btns.button(QDialogButtonBox.StandardButton.Cancel).setText("Anuluj")
-        btns.accepted.connect(self._ok)
-        btns.rejected.connect(self.reject)
-        lay.addWidget(btns)
+
+        outer = QHBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(18)
+
+        left = QWidget()
+        left.setFixedWidth(320)
+        lv = QVBoxLayout(left)
+        lv.setContentsMargins(0, 0, 0, 0)
+        head = QHBoxLayout()
+        head.addWidget(label("Twoje projekty", "section"), 1)
+        self.btn_add = button("+  Dodaj folder", self.add_folder)
+        head.addWidget(self.btn_add)
+        lv.addLayout(head)
+        self.list_area = scroller()
+        lv.addWidget(self.list_area, 1)
+        outer.addWidget(left)
+
+        right = QWidget()
+        rv = QVBoxLayout(right)
+        rv.setContentsMargins(0, 0, 0, 0)
+        body = QWidget()
+        bv = QVBoxLayout(body)
+        bv.setContentsMargins(0, 0, 8, 0)
+        bv.setSpacing(8)
+        top = QHBoxLayout()
+        top.setSpacing(12)
+        self.picture = QHBoxLayout()
+        top.addLayout(self.picture)
+        names = QVBoxLayout()
+        self.name = label("", "bigname")
+        self.name.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        names.addWidget(self.name)
+        self.tags = QHBoxLayout()
+        names.addLayout(self.tags)
+        top.addLayout(names, 1)
+        bv.addLayout(top)
+        bv.addWidget(_setting("Folder projektu", "Model czyta i zmienia pliki tylko w tym folderze.",
+                              self.path_field))
+        bv.addWidget(self.info)
+        self.options = QWidget()
+        ov = QVBoxLayout(self.options)
+        ov.setContentsMargins(0, 0, 0, 0)
+        ov.setSpacing(8)
+        ov.addWidget(label("Praca modelu", "section"))
+        ov.addWidget(_setting("Foldery pomijane przy szukaniu",
+                              "Nazwy po przecinku. Model ich nie przeszukuje, więc odpowiada szybciej.",
+                              self.ignore))
+        ov.addWidget(_setting("Plik logu", "Model może go przeczytać (tylko odczyt), np. błędy kompilacji.",
+                              PathField(self.log)))
+        ov.addWidget(_setting("Dokumenty projektu", "Notatki, plan i opis kodu, które model czyta i uzupełnia.",
+                              self.docs))
+        ov.addWidget(label("Sprawdzanie zmian", "section"))
+        ov.addWidget(_setting("Polecenie testów",
+                              "Uruchamiane w folderze projektu, zawsze za Twoją zgodą.", self.test_cmd))
+        ov.addWidget(_setting("Polecenie builda", "Tak samo: dopiero po Twojej zgodzie.", self.build_cmd))
+        bv.addWidget(self.options)
+        bv.addStretch(1)
+        area = scroller()
+        area.setWidget(body)
+        rv.addWidget(area, 1)
+        foot = QHBoxLayout()
+        foot.addStretch(1)
+        self.ok = button("Otwórz projekt", self._ok, "primary")
+        foot.addWidget(self.ok)
+        rv.addLayout(foot)
+        outer.addWidget(right, 1)
+
+        self.path.textChanged.connect(self._detect)
+        self._render_list()
+        recent = self._recent()
+        self.path.setText(self.current or (recent[0] if recent else ""))
         self._detect()
 
+    # ---------- the list
+    def _recent(self) -> list:
+        return [r for r in self.cfg.data.get("recent_projects", []) if Path(r).is_dir()]
+
+    def _render_list(self):
+        box = QWidget()
+        v = QVBoxLayout(box)
+        v.setContentsMargins(0, 0, 4, 0)
+        v.setSpacing(8)
+        self.cards, self.removers = {}, {}
+        for root in self._recent():
+            card, inner = hub_card(lambda root=root: self.path.setText(root))
+            card.setToolTip(root)
+            line = QHBoxLayout()
+            line.setSpacing(10)
+            line.addWidget(Avatar(Path(root).name, "", 36))
+            text = QVBoxLayout()
+            text.addWidget(label(Path(root).name, "modelname"))
+            try:
+                kind = Project(root).kind
+            except (OSError, ValueError):
+                kind = ""
+            text.addWidget(label(kind + ("  ·  otwarty" if root == self.current else ""), "muted"))
+            line.addLayout(text, 1)
+            remove = self.removers[root] = button("✕", lambda root=root: self.forget(root), "iconbtn",
+                                                  "Usuń z listy (pliki zostają na dysku)")
+            line.addWidget(remove)
+            inner.addLayout(line)
+            self.cards[root] = card
+            v.addWidget(card)
+        if not self.cards:
+            v.addWidget(label("Nie ma jeszcze projektów. Kliknij „+ Dodaj folder”.", "muted", True))
+        v.addStretch(1)
+        self.list_area.setWidget(box)
+        self._mark()
+
+    def _mark(self):
+        chosen = str(self._project.root) if self._project else ""
+        for root, card in self.cards.items():
+            card.setProperty("active", root == chosen)
+            card.style().unpolish(card)
+            card.style().polish(card)
+
+    def forget(self, root: str):
+        self.cfg.data["recent_projects"] = [r for r in self.cfg.data.get("recent_projects", []) if r != root]
+        self.cfg.save()
+        self._render_list()
+        if hasattr(self.win, "_refresh_projects"):
+            self.win._refresh_projects()
+
+    def add_folder(self):
+        self.path.clear()
+        if self.path_field.tree is None or self.path_field.tree.isHidden():
+            self.path_field.toggle()
+
+    # ---------- the chosen project
     def _detect(self, *_):
         text = self.path.text().strip()
         p = Path(text).expanduser()
         self._project = None
         self.ignore.clear()
         self.log.clear()
+        self._header(None)
         if not text or not p.is_dir():
             self.info.setText("Wskaż istniejący folder.")
             return
@@ -84,6 +193,7 @@ class ProjectDialog(QDialog):
         if is_unity(proj.root):
             msg += " Sceny, prefaby, .meta, .asset i ProjectSettings są zablokowane przed zmianami."
         self.info.setText(msg)
+        self._header(proj)
         self.ignore.setText(", ".join(proj.rules["ignore_dirs"]))
         self.log.setText(proj.rules["log_path"])
         saved = self.cfg.data["commands"].get(str(proj.root))
@@ -91,6 +201,31 @@ class ProjectDialog(QDialog):
         self.test_cmd.setText(cmds.get("test", ""))
         self.build_cmd.setText(cmds.get("build", ""))
         self.docs.setChecked(bool(proj.rules["docs"]))
+
+    def _header(self, proj):
+        """Name, picture and tags of the chosen project; the settings show only for a real folder."""
+        for row in (self.picture, self.tags):
+            while row.count():
+                w = row.takeAt(0).widget()      # stretches have no widget
+                if w:
+                    w.hide()
+                    w.deleteLater()
+        self.options.setVisible(proj is not None)
+        self.ok.setEnabled(proj is not None)
+        self.name.setText(proj.name if proj else "Nowy projekt")
+        self.ok.setText("Zapisz ustawienia" if proj and str(proj.root) == self.current else "Otwórz projekt")
+        if proj:
+            self.picture.addWidget(Avatar(proj.name, "", 56))
+            tags = [proj.kind]
+            notes = proj.notes()[0]
+            if notes:
+                tags.append("notatki: " + notes)
+            if is_unity(proj.root):
+                tags.append("pliki Unity chronione")
+            for t in tags:
+                self.tags.addWidget(label(t, "tag"))
+        self.tags.addStretch(1)
+        self._mark()
 
     def _ok(self):
         proj = self._project

@@ -97,3 +97,19 @@ def test_plugin_has_a_description_page(tmp_path, monkeypatch):
     assert "/go" in page.d_text.toPlainText() and "hooks" in page.d_text.toPlainText()
     page.close_detail()
     assert page.stack.currentIndex() == 0
+
+
+def test_project_page_cards(tmp_path):
+    from grafit.project_dialog import ProjectDialog
+    for name in ("one", "two"):
+        (tmp_path / name).mkdir()
+    cfg = Config(tmp_path / "c.json")
+    cfg.data["recent_projects"] = [str(tmp_path / "one"), str(tmp_path / "two")]
+    d = ProjectDialog(cfg, None)
+    assert d.name.text() == "one" and d.cards[str(tmp_path / "one")].property("active")
+    d.cards[str(tmp_path / "two")].clicked.emit()
+    assert d.name.text() == "two" and d.ok.isEnabled()
+    d.removers[str(tmp_path / "one")].click()
+    assert list(d.cards) == [str(tmp_path / "two")] and (tmp_path / "one").is_dir()
+    d.add_folder()
+    assert not d.ok.isEnabled() and d.options.isHidden()

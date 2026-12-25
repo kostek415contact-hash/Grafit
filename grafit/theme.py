@@ -167,6 +167,12 @@ QScrollArea { border: none; }
 #hubcard QLabel { background: transparent; }
 #hubcard QPushButton#primary { background: #6f8fb0; }
 #hubcard QPushButton#chip { background: #2d2d2d; }
+#hubcard[active="true"] { border-color: #6f8fb0; }
+#setcard, #setcard QWidget { background: #232323; }
+#setcard { border: 1px solid #2b2b2b; border-radius: 16px; }
+#setcard QLabel { background: transparent; }
+#setcard QLabel#modelname { font-weight: 600; }
+#setcard QLineEdit { background: #1a1a1a; }
 QScrollBar:horizontal { background: transparent; height: 8px; }
 QScrollBar::handle:horizontal { background: #3a3a3a; border-radius: 4px; min-width: 30px; }
 QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; }

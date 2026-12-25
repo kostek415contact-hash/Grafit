@@ -49,3 +49,4 @@
       kwantyzacji i opisem), pluginy w kartach, katalog pluginów wczytuje się od razu
 - [x] 0.15.2: opis modelu z zakładki „Na tym komputerze” (▶ uruchamia od razu), ustawienia modelu
   wewnątrz Centrum modeli, zdjęcia w opisach, strona pluginu z listą komend i umiejętności.
+- [x] 0.15.3: ekran Projekt od nowa: projekty jako karty, ustawienia w kartach z opisami
