@@ -62,7 +62,7 @@ def test_full_flow(tmp_path):
     # stop model
     win.toggle_server()
     assert wait(lambda: win.server.state == srv.STOPPED, 10)
-    assert win.btn_server.text() == "Uruchom model"
+    assert win.pill.text() == "Zatrzymany" and "Wybierz model" in win.btn_model.text()
     win.close()
 
 

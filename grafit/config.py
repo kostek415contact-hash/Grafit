@@ -95,6 +95,8 @@ class Config:
             "last_project": "",
             "favorites": [],
             "model_columns": 2,
+            "tools_on": True,
+            "right_panel": None,             # None = shown when there is a project
             "model_memory": {},
             "commands": {},
             "check_updates": True,

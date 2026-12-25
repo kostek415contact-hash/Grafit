@@ -1,14 +1,16 @@
 """Main window: server controls, project, chat with tool loop, change review panel."""
 import copy
+import getpass
 import html
 import json
 import shutil
+import socket
 import sys
 import time
 from pathlib import Path
 
 from PyQt6.QtCore import QProcess, QSize, QTimer, QUrl, Qt, pyqtSignal
-from PyQt6.QtWidgets import (QApplication, QComboBox, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
+from PyQt6.QtWidgets import (QApplication, QComboBox, QFrame, QHBoxLayout, QLabel, QListWidget, QLineEdit, QListWidgetItem, QMenu,
                              QMainWindow, QPlainTextEdit, QPushButton, QSplitter,
                              QStackedWidget, QTextBrowser, QVBoxLayout, QWidget)
 
@@ -25,7 +27,9 @@ from . import estimate
 from .runner import CommandRunner
 from .widgets import ActionBar, MentionList, TaskCard
 from .dialogs import LogsDialog, SettingsDialog, model_rows
-from .modelhub import ModelHub
+from .modelhub import ModelHub, group, quant_of
+from . import sidepanel
+from .sidepanel import SidePanel
 from .project import Project, ToolError, is_unity
 from .project_dialog import ProjectDialog
 from .sessions import Session, SessionStore
@@ -85,6 +89,7 @@ class MainWindow(QMainWindow):
         self.measured = None         # (VRAM, RAM) bytes of the last started server
         self.launched_vision = False
         self.spawn = QProcess.startDetached
+        self.load_after_stop = False  # another model was picked while one was loaded
         self.think_open = set()
         self.page = None             # settings / models / project / logs shown instead of the chat
         self.page_widget = None
@@ -147,6 +152,10 @@ class MainWindow(QMainWindow):
         self._gpu_text = "VRAM: —"
         self._refresh_profiles()
         self.on_state(srv.STOPPED, "")
+        self._update_option_chips()
+        self._refresh_projects()
+        self.changes.set_project(None)
+        self._sync_panel()
         lp = cfg.data.get("last_project", "")
         if lp and Path(lp).is_dir():
             self.open_project(lp)
@@ -167,7 +176,7 @@ class MainWindow(QMainWindow):
             else:
                 hints.append("Nie znaleziono llama-server. Ustawienia → Aplikacja → Wykryj automatycznie.")
         if not self.profile().get("model_path"):
-            hints.append("Wskaż model: Ustawienia → Profil: serwer → Wykryj….")
+            hints.append("Wybierz model na dole pola wpisywania.")
         if hints:
             self.lbl_stats.setText("  ".join(hints))
 
@@ -180,66 +189,32 @@ class MainWindow(QMainWindow):
         outer.setSpacing(0)
 
         self.pill = QLabel("", objectName="pill")
-        self.btn_server = QPushButton("Uruchom model")
-        self.btn_server.clicked.connect(self.toggle_server)
         self.lbl_mem = QLabel("", objectName="muted")
-        self.lbl_mem.setWordWrap(True)
-
-        def nav(text, name, slot):
-            btn = QPushButton("  " + text, objectName="nav")
-            btn.setIcon(icon(name))
-            btn.setIconSize(QSize(18, 18))
-            btn.clicked.connect(slot)
-            return btn
 
         body = QSplitter()
         body.setChildrenCollapsible(False)
-        side = QFrame(objectName="side")
-        s = QVBoxLayout(side)
-        s.setContentsMargins(10, 12, 10, 10)
-        s.setSpacing(2)
-        s.addWidget(QLabel("Grafit", objectName="brand"))
-        s.addWidget(nav("Nowy czat", "new", self.new_session))
-        s.addWidget(nav("Modele", "model", self.open_library))
-        s.addWidget(nav("Obrazy", "image", self.open_images))
-        s.addWidget(nav("Projekt", "folder", self.open_project_dialog))
-        s.addWidget(nav("Logi", "logs", self.open_logs))
-        s.addWidget(nav("Diagnostyka", "chart", self.open_diagnostics))
-        s.addSpacing(16)
-        s.addWidget(QLabel("Ostatnie", objectName="muted"))
-        self.list = QListWidget()
-        self.list.setTextElideMode(Qt.TextElideMode.ElideRight)
-        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.list.currentItemChanged.connect(self._session_picked)
-        self.list.itemClicked.connect(lambda _: self.close_page())
-        s.addWidget(self.list, 1)
-        s.addWidget(nav("Usuń czat", "trash", self.delete_session))
-        box = QFrame(objectName="status")
-        sb = QVBoxLayout(box)
-        sb.setContentsMargins(10, 8, 10, 8)
-        head = QHBoxLayout()
-        head.addWidget(self.pill)
-        head.addStretch(1)
-        gear = QPushButton("", objectName="iconbtn")
-        gear.setIcon(icon("settings"))
-        gear.setToolTip("Ustawienia")
-        gear.clicked.connect(self.open_settings)
-        head.addWidget(gear)
-        sb.addLayout(head)
-        sb.addWidget(self.btn_server)
-        self.btn_sleep = QPushButton("Hibernuj")
-        self.btn_sleep.setToolTip("Zapisz cache, zwolnij VRAM i RAM; wróć bez liczenia kontekstu od nowa")
-        self.btn_sleep.clicked.connect(self.toggle_hibernation)
-        self.btn_sleep.hide()
-        sb.addWidget(self.btn_sleep)
-        sb.addWidget(self.lbl_mem)
-        s.addWidget(box)
-        side.setMinimumWidth(230)
-        side.setMaximumWidth(300)
+        side = self._build_sidebar()
 
         center = QWidget()
         c = QVBoxLayout(center)
         c.setContentsMargins(24, 8, 24, 16)
+        top = QHBoxLayout()
+        top.addWidget(self.pill)
+        top.addWidget(self.lbl_mem)
+        top.addStretch(1)
+        self.btn_sleep = QPushButton("Hibernuj", objectName="chip")
+        self.btn_sleep.setToolTip("Zapisz cache, zwolnij VRAM i RAM; wróć bez liczenia kontekstu od nowa")
+        self.btn_sleep.clicked.connect(self.toggle_hibernation)
+        self.btn_sleep.hide()
+        top.addWidget(self.btn_sleep)
+        for name, tip, slot in (("panel", "Roadmapa, zmiany i podglądy", self.toggle_panel),
+                                ("settings", "Ustawienia", self.open_settings)):
+            btn = QPushButton("", objectName="iconbtn")
+            btn.setIcon(icon(name))
+            btn.setToolTip(tip)
+            btn.clicked.connect(lambda _=False, f=slot: f())
+            top.addWidget(btn)
+        c.addLayout(top)
         self.top_space = QWidget()
         c.addWidget(self.top_space, 4)
         self.greeting = QLabel("", objectName="greeting")
@@ -257,9 +232,6 @@ class MainWindow(QMainWindow):
         column.setMaximumWidth(860)
         col = QVBoxLayout(column)
         col.setContentsMargins(0, 0, 0, 0)
-        self.tasks = TaskCard()
-        self.tasks.toggled.connect(self._task_toggled)
-        col.addWidget(self.tasks)
         self.ask = ActionBar()
         col.addWidget(self.ask)
         self.mentions = MentionList()
@@ -276,12 +248,36 @@ class MainWindow(QMainWindow):
         self.input.textChanged.connect(self._mention_update)
         b.addWidget(self.input)
         row = QHBoxLayout()
+        row.setSpacing(2)
+        self.btn_add = QPushButton("+", objectName="chip")
+        self.btn_add.setToolTip("Dodaj plik z projektu (@)")
+        self.btn_add.clicked.connect(self.add_file)
+        row.addWidget(self.btn_add)
         self.mode_box = QComboBox(objectName="chip")
-        self.mode_box.addItems(["Zmiany: pytaj", "Zmiany: akceptuj w sesji"])
+        self.mode_box.addItems(["Pytaj o zmiany", "Automatycznie"])
+        self.mode_box.setToolTip("Czy zmiany w plikach czekają na Twoją zgodę (w tej sesji)")
+        row.addWidget(self.mode_box)
+        self.btn_search = QPushButton("  Szukaj", objectName="toggle", checkable=True)
+        self.btn_search.setToolTip("Internet dla modelu (o każde wejście pyta, chyba że ustawisz inaczej)")
+        self.btn_search.clicked.connect(self.toggle_search)
+        row.addWidget(self.btn_search)
+        self.btn_tools = QPushButton("‹› Narzędzia", objectName="toggle", checkable=True)
+        self.btn_tools.setToolTip("Narzędzia: czytanie, szukanie i zmiany plików w projekcie")
+        self.btn_tools.setChecked(bool(self.cfg.data.get("tools_on", True)))
+        self.btn_tools.clicked.connect(self.toggle_tools)
+        row.addWidget(self.btn_tools)
+        self.kind_box = QComboBox(objectName="chip")
+        self.kind_box.setToolTip("Rodzaj pracy: kod, prop 3D, interfejs (UI) albo płytka PCB")
+        self.kind_box.addItems(["Kod", "Prop 3D", "UI", "PCB"])
+        row.addWidget(self.kind_box)
+        row.addStretch(1)
+        self.where_box = QComboBox(objectName="chip")
+        self.where_box.addItems(["Lokalny", "Sieciowy"])
+        self.where_box.activated.connect(self._where_picked)
         self.profile_box = QComboBox(objectName="chip")
         self.profile_box.currentIndexChanged.connect(self._profile_changed)
         self.btn_model = QPushButton("Wybierz model  ▾", objectName="chip")
-        self.btn_model.clicked.connect(self.open_library)
+        self.btn_model.clicked.connect(self.show_model_menu)
         self.btn_send = QPushButton("↑", objectName="send")
         self.btn_send.setToolTip("Wyślij (Ctrl+Enter)")
         self.btn_send.clicked.connect(self.send)
@@ -289,27 +285,18 @@ class MainWindow(QMainWindow):
         self.btn_stop.clicked.connect(self.stop_generation)
         self.btn_cont = QPushButton("Kontynuuj", objectName="chip")
         self.btn_cont.clicked.connect(self.continue_generation)
-        row.addWidget(self.mode_box)
-        self.kind_box = QComboBox(objectName="chip")
-        self.kind_box.addItems(["Tryb: kod", "Tryb: prop 3D", "Tryb: UI", "Tryb: PCB"])
-        row.addWidget(self.kind_box)
-        self.where_box = QComboBox(objectName="chip")
-        self.where_box.addItems(["Lokalny", "Sieciowy"])
-        self.where_box.activated.connect(self._where_picked)
-        row.addWidget(self.where_box)
-        row.addStretch(1)
-        for w in (self.btn_model, self.profile_box, self.btn_stop, self.btn_cont, self.btn_send):
+        for w in (self.where_box, self.profile_box, self.btn_model, self.btn_stop, self.btn_cont, self.btn_send):
             row.addWidget(w)
         b.addLayout(row)
         col.addWidget(card)
         chips = QHBoxLayout()
+        host = QLabel("  %s" % socket.gethostname().split(".")[0], objectName="muted")
+        host.setToolTip("Model i pliki są na tym komputerze")
+        chips.addWidget(host)
         self.btn_project = QPushButton("  Wybierz projekt", objectName="chip")
         self.btn_project.setIcon(icon("folder", "#9a9a9a"))
         self.btn_project.clicked.connect(self.open_project_dialog)
         chips.addWidget(self.btn_project)
-        self.btn_web = QPushButton("", objectName="chip")
-        self.btn_web.clicked.connect(self.open_settings)
-        chips.addWidget(self.btn_web)
         chips.addStretch(1)
         col.addLayout(chips)
         wrap = QHBoxLayout()
@@ -332,10 +319,11 @@ class MainWindow(QMainWindow):
         self.bottom_space = QWidget()
         c.addWidget(self.bottom_space, 5)
 
-        self.changes = QFrame(objectName="side")
-        ch = QVBoxLayout(self.changes)
-        ch.setContentsMargins(10, 12, 10, 12)
-        ch.addWidget(QLabel("Zmiany w plikach", objectName="muted"))
+        self.tasks = TaskCard()
+        self.tasks.toggled.connect(self._task_toggled)
+        edits_page = QWidget()
+        ch = QVBoxLayout(edits_page)
+        ch.setContentsMargins(0, 4, 0, 0)
         self.edit_list = QListWidget()
         self.edit_list.setMaximumHeight(150)
         self.edit_list.currentRowChanged.connect(self._show_edit)
@@ -355,7 +343,8 @@ class MainWindow(QMainWindow):
         self.btn_undo_task = QPushButton("Cofnij całe zadanie")
         self.btn_undo_task.clicked.connect(self.undo_task)
         ch.addWidget(self.btn_undo_task)
-        self.changes.setMinimumWidth(320)
+        self.changes = SidePanel(self.tasks, edits_page)
+        self.changes.setMinimumWidth(280)
         self.changes.setVisible(False)
 
         body.addWidget(side)
@@ -364,10 +353,102 @@ class MainWindow(QMainWindow):
         body.addWidget(self.pages)
         body.addWidget(self.changes)
         body.setStretchFactor(1, 1)
-        body.setSizes([240, 740, 400])
+        body.setSizes([240, 760, 360])
         outer.addWidget(body, 1)
         self._update_buttons()
         self._update_edit_buttons()
+
+    def _nav(self, text, name, slot):
+        btn = QPushButton("  " + text, objectName="nav")
+        if name:
+            btn.setIcon(icon(name))
+            btn.setIconSize(QSize(18, 18))
+        btn.clicked.connect(lambda _=False: slot())
+        return btn
+
+    def _build_sidebar(self):
+        side = QFrame(objectName="side")
+        s = QVBoxLayout(side)
+        s.setContentsMargins(10, 12, 10, 10)
+        s.setSpacing(2)
+        brand = QHBoxLayout()
+        brand.addWidget(QLabel("Grafit", objectName="brand"))
+        brand.addStretch(1)
+        find = QPushButton("", objectName="iconbtn")
+        find.setIcon(icon("search"))
+        find.setToolTip("Szukaj w czatach")
+        find.clicked.connect(self.toggle_chat_search)
+        brand.addWidget(find)
+        s.addLayout(brand)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Szukaj w czatach…")
+        self.search.textChanged.connect(self._filter_sessions)
+        self.search.hide()
+        s.addWidget(self.search)
+        s.addWidget(self._nav("Nowy czat", "new", self.new_session))
+        s.addWidget(self._nav("Centrum modeli", "model", self.open_library))
+        s.addWidget(self._nav("Obrazy", "image", self.open_images))
+        more = self._nav("Więcej", "more", lambda: self.more_box.setVisible(self.more_box.isHidden()))
+        s.addWidget(more)
+        self.more_box = QWidget()
+        m = QVBoxLayout(self.more_box)
+        m.setContentsMargins(12, 0, 0, 0)
+        m.setSpacing(2)
+        m.addWidget(self._nav("Logi", "logs", self.open_logs))
+        m.addWidget(self._nav("Diagnostyka", "chart", self.open_diagnostics))
+        self.more_box.hide()
+        s.addWidget(self.more_box)
+        s.addSpacing(14)
+        head = QHBoxLayout()
+        head.addWidget(QLabel("Projekty", objectName="muted"))
+        head.addStretch(1)
+        add = QPushButton("+", objectName="iconbtn")
+        add.setToolTip("Otwórz folder projektu")
+        add.clicked.connect(lambda _=False: self.open_project_dialog())
+        head.addWidget(add)
+        s.addLayout(head)
+        self.no_projects = QLabel("  Brak projektów", objectName="muted")
+        s.addWidget(self.no_projects)
+        self.projects = QListWidget()
+        self.projects.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.projects.itemClicked.connect(
+            lambda it: QTimer.singleShot(0, lambda p=it.data(Qt.ItemDataRole.UserRole): self._pick_project(p)))
+        s.addWidget(self.projects)
+        s.addSpacing(10)
+        head = QHBoxLayout()
+        head.addWidget(QLabel("Ostatnie", objectName="muted"))
+        head.addStretch(1)
+        trash = QPushButton("", objectName="iconbtn")
+        trash.setIcon(icon("trash", "#9a9a9a", 14))
+        trash.setToolTip("Usuń ten czat")
+        trash.clicked.connect(lambda _=False: self.delete_session())
+        head.addWidget(trash)
+        s.addLayout(head)
+        self.list = QListWidget()
+        self.list.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.list.currentItemChanged.connect(self._session_picked)
+        self.list.itemClicked.connect(lambda _: self.close_page())
+        s.addWidget(self.list, 1)
+        foot = QHBoxLayout()
+        try:
+            user = getpass.getuser()
+        except (OSError, KeyError):
+            user = "Grafit"
+        avatar = QLabel(user[:1].upper(), objectName="user")
+        avatar.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        avatar.setFixedSize(30, 30)
+        foot.addWidget(avatar)
+        foot.addWidget(QLabel("%s\nGrafit %s" % (user, __version__), objectName="muted"), 1)
+        gear = QPushButton("", objectName="iconbtn")
+        gear.setIcon(icon("settings"))
+        gear.setToolTip("Ustawienia")
+        gear.clicked.connect(lambda _=False: self.open_settings())
+        foot.addWidget(gear)
+        s.addLayout(foot)
+        side.setMinimumWidth(230)
+        side.setMaximumWidth(300)
+        return side
 
     def _set_empty(self, empty: bool):
         """Empty chat: greeting with the input in the middle, like a fresh page."""
@@ -409,11 +490,12 @@ class MainWindow(QMainWindow):
 
     # ---------- server
     def toggle_server(self):
+        self.load_after_stop = False
         if self.server.state in (srv.LOADING, srv.READY):
             self.pending = None
             self.hibernated = None
             self.server.stop()
-        else:
+        elif self.server.state != srv.STOPPING:
             self._start_server()
 
     def _start_server(self):
@@ -443,8 +525,10 @@ class MainWindow(QMainWindow):
         self.pill.setProperty("state", state)
         self.pill.style().unpolish(self.pill)
         self.pill.style().polish(self.pill)
-        self.btn_server.setEnabled(state != srv.STOPPING)
-        self.btn_server.setText("Zatrzymaj" if state in (srv.LOADING, srv.READY) else "Uruchom model")
+        if state == srv.STOPPED and self.load_after_stop:
+            self.load_after_stop = False
+            QTimer.singleShot(0, self._start_server)
+        QTimer.singleShot(0, self._update_model_chip)
         self._update_sleep_button()
         if state == srv.STOPPED and self.image_job and not self.image_worker and self.hibernated is not None \
                 and not self.image_timer.isActive():
@@ -510,7 +594,7 @@ class MainWindow(QMainWindow):
         self.pages.removeWidget(page)
         self._update_option_chips()
         page.deleteLater()
-        self.changes.setVisible(bool(self.edits))
+        self._sync_panel()
 
     # ---------- images (ComfyUI); the language model sleeps meanwhile to free VRAM
     def open_images(self):
@@ -627,7 +711,6 @@ class MainWindow(QMainWindow):
         self.btn_sleep.setText("Wybudź" if asleep else "Hibernuj")
         self.btn_sleep.setVisible(asleep or st == srv.READY)
         self.btn_sleep.setEnabled(not self.busy)
-        self.btn_server.setVisible(not asleep)
         if asleep:
             self.pill.setText("Uśpiony")
 
@@ -795,10 +878,11 @@ class MainWindow(QMainWindow):
 
     def _update_option_chips(self):
         mode = self.cfg.data["web"].get("mode", "off")
-        self.btn_web.setText("Internet: %s" % {"ask": "pytaj", "allowed": "dozwolone domeny"}.get(mode, "wyłączony"))
+        self.btn_search.setChecked(mode != "off")
         r = self.cfg.data["remote"]
         configured = bool(r.get("url") and r.get("model"))
         self.where_box.setVisible(configured)
+        self.profile_box.setVisible(len(self.cfg.profiles) > 1)
         if not configured:
             self.where_box.setCurrentIndex(0)
 
@@ -825,9 +909,88 @@ class MainWindow(QMainWindow):
 
     def _update_model_chip(self):
         path = self.profile().get("model_path", "")
-        name = Path(path).stem.split("-00001-of-")[0] if path else "Wybierz model"
-        self.btn_model.setText((name if len(name) <= 34 else name[:33] + "…") + "  ▾")
-        self.btn_model.setToolTip(path)
+        st = self.server.state
+        asleep = self.hibernated is not None and st in (srv.STOPPED, srv.ERROR)
+        name = Path(path).stem.split("-00001-of-")[0] if path else ""
+        name = name if len(name) <= 34 else name[:33] + "…"
+        if st == srv.LOADING:
+            text = "Ładowanie: " + name
+        elif st == srv.READY:
+            text = name
+        elif asleep:
+            text = "Uśpiony: " + name
+        else:
+            text = "Wybierz model"
+        short = text if len(text) <= 22 else text[:21] + "…"
+        self.btn_model.setText(short + "  ▾")
+        self.btn_model.setToolTip(("Ostatnio wybrany: " if text == "Wybierz model" and path else "") + path)
+
+    def model_menu(self) -> QMenu:
+        """Picking a model here loads it; there is no separate start button."""
+        menu = QMenu(self)
+        current = self.profile().get("model_path", "")
+        loaded = self.server.state in (srv.LOADING, srv.READY)
+        rows = discovery.find_models(discovery.default_model_roots(self.cfg.data["models_dir"]))
+        favorites = self.cfg.data.get("favorites", [])
+        for g in sorted(group(rows), key=lambda g: (g["key"] not in favorites, g["name"].lower())):
+            many = len(g["variants"]) > 1
+            for v in g["variants"]:
+                text = ("★ " if g["key"] in favorites else "") + g["name"] + (
+                    "  ·  " + quant_of(v["name"]) if many else "")
+                act = menu.addAction(text)
+                act.setCheckable(True)
+                act.setChecked(loaded and v["path"] == current)
+                act.triggered.connect(lambda _=False, p=v["path"]: self.load_model(p))
+        if not rows:
+            menu.addAction("Nie znaleziono modeli").setEnabled(False)
+        if current and not loaded and all(v["path"] != current for v in rows):
+            menu.addAction("Wczytaj: " + Path(current).name).triggered.connect(
+                lambda _=False: self.load_model(current))
+        menu.addSeparator()
+        menu.addAction("Centrum modeli…").triggered.connect(lambda _=False: self.open_library())
+        menu.addAction("Ustawienia modelu…").triggered.connect(
+            lambda _=False: self.open_settings("Wczytywanie modelu"))
+        if loaded:
+            menu.addAction("Wczytaj ponownie (po zmianie ustawień)").triggered.connect(
+                lambda _=False: self.load_model(current, reload=True))
+            menu.addAction("Zwolnij model z pamięci").triggered.connect(lambda _=False: self.toggle_server())
+        return menu
+
+    def show_model_menu(self):
+        menu = self.model_menu()
+        menu.aboutToHide.connect(menu.deleteLater)
+        menu.popup(self.btn_model.mapToGlobal(self.btn_model.rect().bottomLeft()))
+
+    def load_model(self, path: str, reload: bool = False):
+        if self.busy:
+            self.lbl_stats.setText("Poczekaj, aż model skończy pracę, albo kliknij Stop.")
+            return
+        p = self.profile()
+        msg = ""
+        if p.get("model_path") != path:
+            p["model_path"] = path
+            mem = self.cfg.recall_model(path)
+            if mem:
+                p.update(mem["settings"])
+                msg = "Przywrócono zapamiętane ustawienia modelu."
+            self.cfg.save()
+        self.where_box.setCurrentIndex(0)
+        st = self.server.state
+        if st in (srv.LOADING, srv.READY) and not reload and self.launched \
+                and self.launched.get("model_path") == path:
+            self._update_model_chip()
+            return
+        self.lbl_stats.setText(msg)
+        if self.hibernated is not None and (self.hibernated["model"] != path or reload):
+            self.hibernated = None
+        if st in (srv.LOADING, srv.READY, srv.STOPPING):
+            self.hibernated = None
+            self.load_after_stop = True
+            if st != srv.STOPPING:
+                self.server.stop()
+        else:
+            self._start_server()
+        self._update_model_chip()
 
     def _profile_changed(self, i):
         if i >= 0:
@@ -854,22 +1017,19 @@ class MainWindow(QMainWindow):
         def done(result):
             if not (result and dlg.selected):
                 return
+            if not dlg.configure:
+                self.load_model(dlg.selected)
+                return
             p = self.profile()
-            msg = "Wybrano model."
             if p.get("model_path") != dlg.selected:
                 p["model_path"] = dlg.selected
                 mem = self.cfg.recall_model(dlg.selected)
                 if mem:
                     p.update(mem["settings"])
-                    msg += " Przywrócono zapamiętane ustawienia."
                 self.cfg.save()
                 self._update_model_chip()
-                if self.server.state in (srv.LOADING, srv.READY):
-                    msg += " Zadziała po restarcie modelu."
-            self.lbl_stats.setText(msg)
-            if dlg.configure:
-                self.open_settings("Wczytywanie modelu")
-        self.show_page("Modele", dlg, done)
+            self.open_settings("Wczytywanie modelu")
+        self.show_page("Centrum modeli", dlg, done)
 
     # ---------- restart after an update
     def request_restart(self, version: str):
@@ -911,6 +1071,76 @@ class MainWindow(QMainWindow):
         r = ram_gb()
         ram = "RAM: %.1f / %.1f GB" % r if r else "RAM: —"
         self.lbl_mem.setText(self._gpu_text + "   " + ram)
+
+    # ---------- composer and sidebar buttons
+    def toggle_search(self):
+        web_cfg = self.cfg.data["web"]
+        if web_cfg.get("mode", "off") == "off":
+            web_cfg["mode"] = web_cfg.get("last_mode") or "ask"
+        else:
+            web_cfg["last_mode"], web_cfg["mode"] = web_cfg["mode"], "off"
+        self.cfg.save()
+        self._update_option_chips()
+
+    def toggle_tools(self):
+        self.cfg.data["tools_on"] = self.btn_tools.isChecked()
+        self.cfg.save()
+
+    def add_file(self):
+        if not self.project:
+            self.open_project_dialog()
+            return
+        typed = self.input.toPlainText()
+        cursor = self.input.textCursor()
+        cursor.movePosition(cursor.MoveOperation.End)
+        self.input.setTextCursor(cursor)
+        self.input.insertPlainText(("" if not typed or typed[-1].isspace() else " ") + "@")
+        self.input.setFocus()
+
+    def toggle_chat_search(self):
+        self.search.setVisible(self.search.isHidden())
+        if self.search.isHidden():
+            self.search.clear()
+        else:
+            self.search.setFocus()
+
+    def _filter_sessions(self, *_):
+        needle = self.search.text().strip().casefold()
+        for i in range(self.list.count()):
+            item = self.list.item(i)
+            item.setHidden(bool(needle) and needle not in item.text().casefold())
+
+    def _refresh_projects(self):
+        self.projects.clear()
+        found = [r for r in self.cfg.data.get("recent_projects", []) if Path(r).is_dir()][:5]
+        for root in found:
+            item = QListWidgetItem(Path(root).name)
+            item.setData(Qt.ItemDataRole.UserRole, root)
+            item.setToolTip(root)
+            self.projects.addItem(item)
+            if self.project and root == str(self.project.root):
+                self.projects.setCurrentItem(item)
+        self.projects.setVisible(bool(found))
+        self.no_projects.setVisible(not found)
+        self.projects.setFixedHeight(sum(max(34, self.projects.sizeHintForRow(i)) for i in range(len(found))) + 4)
+
+    def _pick_project(self, root: str):
+        if not self.busy and not (self.project and str(self.project.root) == root):
+            self.open_project(root)
+        self.close_page()
+
+    # ---------- right panel
+    def toggle_panel(self):
+        self.cfg.data["right_panel"] = self.changes.isHidden()
+        self.cfg.save()
+        self._sync_panel()
+
+    def _sync_panel(self):
+        """Shown when the user asked for it, by default whenever there is a project or a change."""
+        wanted = self.cfg.data.get("right_panel")
+        if wanted is None:
+            wanted = bool(self.project or self.edits)
+        self.changes.setVisible(self.page is None and bool(wanted or self.awaiting))
 
     # ---------- project
     def open_project_dialog(self):
@@ -958,6 +1188,9 @@ class MainWindow(QMainWindow):
             if made:
                 self.lbl_stats.setText("Utworzono w projekcie: " + ", ".join(made))
         self._refresh_tasks()
+        self.changes.show_tab(sidepanel.ROADMAP)
+        self._refresh_projects()
+        self._sync_panel()
 
     def _update_summary(self) -> bool:
         if not (self.project and self.project.rules.get("docs")):
@@ -973,7 +1206,7 @@ class MainWindow(QMainWindow):
         self.edits.clear()
         self.edit_list.clear()
         self.diff.clear()
-        self.changes.setVisible(False)
+        self._sync_panel()
         self._update_edit_buttons()
 
     # ---------- sessions
@@ -1220,7 +1453,8 @@ class MainWindow(QMainWindow):
         p = self.profile()
         parts = [p.get("system_prompt", "")]
         if self.project:
-            parts.append(TOOLS_PROMPT)
+            if self.cfg.data.get("tools_on", True):
+                parts.append(TOOLS_PROMPT)
             if is_unity(self.project.root):
                 parts.append("This is a Unity project: scenes, prefabs, .meta and .asset files and "
                              "ProjectSettings are blocked; ask the user to change them in the Unity Editor.")
@@ -1261,10 +1495,11 @@ class MainWindow(QMainWindow):
         if sp:
             msgs = [{"role": "system", "content": sp}] + msgs
         partial = self.session.partial_answer() if mode == "continue" else None
-        tools = list(self.toolbox.schemas()) if self.toolbox else []
+        tools_on = self.cfg.data.get("tools_on", True)
+        tools = list(self.toolbox.schemas()) if self.toolbox and tools_on else []
         if self.cfg.data["web"].get("mode", "off") != "off":
             tools += web.SCHEMAS
-        if plugins.skills(self._proj_key() or None):
+        if tools_on and plugins.skills(self._proj_key() or None):
             tools.append(plugins.SKILL_SCHEMA)
         tools = tools or None
         self.chunks, self.t_start = 0, time.monotonic()
@@ -1570,6 +1805,7 @@ class MainWindow(QMainWindow):
     def _add_edit(self, e: PendingEdit):
         e.task = self.task_no
         self.edits.append(e)
+        self.changes.show_tab(sidepanel.CHANGES)
         self.changes.setVisible(True)
         self._refresh_edit_list(select=e)
 
@@ -1675,6 +1911,7 @@ class MainWindow(QMainWindow):
             except (OSError, UnicodeError, ToolError):
                 pass
         self.tasks.set_tasks(found)
+        self.changes.set_project(self.project.root if self.project else None)
 
     def _task_toggled(self, line, done):
         if not self.busy:
@@ -1960,8 +2197,10 @@ class MainWindow(QMainWindow):
                                          and self.session.compact_point()))
         self.btn_send.setEnabled(not self.busy)
         self.btn_stop.setEnabled(self.busy)
+        self.btn_stop.setVisible(self.busy)          # shown only when there is something to stop
         self.btn_cont.setEnabled(not self.busy and not self.use_remote
                                  and bool(self.session and self.session.has_partial))
+        self.btn_cont.setVisible(self.btn_cont.isEnabled())
         self._update_edit_buttons()
 
     def _call_line(self, tc) -> str:
@@ -1986,7 +2225,7 @@ class MainWindow(QMainWindow):
             self._set_empty(True)
             hour = time.localtime().tm_hour
             hello = ("Późno, a Ty z pomysłem?" if hour >= 22 or hour < 5 else
-                     "Dzień dobry, od czego zaczynamy?" if hour < 11 else "W czym mogę pomóc?")
+                     "Dzień dobry, od czego zaczynamy?" if hour < 11 else "Miło Cię widzieć")
             self.greeting.setText(hello if not self.project else "Co robimy w projekcie %s?" % self.project.name)
             return
         self._set_empty(False)

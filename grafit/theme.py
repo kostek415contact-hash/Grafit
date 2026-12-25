@@ -46,6 +46,13 @@ QSlider::handle:horizontal:disabled, QSlider::sub-page:horizontal:disabled { bac
 QLabel#hubtitle { font-size: 16px; font-weight: 600; }
 QPushButton#view { border: none; padding: 4px 10px; }
 QPushButton#view:checked { background: #2f3a46; }
+QPushButton#toggle { border: none; border-radius: 12px; padding: 5px 9px; color: #8f8f8f; }
+QPushButton#toggle:checked { color: #8fb0d4; }
+QPushButton#toggle:hover { background: #333333; }
+QLabel#user { background: #4a6d94; border-radius: 15px; font-weight: 700; color: #ffffff; }
+QMenu { background: #262626; border: 1px solid #353535; border-radius: 10px; padding: 4px; }
+QMenu::item { padding: 6px 18px 6px 24px; border-radius: 7px; }
+QMenu::item:selected { background: #333333; }
 #group { color: #8a8a8a; font-size: 11px; padding-top: 14px; }
 #ask, #ask QWidget { background: #2b2922; }
 #ask { border: 1px solid #5a5030; border-radius: 14px; }

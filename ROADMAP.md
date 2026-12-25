@@ -32,3 +32,5 @@
 - [x] 0.14.0: ustawienia modelu jak w Unsloth Studio (suwaki, szacunek pamięci, kary, ziarno, budżet
       rozumowania, szablon, mmap, punkty kontrolne, LoRA, wizja z obrazami przez @)
 - [x] 0.14.1: centrum modeli w kartach (ulubione, warianty), ponowne uruchomienie po aktualizacji
+- [x] 0.14.2: nowy układ okna (pasek boczny z projektami, pole czatu z przełącznikami), model wczytywany
+      przez wybór z listy, panel z prawej: roadmapa, zmiany, podglądy
