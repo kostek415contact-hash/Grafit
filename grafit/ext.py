@@ -231,11 +231,16 @@ class Server:
 
     def __init__(self, pid: str, name: str, spec: dict, known: dict, project: str):
         self.pid, self.name, self.project = pid, name, project
-        files = str((installed_dir() / pid / "files").resolve())
-        self.spec = expand(spec, dict(known, CLAUDE_PLUGIN_ROOT=files, CLAUDE_PROJECT_DIR=project))
+        self.raw = spec
+        self.fill(known)
         self.proc, self.session, self.next_id, self.tools = None, "", 0, []
         self.lines = queue.Queue()
         self.lock = threading.Lock()
+
+    def fill(self, known: dict):
+        """Put the user's values (tokens) into the spec."""
+        files = str((installed_dir() / self.pid / "files").resolve())
+        self.spec = expand(self.raw, dict(known, CLAUDE_PLUGIN_ROOT=files, CLAUDE_PROJECT_DIR=self.project))
 
     def start(self, timeout: float = 120):
         """Connect and read the list of tools (the first npx run downloads the program)."""
@@ -371,11 +376,21 @@ def schema_name(server: str, tool: str) -> str:
     return re.sub(r"[^\w-]", "_", "mcp__%s__%s" % (server, tool))[:64]
 
 
-def schemas(servers: list) -> tuple:
-    """(tool schemas for the model, {name: (server, tool)}) of the connected servers."""
+def tool_list(server) -> list:
+    """[[name, about how many tokens its description takes, short description]] for the plugin page."""
+    return [[str(t["name"]), len(json.dumps(t)) // 3, str(t.get("description", ""))[:120]] for t in server.tools]
+
+
+def schemas(servers: list, off: dict | None = None) -> tuple:
+    """(tool schemas for the model, {name: (server, tool)}) of the connected servers.
+
+    off: {plugin: {server: [tool names the user switched off]}}"""
     out, table = [], {}
     for s in servers:
+        hidden = (off or {}).get(s.pid, {}).get(s.name, [])
         for t in s.tools:
+            if str(t["name"]) in hidden:
+                continue
             name = schema_name(s.name, str(t["name"]))
             if len(out) >= MAX_TOOLS or name in table:
                 continue

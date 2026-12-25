@@ -5,6 +5,7 @@ import getpass
 import html
 import json
 import os
+import re
 import shutil
 import socket
 import sys
@@ -17,7 +18,7 @@ from PyQt6.QtWidgets import (QApplication, QComboBox, QFrame, QHBoxLayout, QLabe
                              QMainWindow, QPlainTextEdit, QPushButton, QSplitter,
                              QStackedWidget, QTextBrowser, QVBoxLayout, QWidget)
 
-from . import (__version__, attach, budget, comfy, diagnostics, discovery, docs, engine, ext, kicad, market, pcb, plugins, props, remote,
+from . import (__version__, agents, attach, budget, comfy, diagnostics, discovery, docs, engine, ext, keyring, kicad, market, pcb, plugins, props, remote,
                tasks, uimode, updater, web)
 from . import server as srv
 from .client import StreamWorker
@@ -38,11 +39,13 @@ from .sidepanel import SidePanel
 from .project import Project, ToolError, is_unity
 from .project_dialog import ProjectDialog
 from .store import DownloadPanel, Downloads, PluginPage
-from .sessions import Session, SessionStore
+from .sessions import Session, SessionStore, markdown
 from .sysinfo import GpuPoller, ram_gb
 from . import theme
 from .chatview import ChatView
 from .tools import PendingEdit, ToolBox
+from .git_page import GitPage
+from . import unitycheck
 
 STATE_TEXT = {srv.STOPPED: "Zatrzymany", srv.LOADING: "Ładowanie modelu…", srv.READY: "Gotowy",
               srv.STOPPING: "Zatrzymywanie…", srv.ERROR: "Błąd"}
@@ -62,7 +65,21 @@ EDIT_STATUS = {"pending": "⏳ oczekuje", "applied": "✓ zastosowano", "rejecte
 
 class InputBox(QPlainTextEdit):
     submitted = pyqtSignal()
+    attached = pyqtSignal(list)          # dropped or pasted files (paths)
+    pasted = pyqtSignal(object)          # a picture from the clipboard (QImage)
     mentions = None
+
+    def canInsertFromMimeData(self, source):
+        return source.hasImage() or source.hasUrls() or super().canInsertFromMimeData(source)
+
+    def insertFromMimeData(self, source):
+        files = [u.toLocalFile() for u in source.urls() if u.isLocalFile()] if source.hasUrls() else []
+        if files:
+            self.attached.emit(files)
+        elif source.hasImage():
+            self.pasted.emit(source.imageData())
+        else:
+            super().insertFromMimeData(source)
 
     def keyPressEvent(self, e):
         if self.mentions is not None and not (e.modifiers() & Qt.KeyboardModifier.ControlModifier) \
@@ -90,6 +107,7 @@ class MainWindow(QMainWindow):
         self.mcp_failed = {}                 # (plugin, name) -> what went wrong this time
         self.mcp_connecting = []
         self.kicad_call = None
+        self.agent = None                    # (tool call, AgentWorker)
         self.mcp_table = {}                  # tool name the model sees -> (server, tool)
         self.mcp_call = None                 # waiting for consent or for the server
         self.mcp_always = set()              # (chat, tool) the user let run without asking again
@@ -167,6 +185,10 @@ class MainWindow(QMainWindow):
         self.save_timer = QTimer(self, interval=1000)
         self.save_timer.timeout.connect(self._autosave)
         self.save_timer.start()
+        self.unity_mark = None               # size of Editor.log before the model's first script change
+        self.unity_since = 0.0
+        self.unity_timer = QTimer(self, interval=3000)
+        self.unity_timer.timeout.connect(self._unity_poll)
 
         self.gpu = GpuPoller(self)
         self.gpu.updated.connect(self._on_gpu)
@@ -267,6 +289,8 @@ class MainWindow(QMainWindow):
         self.input.setPlaceholderText("Zapytaj o cokolwiek  (@ dodaje plik)")
         self.input.setFixedHeight(56)
         self.input.submitted.connect(self.send)
+        self.input.attached.connect(self.attach_files)
+        self.input.pasted.connect(self.attach_image)
         self.input.mentions = self.mentions
         self.input.textChanged.connect(self._mention_update)
         b.addWidget(self.input)
@@ -339,6 +363,11 @@ class MainWindow(QMainWindow):
         self.btn_compact.clicked.connect(lambda: self.compact())
         self.btn_compact.hide()
         foot.addWidget(self.btn_compact)
+        self.btn_export = QPushButton("Zapisz czat", objectName="chip")
+        self.btn_export.setToolTip("Zapisz ten czat jako plik tekstowy (.md) w Dokumentach")
+        self.btn_export.clicked.connect(lambda: self.export_chat())
+        self.btn_export.hide()
+        foot.addWidget(self.btn_export)
         self.btn_kicad = QPushButton("Sprawdź w KiCad", objectName="chip")
         self.btn_kicad.setToolTip("ERC schematów i DRC płytek z projektu (KiCad 8 lub nowszy)")
         self.btn_kicad.clicked.connect(lambda: self.check_kicad())
@@ -418,6 +447,7 @@ class MainWindow(QMainWindow):
         s.addWidget(self._nav("Centrum modeli", "model", self.open_library))
         s.addWidget(self._nav("Pluginy", "plugin", self.open_plugins))
         s.addWidget(self._nav("Obrazy", "image", self.open_images))
+        s.addWidget(self._nav("Git", "git", self.open_git))
         s.addWidget(self._nav("Monitor", "chart", self.open_monitor))
         more = self._nav("Więcej", "more", lambda: self.more_box.setVisible(self.more_box.isHidden()))
         s.addWidget(more)
@@ -493,7 +523,7 @@ class MainWindow(QMainWindow):
     def busy(self) -> bool:
         return bool(self.worker or self.pending or self.tool_queue or self.awaiting or self.runner.running
                     or self.slot_worker or self.bench_worker or self.summary_worker or self.image_job
-                    or self.web_call or self.mcp_call or self.ext_job)
+                    or self.web_call or self.mcp_call or self.ext_job or self.agent)
 
     @property
     def auto_edits(self) -> bool:
@@ -1175,10 +1205,11 @@ class MainWindow(QMainWindow):
             self.search.setFocus()
 
     def _filter_sessions(self, *_):
-        needle = self.search.text().strip().casefold()
+        needle = self.search.text().strip()
+        found = self.store.search(needle) if needle else set()
         for i in range(self.list.count()):
             item = self.list.item(i)
-            item.setHidden(bool(needle) and needle not in item.text().casefold())
+            item.setHidden(bool(needle) and item.data(Qt.ItemDataRole.UserRole) not in found)
 
     def _refresh_projects(self):
         self.projects.clear()
@@ -1237,6 +1268,8 @@ class MainWindow(QMainWindow):
         self._save_now()
         self.project = proj
         self.toolbox = ToolBox(proj)
+        self.unity_timer.stop()
+        self.unity_mark = None
         recent = [r for r in self.cfg.data.get("recent_projects", []) if r != str(proj.root)]
         self.cfg.data["recent_projects"] = ([str(proj.root)] + recent)[:8]
         self.cfg.data["last_project"] = str(proj.root)
@@ -1292,6 +1325,127 @@ class MainWindow(QMainWindow):
             if m["id"] == select_id:
                 self.list.setCurrentItem(it)
         self.list.blockSignals(False)
+
+    def export_chat(self):
+        if not self.session or not self.session.messages:
+            return
+        folder = next((Path.home() / n for n in ("Dokumenty", "Documents") if (Path.home() / n).is_dir()),
+                      Path.home() / "Documents") / "Grafit"
+        name = re.sub(r"[^\w ._-]", "", self.session.title or "czat").strip(" .")[:60] or "czat"
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            target, i = folder / (name + ".md"), 1
+            while target.exists():
+                i += 1
+                target = folder / ("%s %d.md" % (name, i))
+            target.write_text(markdown(self.session), encoding="utf-8")
+        except OSError as e:
+            self.lbl_stats.setText("Nie zapisano czatu: %s" % e)
+            return
+        self.lbl_stats.setText("Czat zapisany: %s" % target)
+
+    # ---------- files dropped or pasted into the message
+    def _attach_dir(self) -> Path:
+        folder = self.project.ensure_kod() / "attachments"
+        folder.mkdir(exist_ok=True)
+        ignore = folder / ".gitignore"
+        if not ignore.exists():
+            ignore.write_text("*\n", encoding="utf-8")
+        self.project.resolve(str(folder))          # not a link leading outside
+        return folder
+
+    def _mention(self, rel: str):
+        cur = self.input.textCursor()
+        lead = "" if not cur.block().text()[:cur.positionInBlock()].strip() else " "
+        cur.insertText(lead + attach.quote(rel) + " ")
+        self.input.setFocus()
+
+    def attach_files(self, paths: list):
+        if not self.project:
+            self.lbl_stats.setText("Żeby dodać plik do czatu, najpierw otwórz projekt.")
+            return
+        for path in paths[:10]:
+            source = Path(path)
+            try:
+                if not source.is_file():
+                    raise OSError("to nie jest plik")
+                real = source.resolve()
+                if real.is_relative_to(self.project.root):
+                    target = real                     # already in the project
+                else:                                 # you dropped it, so a copy goes in
+                    if source.stat().st_size > attach.MAX_IMAGE:
+                        raise OSError("plik większy niż 8 MB")
+                    target = self._attach_dir() / re.sub(r'[^\w ._-]', "_", source.name)
+                    shutil.copyfile(source, target)
+                self._mention(self.project.rel(target))
+                self._picture_hint(target)
+            except (OSError, ToolError) as e:
+                self.lbl_stats.setText("Nie dodano %s: %s" % (source.name, e))
+
+    def attach_image(self, image):
+        if not self.project:
+            self.lbl_stats.setText("Żeby wkleić obraz, najpierw otwórz projekt.")
+            return
+        try:
+            target = self._attach_dir() / ("wklejone-%d.png" % int(time.time() * 1000))
+            if not image.save(str(target), "PNG"):
+                raise OSError("nie udało się zapisać")
+        except (OSError, ToolError, AttributeError) as e:
+            self.lbl_stats.setText("Nie dodano obrazu: %s" % e)
+            return
+        self._mention(self.project.rel(target))
+        self._picture_hint(target)
+
+    def _picture_hint(self, path: Path):
+        if path.suffix.lower() in attach.IMAGE_TYPES and not self.use_remote and not self.launched_vision:
+            self.lbl_stats.setText("Obraz dodany, ale model jest wczytany bez wizji: włącz ją w ustawieniach modelu.")
+
+    # ---------- git
+    def open_git(self):
+        self.show_page("Git", GitPage(self))
+
+    # ---------- Unity compile errors after the model changed scripts
+    def _unity_log(self) -> Path:
+        return unitycheck.log_path(self.project.rules.get("log_path", ""))
+
+    def _unity_changed(self, rel: str):
+        if self.project and rel.endswith(".cs") and is_unity(self.project.root) and self.unity_mark is None:
+            self.unity_mark = unitycheck.mark(self._unity_log())
+
+    def _unity_wait(self):
+        """Start watching once the model has finished its answer."""
+        if self.unity_mark is None or not self.project:
+            return
+        self.unity_since = time.monotonic()
+        self.unity_timer.start()
+        self.lbl_stats.setText("Przełącz się na Unity, żeby skompilował. Grafit czyta Editor.log.")
+
+    def _unity_poll(self):
+        if self.unity_mark is None or not self.project or time.monotonic() - self.unity_since > 900:
+            self.unity_timer.stop()
+            self.unity_mark = None
+            return
+        if self.busy or not self.ask.isHidden():
+            return                                     # another question is open: ask afterwards
+        state, errors = unitycheck.since(self._unity_log(), self.unity_mark, self.project.root)
+        if not state:
+            return
+        self.unity_timer.stop()
+        self.unity_mark = None
+        if state == "success":
+            self.lbl_stats.setText("✓ Unity skompilował bez błędów")
+            return
+        if not errors:
+            self.lbl_stats.setText("✗ Unity nie skompilował projektu. Zajrzyj do konsoli Unity.")
+            return
+        text = "\n".join(errors)
+        self.lbl_stats.setText("✗ Unity: błędy kompilacji: %d" % len(errors))
+
+        def send(_):
+            self._send_errors("kompilacja Unity", "Unity script compilation", 1, text)
+        self.ask.ask("Unity zgłosił błędy kompilacji (%d):\n%s" % (len(errors), text[:500]),
+                     [("Przekaż modelowi", send), ("Zostaw", lambda _: None)])
+        self._notify("Unity zgłosił błędy kompilacji.")
 
     def _select_first_session(self):
         if self.list.count():
@@ -1391,6 +1545,7 @@ class MainWindow(QMainWindow):
         self._save_now()
         self._refresh_sessions(self.session.id)
         self.post_hooks, self.stop_hooked, self.mcp_failed = [], False, {}
+        self.unity_timer.stop()                  # watching restarts after this answer
         self._prompt_hooks(text, lambda: self.compact(then="chat") if compact_first else self._begin("chat"))
 
     # ---------- @ files
@@ -1574,8 +1729,11 @@ class MainWindow(QMainWindow):
             tools.append(plugins.SKILL_SCHEMA)
         self.mcp_table = {}
         if tools_on:
-            extra, self.mcp_table = ext.schemas(list(self.mcp_servers.values()))
+            extra, self.mcp_table = ext.schemas(list(self.mcp_servers.values()), self.cfg.data.get("mcp_off"))
             tools += extra
+            found = agents.agents(self._proj_key() or None)
+            if found and self.toolbox:
+                tools.append(agents.schema(found))
             if self.toolbox and self.kind_box.currentIndex() == 3 and kicad.find_cli():
                 tools.append(kicad.SCHEMA)
         tools = tools or None
@@ -1654,6 +1812,8 @@ class MainWindow(QMainWindow):
         self._refresh_tasks()
         if not info["stopped"] and time.monotonic() - self.t_start > 20:
             self._notify("Odpowiedź gotowa.")
+        if not info["stopped"]:
+            self._unity_wait()
         if not info["stopped"] and info["finish"] != "length" and not self._stop_hooks():
             if self.design:
                 self._offer_design()
@@ -1678,6 +1838,8 @@ class MainWindow(QMainWindow):
         self.cancel_run = True
         if self.ext_job or self.mcp_call:
             self._stop_ext()
+        if self.agent:
+            self._stop_agent()
         if self.image_job:
             self.stop_image()
         self.ask.close_bar()
@@ -1738,6 +1900,10 @@ class MainWindow(QMainWindow):
                 continue
             if call["id"] not in self.pre_passed and self._pre_hooks(call, name, args):
                 return
+            if name == "run_agent" and self.project:
+                if self._agent_start(call, args):
+                    return
+                continue
             if name.startswith("mcp__"):
                 if self._mcp_start(call, name, args):
                     return
@@ -1832,8 +1998,8 @@ class MainWindow(QMainWindow):
         missing = [k for k in wanted if k not in self.mcp_servers and k not in self.mcp_failed]
         if not missing:
             return False
-        known = self.cfg.data.get("plugin_env", {})
-        servers = [ext.Server(pid, name, wanted[pid, name], known.get(pid, {}), project) for pid, name in missing]
+        known = copy.deepcopy(self.cfg.data.get("plugin_env", {}))
+        servers = [ext.Server(pid, name, wanted[pid, name], {}, project) for pid, name in missing]
 
         self.mcp_connecting = servers
 
@@ -1841,6 +2007,8 @@ class MainWindow(QMainWindow):
             out = []
             for server in servers:
                 try:
+                    # tokens come from the wallet here: it may wait for you to unlock it
+                    server.fill(keyring.values(known.get(server.pid, {}), server.pid))
                     server.start()
                     out.append((server, ""))
                 except Exception as e:  # noqa: BLE001 - one broken server must not stop the chat
@@ -1857,6 +2025,8 @@ class MainWindow(QMainWindow):
                     self._add_note("Serwer MCP „%s” nie działa: %s" % (server.name, problem))
                 else:
                     self.mcp_servers[key] = server
+                    self.cfg.data["mcp_tools"].setdefault(server.pid, {})[server.name] = ext.tool_list(server)
+                    self.cfg.save()
             if error:
                 self.mcp_failed.update({k: error for k in missing})
             then()
@@ -2035,6 +2205,52 @@ class MainWindow(QMainWindow):
         self._ext_run("Hooki pluginów…", lambda: ext.run_hooks(hooks, "Stop", payload, project), done)
         return True
 
+    # ---------- plugin agents: a read-only helper with its own context
+    def _agent_start(self, call, args) -> bool:
+        found = agents.agents(self._proj_key() or None).get(str(args.get("name", "")))
+        task = str(args.get("task", "")).strip()
+        if not found or not task or not self.toolbox:
+            self._tool_result(call, "Error: no such helper, or the task is empty.", "błąd")
+            return False
+        profile = copy.deepcopy(self.profile())
+        far = None
+        if self.use_remote:
+            try:
+                far = remote.endpoint(self.cfg.data["remote"])
+            except ValueError as e:
+                self._tool_result(call, "Error: %s" % e, "błąd")
+                return False
+        w = agents.AgentWorker(profile["host"], profile["port"], far, profile, found["body"], task, self.toolbox,
+                               ext.active(self.cfg)[1], self)
+        name = str(args.get("name", ""))
+        w.step.connect(lambda what: self.lbl_stats.setText("Pomocnik %s: %s" % (name, what)))
+
+        def done(report, error):
+            if sip.isdeleted(self) or self.agent is None or self.agent[1] is not w:
+                return
+            self.agent = None
+            w.wait(3000)
+            w.deleteLater()
+            self._tool_result(call, "Error: %s" % error if error else report,
+                              "błąd: %s" % error[:60] if error else "pomocnik %s, użył narzędzi: %d" % (name, w.used))
+            self._save_now()
+            self._next_tool()
+            self._update_buttons()
+        w.done.connect(done)
+        self.agent = (call, w)
+        w.start()
+        self.lbl_stats.setText("Pomocnik %s pracuje…" % name)
+        self.render()
+        self._update_buttons()
+        return True
+
+    def _stop_agent(self):
+        call, w = self.agent
+        self.agent = None
+        w.stop()
+        w.wait(3000)
+        self._tool_result(call, "Cancelled by the user.", "anulowano")
+
     # ---------- KiCad ERC / DRC (only reads the project, so it runs without asking)
     def _kicad_tool(self, call):
         root = self.project.root
@@ -2178,6 +2394,7 @@ class MainWindow(QMainWindow):
                     self.design = edit.rel
                 elif not edit.rel.lower().endswith(".md") and edit.rel != props.UNITY_SCRIPT:
                     self.run_changed = True
+                    self._unity_changed(edit.rel)
                 self._tool_result(call, "Edit applied to %s." % edit.rel, "zapisano" if edit.auto else "zatwierdzono")
                 self._refresh_tasks()
             except (ToolError, OSError) as e:
@@ -2598,6 +2815,7 @@ class MainWindow(QMainWindow):
         self.btn_compact.setVisible(bool(not self.busy and self.session and self.server.state == srv.READY
                                          and self.session.compact_point()))
         self.btn_kicad.setVisible(bool(not self.busy and self.project and self.kind_box.currentIndex() == 3))
+        self.btn_export.setVisible(bool(not self.busy and self.session and self.session.messages))
         self.btn_send.setEnabled(not self.busy)
         self.btn_stop.setEnabled(self.busy)
         self.btn_stop.setVisible(self.busy)          # shown only when there is something to stop
@@ -2662,6 +2880,10 @@ class MainWindow(QMainWindow):
             self.image_worker.wait(3000)
         self.comfy.stop()
         self.ext_job = 0
+        self.unity_timer.stop()
+        if self.agent:
+            self.agent[1].stop()
+            self.agent[1].wait(3000)
         self.mcp_reset()
         for w in (self.slot_worker, self.bench_worker, self.summary_worker):
             if w:

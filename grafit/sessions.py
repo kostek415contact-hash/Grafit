@@ -218,6 +218,20 @@ class SessionStore:
         s.repair()
         return s
 
+    def search(self, needle: str) -> set:
+        """Ids of chats whose title or messages (yours and the model's) contain the text."""
+        needle, out = needle.casefold(), set()
+        for p in self.dir.glob("*.json"):
+            try:
+                d = json.loads(p.read_text(encoding="utf-8"))
+                texts = [d.get("title", "")] + [str(m.get("display", m.get("content", "")))
+                                                for m in d["messages"] if m.get("role") in ("user", "assistant")]
+                if any(needle in t.casefold() for t in texts):
+                    out.add(d["id"])
+            except (OSError, ValueError, KeyError, AttributeError):
+                continue
+        return out
+
     def delete(self, sid: str) -> None:
         try:
             self._path(sid).unlink()
@@ -236,3 +250,20 @@ class SessionStore:
                 continue
         out.sort(key=lambda m: m["updated"], reverse=True)
         return out
+
+
+def markdown(session: "Session") -> str:
+    """The chat as a readable file: what you wrote, what the model answered, which tools it used."""
+    out = ["# %s" % (session.title or "Czat"), ""]
+    for m in session.messages:
+        role = m.get("role")
+        text = str(m.get("display", m.get("content", "")) or "").strip()
+        if role == "user":
+            out += ["## Ty", "", text, ""]
+        elif role == "assistant" and text:
+            out += ["## Model", "", text, ""]
+        elif role == "tool":
+            out += ["- narzędzie %s: %s" % (m.get("name", ""), m.get("ui", "")), ""]
+        elif role == "note" and text:
+            out += [text, ""]
+    return "\n".join(out)

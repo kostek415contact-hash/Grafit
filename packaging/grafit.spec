@@ -8,6 +8,8 @@ Requires:   python3 >= 3.10
 Requires:   python3-pyqt6
 Recommends: python3-pyqt6-webengine
 Recommends: bubblewrap
+Recommends: git
+Recommends: libsecret
 Obsoletes:  kod-lokalny < 1.0
 
 %description

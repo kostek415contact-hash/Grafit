@@ -101,6 +101,8 @@ class Config:
             "markets": [],                   # plugin catalogs added by the user (owner/repo)
             "plugin_run": {},                # MCP servers and hooks the user switched on, per plugin
             "plugin_env": {},                # values the plugin asks for (tokens)
+            "mcp_tools": {},                 # tools each MCP server offered, for the plugin page
+            "mcp_off": {},                   # MCP tools the user switched off
             "tools_on": True,
             "right_panel": None,             # None = shown when there is a project
             "model_memory": {},

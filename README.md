@@ -40,6 +40,11 @@ Starą paczkę RPM można usunąć: `sudo dnf remove kod-lokalny`.
 - Czat pokazuje, co model myśli, czego używa (narzędzia, pluginy, internet), gdzie i co zmienia; bloki zwija się strzałką.
 - Centrum modeli pobiera modele GGUF z Hugging Face (wznawianie, sprawdzenie sumy kontrolnej, ocena czy zmieści się w pamięci).
 - Pluginy: instalacja komend i umiejętności z katalogów w formacie Claude Code oraz serwery MCP i hooki, które włączasz ręcznie na stronie pluginu. Programy lokalne działają w piaskownicy `bwrap`: folder domowy jest ukryty, projekt tylko do odczytu, hooki bez internetu. Każde użycie narzędzia MCP wymaga zgody.
+- Git: zmienione pliki, podgląd różnic, commit, wysyłka i cofanie pliku, tylko po Twoim kliknięciu (cofnięta wersja zostaje w `.grafit/backups/git`).
+- Unity: po zmianie skryptów przez model Grafit czyta `Editor.log` i proponuje przekazać mu błędy kompilacji.
+- Pliki można przeciągnąć lub wkleić do czatu (także obraz ze schowka); wyszukiwarka przeszukuje treść czatów; „Zapisz czat” tworzy plik `.md` w Dokumentach.
+- Narzędzia serwerów MCP można wyłączać pojedynczo, z licznikiem tokenów; tokeny trafiają do portfela systemowego (`secret-tool`, KWallet).
+- Agenci z pluginów: pomocnik z osobnym kontekstem, który tylko czyta projekt i oddaje raport.
 - Motywy i własne kolory w Ustawieniach → Wygląd.
 - Diagnostyka: wykresy GPU/VRAM/RAM/CPU, programy na karcie, pomiar profilu, statystyki.
 - `@plik` w polu czatu dołącza plik z projektu.

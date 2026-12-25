@@ -404,8 +404,8 @@ def _collect(entry: dict) -> tuple:
             continue
         parts = rel.split("/")
         if parts[0] in ("hooks", "agents") or parts[-1] in (".mcp.json", "hooks.json"):
-            if parts[0] == "agents":
-                skipped.add("agenci")
+            if parts[0] == "agents" and len(parts) == 2 and rel.endswith(".md") and skill_dirs is None:
+                files["agents/" + parts[1]] = name
         elif parts[0] == "commands" and rel.endswith(".md") and skill_dirs is None:
             files["commands/" + parts[-1]] = name
         elif parts[-1] == "SKILL.md":
@@ -474,13 +474,14 @@ def _readme_of(z, name: str, where: str) -> str:
 
 def _front_lines(files: list) -> dict:
     """{"commands": [(name, description)], "skills": [...]} from (path in Grafit, text) pairs."""
-    out = {"commands": [], "skills": []}
+    out = {"commands": [], "skills": [], "agents": []}
     for rel, text in sorted(files):
         meta, body = plugins._front(text)
         kind = rel.split("/")[0]
         if kind not in out:
             continue
-        name = Path(rel).stem if kind == "commands" else (meta.get("name") or rel.split("/")[1])
+        name = (Path(rel).stem if kind == "commands"
+                else meta.get("name") or (Path(rel).stem if kind == "agents" else rel.split("/")[1]))
         first = next((x.strip("# ") for x in body.splitlines() if x.strip()), "")
         out[kind].append((name, (meta.get("description") or first)[:300]))
     return out
@@ -542,6 +543,7 @@ def install_plugin(entry: dict) -> dict:
             "name": entry["name"], "description": entry.get("description", ""), "market": entry["market"],
             "commands": sum(r.startswith("commands/") for r in files),
             "skills": sum(r.startswith("skills/") for r in files), "skipped": skipped,
+            "agents": sum(r.startswith("agents/") for r in files),
             "mcp": sorted(servers), "hooks": sorted(hooks)}
     if isinstance(entry.get("mcpServers"), dict):
         meta["mcpServers"] = entry["mcpServers"]

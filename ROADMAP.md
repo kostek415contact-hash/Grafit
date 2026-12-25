@@ -8,7 +8,8 @@
 
 
 ### Po Etapie 7 – później
-- [ ] Sprawdzić u siebie: serwery MCP, hooki i KiCad z prawdziwymi programami
+- [ ] Sprawdzić u siebie: serwery MCP, hooki, agentów, portfel na tokeny i KiCad z prawdziwymi programami
+- [ ] Sprawdzić u siebie: Git, błędy kompilacji Unity, wklejanie i przeciąganie plików
 
 ### Etap 9 – zmiany ręczne
 - [ ] Poprawki i zmiany zgłaszane po testach (lista od autora)
@@ -51,3 +52,5 @@
 - [x] 0.15.3: ekran Projekt od nowa: projekty jako karty, ustawienia w kartach z opisami
 - [x] 0.16.0: serwery MCP i hooki z pluginów (włączane ręcznie, w piaskownicy), ERC/DRC przez KiCad,
       ekran Obrazy od nowa z galerią
+- [x] 0.17.0: Git w aplikacji, błędy kompilacji Unity wracają do modelu, przeciąganie i wklejanie plików,
+      szukanie w treści i zapis czatów, tokeny w portfelu systemowym, wybór narzędzi MCP, agenci z pluginów

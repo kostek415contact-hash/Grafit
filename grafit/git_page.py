@@ -1,0 +1,189 @@
+"""The Git view: changed files on the left, the difference on the right."""
+import html
+
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import (QDialog, QFrame, QHBoxLayout, QListWidget, QListWidgetItem, QPlainTextEdit,
+                             QTextBrowser, QVBoxLayout, QWidget)
+
+from . import gitrepo, theme
+from .hubparts import background, button, label
+from .rows import Switch
+
+GIT_ERRORS = (gitrepo.GitError, OSError)
+
+
+def diff_html(text: str) -> str:
+    colors = {"+": "#8fbf9a", "-": "#d4a0a0", "@": "#9db6d0"}
+    rows = []
+    for line in text.splitlines()[:4000]:
+        color = theme.c(colors.get(line[:1], "#b4b4b4"))
+        rows.append('<span style="color:%s">%s</span>' % (color, html.escape(line) or " "))
+    return '<pre style="font-family: monospace">%s</pre>' % "\n".join(rows)
+
+
+class GitPage(QDialog):
+    def __init__(self, win):
+        super().__init__(win)
+        self.win, self.root = win, win.project.root if win.project else None
+        self.armed = ""                       # file waiting for the second click on "discard"
+        self.busy = False
+        outer = QHBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(16)
+
+        left = QWidget()
+        left.setFixedWidth(380)
+        v = QVBoxLayout(left)
+        v.setContentsMargins(0, 0, 0, 0)
+        self.title = label("", "section")
+        head = QHBoxLayout()
+        head.addWidget(self.title, 1)
+        head.addWidget(button("↻", self.refresh, "iconbtn", "Sprawdź zmiany od nowa"))
+        v.addLayout(head)
+        self.files = QListWidget(objectName="sections")
+        self.files.currentItemChanged.connect(lambda *_: self.show_file())
+        v.addWidget(self.files, 1)
+        self.message = QPlainTextEdit()
+        self.message.setPlaceholderText("Opis commita, np. „Poprawka skoku gracza”")
+        self.message.setFixedHeight(64)
+        v.addWidget(self.message)
+        self.hooks = Switch("Uruchom hooki repozytorium")
+        self.hooks.setToolTip("Hooki to programy z repozytorium. Włączaj, gdy je znasz.")
+        v.addWidget(self.hooks)
+        row = QHBoxLayout()
+        self.btn_commit = button("Zapisz commit", self.commit, "primary", "Zaznaczone pliki")
+        self.btn_push = button("Wyślij (push)", self.push)
+        row.addWidget(self.btn_commit, 1)
+        row.addWidget(self.btn_push)
+        v.addLayout(row)
+        self.btn_init = button("Utwórz repozytorium Git", self.init, "primary")
+        v.addWidget(self.btn_init)
+        self.past = label("", "muted", True)
+        v.addWidget(self.past)
+        outer.addWidget(left)
+
+        right = QVBoxLayout()
+        top = QHBoxLayout()
+        self.status = label("", "muted", True)
+        top.addWidget(self.status, 1)
+        self.btn_discard = button("Cofnij zmiany w pliku", self.discard)
+        top.addWidget(self.btn_discard)
+        right.addLayout(top)
+        self.view = QTextBrowser(objectName="about")
+        self.view.setFrameShape(QFrame.Shape.NoFrame)
+        self.view.setLineWrapMode(QTextBrowser.LineWrapMode.NoWrap)
+        right.addWidget(self.view, 1)
+        outer.addLayout(right, 1)
+        self.refresh()
+
+    def current(self) -> str:
+        item = self.files.currentItem()
+        return item.data(Qt.ItemDataRole.UserRole) if item else ""
+
+    def checked(self) -> list:
+        return [self.files.item(i).data(Qt.ItemDataRole.UserRole) for i in range(self.files.count())
+                if self.files.item(i).checkState() == Qt.CheckState.Checked]
+
+    def refresh(self):
+        keep, self.armed = self.current(), ""
+        unchecked = {self.files.item(i).data(Qt.ItemDataRole.UserRole) for i in range(self.files.count())
+                     if self.files.item(i).checkState() != Qt.CheckState.Checked}
+        self.files.clear()
+        self.view.clear()
+        repo = bool(self.root) and gitrepo.is_repo(self.root)
+        for w in (self.files, self.message, self.hooks, self.btn_commit, self.btn_push, self.past, self.btn_discard):
+            w.setVisible(repo)
+        self.btn_init.setVisible(bool(self.root) and not repo)
+        if not self.root:
+            self.title.setText("Git")
+            self.status.setText("Najpierw otwórz projekt.")
+            return
+        if not repo:
+            self.title.setText("Git")
+            self.status.setText("Ten folder nie jest jeszcze repozytorium Git.")
+            return
+        try:
+            found = gitrepo.changes(self.root)
+            self.title.setText("%s · zmienione pliki: %d" % (gitrepo.branch(self.root), len(found)))
+            self.past.setText("\n".join(gitrepo.history(self.root, 6)))
+        except GIT_ERRORS as e:
+            self.status.setText(str(e))
+            return
+        for state, rel in found[:500]:
+            item = QListWidgetItem("%s   ·  %s" % (rel, state))
+            item.setData(Qt.ItemDataRole.UserRole, rel)
+            item.setToolTip(rel)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Unchecked if rel in unchecked else Qt.CheckState.Checked)
+            self.files.addItem(item)
+            if rel == keep:
+                self.files.setCurrentItem(item)
+        if self.files.count() and not self.files.currentItem():
+            self.files.setCurrentRow(0)
+        self.btn_commit.setEnabled(bool(found) and not self.busy)
+        self.btn_discard.setEnabled(bool(found))
+        if not found:
+            self.status.setText("Brak zmian od ostatniego commita.")
+
+    def show_file(self):
+        rel, self.armed = self.current(), ""
+        self.btn_discard.setText("Cofnij zmiany w pliku")
+        if not rel:
+            return
+        try:
+            self.view.setHtml(diff_html(gitrepo.diff(self.root, rel)))
+            self.status.setText(rel)
+        except GIT_ERRORS as e:
+            self.status.setText(str(e))
+
+    def _blocked(self) -> bool:
+        if self.win.busy:
+            self.status.setText("Poczekaj, aż model skończy pracę.")
+        return self.win.busy
+
+    def commit(self):
+        if self._blocked():
+            return
+        try:
+            done = gitrepo.commit(self.root, self.checked(), self.message.toPlainText(), self.hooks.isChecked())
+        except GIT_ERRORS as e:
+            self.status.setText("Nie zapisano: %s" % e)
+            return
+        self.message.clear()
+        self.refresh()
+        self.status.setText("Zapisano commit: %s" % done)
+
+    def push(self):
+        self.busy = True
+        self.btn_push.setEnabled(False)
+        self.status.setText("Wysyłam…")
+
+        def done(result, error):
+            self.busy = False
+            self.btn_push.setEnabled(True)
+            self.status.setText("Nie wysłano: %s" % error if error else "Wysłano na serwer.")
+        background(self, done, gitrepo.push, self.root, self.hooks.isChecked())
+
+    def discard(self):
+        rel = self.current()
+        if not rel or self._blocked():
+            return
+        if self.armed != rel:
+            self.armed = rel
+            self.btn_discard.setText("Na pewno? Kliknij jeszcze raz")
+            return
+        try:
+            saved = gitrepo.discard(self.root, rel)
+        except GIT_ERRORS as e:
+            self.status.setText("Nie cofnięto: %s" % e)
+            return
+        self.refresh()
+        self.status.setText("Cofnięto %s.%s" % (rel, " Kopia: %s" % saved if saved else ""))
+
+    def init(self):
+        try:
+            gitrepo.init(self.root)
+        except GIT_ERRORS as e:
+            self.status.setText(str(e))
+            return
+        self.refresh()

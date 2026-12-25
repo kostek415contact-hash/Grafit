@@ -1,0 +1,128 @@
+"""Git for the project folder. Everything here runs only because the user clicked something."""
+import os
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+MAX_DIFF = 200_000
+
+
+class GitError(Exception):
+    pass
+
+
+def run(root, *args, hooks: bool = False, timeout: int = 60, ok=(0,)) -> str:
+    if not shutil.which("git"):
+        raise GitError("nie znaleziono programu git (sudo dnf install git)")
+    cmd = ["git", "-C", str(root), "-c", "core.quotepath=false", "-c", "core.fsmonitor=false"]
+    if not hooks:                      # a hook may be a project file, which the model can edit
+        cmd += ["-c", "core.hooksPath=/dev/null"]
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_EDITOR="true", GIT_LITERAL_PATHSPECS="1")
+    try:
+        done = subprocess.run(cmd + list(args), capture_output=True, timeout=timeout, env=env,
+                              stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        raise GitError("git nie odpowiada (limit %d s)" % timeout) from None
+    if done.returncode not in ok:
+        raise GitError(done.stderr.decode("utf-8", "replace").strip()[-400:] or "git: błąd %d" % done.returncode)
+    return done.stdout.decode("utf-8", "replace")
+
+
+def is_repo(root) -> bool:
+    try:
+        return run(root, "rev-parse", "--is-inside-work-tree").strip() == "true"
+    except GitError:
+        return False
+
+
+def branch(root) -> str:
+    return run(root, "branch", "--show-current").strip() or "(bez gałęzi)"
+
+
+def changes(root) -> list:
+    """[(state, path relative to the project)], state: "nowy", "zmieniony", "usunięty", "przeniesiony"."""
+    prefix = run(root, "rev-parse", "--show-prefix").strip()
+    raw = run(root, "--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--", ".")
+    parts, out, i = raw.split("\0"), [], 0
+    while i < len(parts):
+        entry = parts[i]
+        i += 1
+        if len(entry) < 4:
+            continue
+        code, path = entry[:2], entry[3:]
+        if "R" in code or "C" in code:
+            i += 1                                     # the old name follows
+        if not path.startswith(prefix):
+            continue
+        rel = path[len(prefix):]
+        if rel.startswith(".grafit/"):
+            continue
+        state = ("nowy" if code == "??" or "A" in code else "usunięty" if "D" in code
+                 else "przeniesiony" if "R" in code else "zmieniony")
+        out.append((state, rel))
+    return out
+
+
+def _tracked(root, rel: str) -> bool:
+    return bool(run(root, "ls-tree", "--name-only", "HEAD", "--", rel, ok=(0, 128)).strip())
+
+
+def diff(root, rel: str) -> str:
+    if _tracked(root, rel):
+        text = run(root, "diff", "--no-ext-diff", "--no-textconv", "HEAD", "--", rel)
+    else:
+        path = Path(root) / rel
+        if path.is_symlink() or not path.is_file():
+            return ""
+        data = path.read_bytes()[:MAX_DIFF]
+        if b"\0" in data[:8192]:
+            return "(plik binarny)"
+        text = "\n".join("+" + line for line in data.decode("utf-8", "replace").splitlines())
+    return text[:MAX_DIFF]
+
+
+def commit(root, paths: list, message: str, hooks: bool = False) -> str:
+    if not message.strip():
+        raise GitError("wpisz opis commita")
+    if not paths:
+        raise GitError("zaznacz przynajmniej jeden plik")
+    run(root, "add", "-A", "--", *paths)
+    run(root, "commit", "-m", message.strip(), "--", *paths, hooks=hooks)
+    return run(root, "log", "-1", "--format=%h %s").strip()
+
+
+def discard(root, rel: str) -> str:
+    """Back to the last commit. What is lost is first copied to .grafit/backups."""
+    path = Path(root) / rel
+    saved = ""
+    if path.is_file() and not path.is_symlink():
+        folder = Path(root) / ".grafit" / "backups" / "git"
+        folder.mkdir(parents=True, exist_ok=True)
+        target = folder / ("%d-%s" % (int(time.time() * 1000), rel.replace("/", "__")))
+        shutil.copy2(path, target)
+        saved = target.relative_to(root).as_posix()
+    if _tracked(root, rel):
+        run(root, "checkout", "HEAD", "--", rel)
+    else:
+        run(root, "rm", "--cached", "--force", "--quiet", "--ignore-unmatch", "--", rel)
+        path.unlink(missing_ok=True)
+    return saved
+
+
+def history(root, count: int = 8) -> list:
+    return run(root, "log", "-%d" % count, "--format=%h  %s  (%cr)", "--", ".", ok=(0, 128)).splitlines()
+
+
+def init(root):
+    run(root, "init")
+    ignore = Path(root) / ".gitignore"
+    if not ignore.exists():
+        unity = (Path(root) / "ProjectSettings" / "ProjectVersion.txt").is_file()
+        ignore.write_text(("Library/\nTemp/\nObj/\nLogs/\nBuild/\nBuilds/\nUserSettings/\n" if unity else "")
+                          + ".grafit/\n", encoding="utf-8")
+
+
+def push(root, hooks: bool = False) -> str:
+    run(root, "push", hooks=hooks, timeout=120)
+    return "wysłano"

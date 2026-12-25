@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import (QSizePolicy, QApplication, QDialog, QFrame, QHBoxLa
 from . import market, plugins, sysinfo
 from .hubparts import Avatar, Grid, Readme, background, button, hub_card, label, scroller, strip
 from .modelhub import SIZE, NameLabel, Segmented, quant_of
+from . import keyring
 from .runpanel import RunPanel
 from .rows import Combo, Switch
 
@@ -675,7 +676,7 @@ class PluginPage(QDialog):
         have = {p["id"]: p for p in market.installed()}
         info = entry or have.get(pid) or {}
         found = self.details.get(pid)
-        usable = bool(found and any(found.get(k) for k in ("commands", "skills", "mcp", "hooks")))
+        usable = bool(found and any(found.get(k) for k in ("commands", "skills", "agents", "mcp", "hooks")))
         self.d_run.show_for(pid if pid in have else "")
         parts = [info.get("description", "")]
         self.d_url = (found or {}).get("url", "")
@@ -685,8 +686,9 @@ class PluginPage(QDialog):
             parts.append("**Nie udało się pobrać zawartości:** %s" % found["error"])
         else:
             for title, key, mark in (("Komendy (wpisujesz w czacie)", "commands", "/"),
-                                     ("Umiejętności (model sięga po nie sam)", "skills", "")):
-                if found[key]:
+                                     ("Umiejętności (model sięga po nie sam)", "skills", ""),
+                                     ("Agenci (pomocnicy, którzy tylko czytają projekt)", "agents", "")):
+                if found.get(key):
                     parts.append("### %s: %d" % (title, len(found[key])))
                     parts.append("\n".join("- **%s%s** – %s" % (mark, n, " ".join(d.split()))
                                            for n, d in found[key]))
@@ -783,7 +785,9 @@ class PluginPage(QDialog):
     def remove(self, pid: str):
         market.remove_plugin(pid)
         self.win.cfg.data.get("plugin_run", {}).pop(pid, None)
-        self.win.cfg.data.get("plugin_env", {}).pop(pid, None)
+        keyring.forget(self.win.cfg, pid)
+        self.win.cfg.data.get("mcp_tools", {}).pop(pid, None)
+        self.win.cfg.data.get("mcp_off", {}).pop(pid, None)
         self.win.cfg.save()
         self.win.mcp_reset()
         self.note.pop(pid, None)
@@ -842,6 +846,8 @@ class PluginPage(QDialog):
 
 def _parts(meta: dict) -> str:
     text = "komendy: %d, umiejętności: %d" % (meta.get("commands", 0), meta.get("skills", 0))
+    if meta.get("agents"):
+        text += ", agenci: %d" % meta["agents"]
     if meta.get("mcp"):
         text += ", serwery MCP: %d" % len(meta["mcp"])
     if meta.get("hooks"):
