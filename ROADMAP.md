@@ -58,3 +58,5 @@
       błędy z trybu Play, instrukcja w aplikacji, kopia zapasowa
 - [x] 0.19.0: karta „Nowa wersja / Co nowego”, tryb planu, punkty przywracania, indeks kodu, terminal,
       dyktowanie, interfejs po angielsku, dokumentacja w `docs/`
+- [x] 0.19.1: strona Testy (53 testy z promptami), sprawdzanie programów, raport błędu
+- [ ] Duży test na prawdziwym modelu i poprawki z raportu

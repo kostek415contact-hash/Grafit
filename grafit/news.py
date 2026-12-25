@@ -7,10 +7,11 @@ from PyQt6.QtWidgets import QDialog, QFrame, QHBoxLayout, QTextBrowser, QVBoxLay
 
 from .hubparts import button, label
 from .updater import APP_ROOT, newer
-from .i18n import tr
+from .i18n import LANG, tr
 
 VERSION = re.compile(r"^## +(\d+(?:\.\d+)*)\s*$")
 SHOWN = 6
+FILE = "CHANGELOG.en.md" if LANG == "en" else "CHANGELOG.md"
 
 
 def parse(text: str) -> list:
@@ -34,7 +35,7 @@ def between(text: str, after: str, upto: str) -> list:
 def local() -> str:
     """The changelog that came with this copy of the app."""
     try:
-        return (APP_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        return (APP_ROOT / FILE).read_text(encoding="utf-8")
     except (OSError, UnicodeError):
         return ""
 

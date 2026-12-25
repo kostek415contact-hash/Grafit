@@ -54,6 +54,7 @@ from . import voice
 from .voice_page import VoicePage
 from .backup_page import BackupPage
 from .help_page import HelpPage
+from .testing_page import TestingPage
 from .highlight import diff_line, lang_of
 from .i18n import tr
 
@@ -498,6 +499,7 @@ class MainWindow(QMainWindow):
         m.addWidget(self._nav(tr("Diagnostyka"), "chart", self.open_diagnostics))
         m.addWidget(self._nav(tr("Punkty przywracania"), "logs", self.open_restore))
         m.addWidget(self._nav(tr("Co nowego"), "logs", self.open_news))
+        m.addWidget(self._nav(tr("Testy"), "logs", self.open_testing))
         m.addWidget(self._nav(tr("Dyktowanie"), "mic", self.open_voice))
         m.addWidget(self._nav(tr("Kopia zapasowa"), "logs", self.open_backup))
         m.addWidget(self._nav(tr("Instrukcja  (F1)"), "logs", self.open_help))
@@ -1813,6 +1815,9 @@ class MainWindow(QMainWindow):
                 self.input.setFocus()
                 self.lbl_stats.setText(tr("Sprawdź tekst i wyślij."))
         background(self, done, voice.transcribe, path, voice.model(conf.get("model", "")), conf.get("language", "pl"))
+
+    def open_testing(self):
+        self.show_page(tr("Testy"), TestingPage(self))
 
     def open_help(self):
         self.show_page(tr("Instrukcja"), HelpPage(self))

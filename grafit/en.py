@@ -1,6 +1,100 @@
 """English texts of the interface. The key is the Polish text as written in the code."""
 
 EN = {
+    'Modele GGUF':
+        'GGUF models',
+    'RAM wolne %.1f z %.1f GB, dysk wolne %.0f GB':
+        'RAM free %.1f of %.1f GB, disk free %.0f GB',
+    'Pamięć i dysk':
+        'Memory and disk',
+    'Nie znaleziono. Wskaż go w Ustawieniach.':
+        'Not found. Set it in Settings.',
+    'W ustawieniach jest zła ścieżka, a znaleziony to: %s':
+        'The path in settings is wrong; found instead: %s',
+    'Jest, ale się nie uruchamia: %s':
+        'Present, but does not start: %s',
+    'Brak. Pobierz w Centrum modeli.':
+        'None. Download one in the Model hub.',
+    'znaleziono: %d':
+        'found: %d',
+    'nvidia-smi nie odpowiada (model będzie liczony inaczej lub wolniej)':
+        'nvidia-smi does not answer (the model will run differently or slower)',
+    'nie udało się odczytać':
+        'could not be read',
+    'strona Git':
+        'the Git page',
+    'piaskownica dla pluginów i propów':
+        'sandbox for plugins and props',
+    'portfel haseł':
+        'password wallet',
+    'tokeny pluginów':
+        'plugin tokens',
+    'propy 3D':
+        '3D props',
+    'działa':
+        'running',
+    'wskaż folder w Ustawieniach':
+        'set the folder in Settings',
+    'obrazy':
+        'images',
+    'podgląd makiet UI':
+        'UI mockup preview',
+    'nagrywanie':
+        'recording',
+    'mikrofon':
+        'microphone',
+    'dyktowanie':
+        'dictation',
+    'model mowy':
+        'speech model',
+    'Więcej → Dyktowanie → Pobierz':
+        'More → Dictation → Download',
+    'otwórz raz projekt w Unity':
+        'open the project in Unity once',
+    'błędy z Unity':
+        'errors from Unity',
+    'Sprawdzenie programów':
+        'Program check',
+    'Wyniki testów':
+        'Test results',
+    'Błędy aplikacji':
+        'Application errors',
+    'Log llama-server (ostatnie linie)':
+        'llama-server log (last lines)',
+    'Testy':
+        'Testing',
+    'Sprawdź wszystko':
+        'Check everything',
+    'Otwórz projekt testowy':
+        'Open the test project',
+    'Folder ~/Grafit-test. Istniejący nie jest zmieniany.':
+        'Folder ~/Grafit-test. An existing one is not changed.',
+    'Zapisz raport błędu':
+        'Save error report',
+    'Jeden plik z logami i wersjami, bez czatów, haseł i tokenów.':
+        'One file with logs and versions, without chats, passwords or tokens.',
+    'Co poszło nie tak? (opcjonalnie)':
+        'What went wrong? (optional)',
+    'Nie działa':
+        'Fails',
+    'Działa':
+        'Works',
+    'Brak pliku docs/testy.md.':
+        'docs/testy.md is missing.',
+    'Zrobione: %d z %d':
+        'Done: %d of %d',
+    'Kopiuj':
+        'Copy',
+    'Wstaw do czatu':
+        'Put in chat',
+    'Nie zapisano raportu: %s':
+        'Report not saved: %s',
+    'Raport zapisany: %s':
+        'Report saved: %s',
+    'Nie utworzono projektu testowego: %s':
+        'Test project not created: %s',
+    'Otwarty projekt testowy: %s':
+        'Test project opened: %s',
     'Przycisk <b>Plan</b>: model najpierw pisze plan i niczego nie zmienia. Pracę zaczyna po Twoim kliknięciu.':
         'The <b>Plan</b> button: the model first writes a plan and changes nothing. It starts work after you click.',
     '<b>Więcej → Punkty przywracania</b> cofa pliki do stanu sprzed wybranego polecenia.':

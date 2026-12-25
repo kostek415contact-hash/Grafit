@@ -8,7 +8,8 @@ Działa z dowolnymi projektami; ma dodatkowe zabezpieczenia dla Unity.
 - [Instrukcja po polsku](docs/instrukcja.md)
 - [English manual](docs/manual.en.md)
 - [Budowa aplikacji](docs/architektura.md)
-- [Lista zmian](CHANGELOG.md)
+- [Duży test z promptami](docs/testy.md)
+- [Lista zmian](CHANGELOG.md) · [in English](CHANGELOG.en.md)
 
 ## Instalacja z paczki RPM
 

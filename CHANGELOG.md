@@ -1,5 +1,12 @@
 # Zmiany w Grafit
 
+## 0.19.1
+- Więcej → Testy: lista testów z gotowymi promptami i osobnym projektem testowym
+- „Sprawdź wszystko”: czego brakuje i jak to doinstalować
+- „Zapisz raport błędu”: jeden plik bez haseł i czatów
+- Nieoczekiwany błąd nie zamyka już aplikacji, tylko trafia do dziennika
+- Lista zmian także po angielsku
+
 ## 0.19.0
 - Okienko „Nowa wersja” i „Co nowego” z listą zmian
 - Tryb planu: model najpierw pisze plan, a Ty go zatwierdzasz

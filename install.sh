@@ -8,6 +8,9 @@ mkdir -p "$app" "$HOME/.local/bin" "$HOME/.local/share/applications" "$HOME/.loc
 if [ "$src" != "$app" ]; then
   rm -rf "$app/grafit"
   cp -r "$src/grafit" "$app/"
+  rm -rf "$app/docs"
+  cp -r "$src/docs" "$app/"
+  cp "$src/CHANGELOG.md" "$src/CHANGELOG.en.md" "$app/"
   cp "$src/install.sh" "$src/README.md" "$src/ROADMAP.md" "$app/"
 fi
 cat > "$HOME/.local/bin/grafit" <<LAUNCH

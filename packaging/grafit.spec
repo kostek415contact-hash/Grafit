@@ -20,7 +20,7 @@ Natywna aplikacja do pracy z kodem i lokalnym modelem przez llama-server.
 mkdir -p %{buildroot}/usr/share/grafit/grafit %{buildroot}/usr/bin
 mkdir -p %{buildroot}/usr/share/applications %{buildroot}/usr/share/icons/hicolor/scalable/apps
 install -m 644 %{srcroot}/grafit/*.py %{buildroot}/usr/share/grafit/grafit/
-install -m 644 %{srcroot}/CHANGELOG.md %{buildroot}/usr/share/grafit/
+install -m 644 %{srcroot}/CHANGELOG.md %{srcroot}/CHANGELOG.en.md %{buildroot}/usr/share/grafit/
 mkdir -p %{buildroot}/usr/share/grafit/docs
 install -m 644 %{srcroot}/docs/*.md %{buildroot}/usr/share/grafit/docs/
 install -m 755 %{srcroot}/packaging/grafit %{buildroot}/usr/bin/grafit

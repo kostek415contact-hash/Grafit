@@ -14,12 +14,12 @@ from PyQt6.QtWidgets import QLabel, QPushButton, QVBoxLayout, QWidget
 from .rows import Switch
 from . import __version__
 from .paths import data_dir
-from .i18n import tr
+from .i18n import LANG, tr
 
 REPO = "kostek415contact-hash/Grafit"
 VERSION_URL = "https://raw.githubusercontent.com/%s/main/grafit/__init__.py" % REPO
 ZIP_URL = "https://github.com/%s/archive/refs/heads/main.zip" % REPO
-CHANGELOG_URL = "https://raw.githubusercontent.com/%s/main/CHANGELOG.md" % REPO
+CHANGELOG_URL = "https://raw.githubusercontent.com/%s/main/%s" % (REPO, "CHANGELOG.en.md" if LANG == "en" else "CHANGELOG.md")
 APP_ROOT = Path(__file__).resolve().parent.parent
 RPM_URL = "https://github.com/%s/releases/download/v{v}/grafit-{v}-1.noarch.rpm" % REPO
 
@@ -101,7 +101,8 @@ def install(zip_bytes: bytes, app_root: Path, backup_dir: Path) -> str:
                 continue
             if rel.startswith("/") or ".." in Path(rel).parts:
                 raise ValueError(tr("podejrzana ścieżka w archiwum: %s") % rel)
-            if rel.startswith("grafit/") or rel in ("install.sh", "README.md", "ROADMAP.md", "CHANGELOG.md", "pyproject.toml") \
+            if rel.startswith("grafit/") or rel in ("install.sh", "README.md", "ROADMAP.md", "CHANGELOG.md", "CHANGELOG.en.md",
+                                                      "pyproject.toml") \
                     or rel.startswith("docs/") and rel.endswith(".md"):
                 files[rel] = z.read(n)
     for rel, data in files.items():

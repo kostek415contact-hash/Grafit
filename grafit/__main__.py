@@ -1,14 +1,32 @@
 import sys
+import threading
+import time
+import traceback
 
 from PyQt6.QtWidgets import QApplication
 
-from . import theme
+from . import report, theme
 from .config import Config
 from .main_window import MainWindow
 from .sessions import SessionStore
 
 
+def log_error(kind, value, tb):
+    """An unexpected error is written down and the app keeps running (PyQt would otherwise end it)."""
+    text = "".join(traceback.format_exception(kind, value, tb))
+    sys.__stderr__.write(text) if sys.__stderr__ else None
+    try:
+        path = report.errors_path()
+        old = path.read_text(encoding="utf-8", errors="replace")[-100_000:] if path.exists() else ""
+        path.write_text(old + "--- %s\n%s" % (time.strftime("%Y-%m-%d %H:%M:%S"), report.scrub(text)),
+                        encoding="utf-8")
+    except OSError:
+        pass
+
+
 def main() -> int:
+    sys.excepthook = log_error
+    threading.excepthook = lambda a: log_error(a.exc_type, a.exc_value, a.exc_traceback)
     app = QApplication(sys.argv)
     app.setApplicationName("Grafit")
     app.setDesktopFileName("grafit")
