@@ -52,3 +52,35 @@ def test_the_prompt_names_no_particular_part():
     for name in ("ATmega", "CH340", "ESP32", "SANYOU", "555"):
         assert name not in pcb.PCB_PROMPT
     assert "kicad_pins" in pcb.PCB_PROMPT
+
+
+def test_nets_that_contradict_pin_names():
+    pins = {"1": ("GND", "power_in"), "2": ("IO5", "bidirectional"), "3": ("IO16", "bidirectional"),
+            "4": ("NC", "no_connect"), "5": ("UD+", "bidirectional"), "6": ("GND", "passive"),
+            "7": ("RXD0/GPIO3", "input"), "8": ("TXD", "output")}
+
+    class Lib:
+        def find(self, value, limit):
+            return [("ABC1234",)]
+
+        def info(self, entry):
+            return {"name": "ABC1234", "pins": pins}
+
+    comps = {"U1": {"value": "ABC1234", "pads": None}}
+    check = lambda net, *nodes: k.check_names(comps, {net: list(nodes)}, Lib())
+    assert "pin named IO5 is 2" in check("IO5", ("U1", "3"), ("J1", "1"))[0]
+    assert not check("IO5", ("U1", "2"), ("J1", "1"))
+    assert not check("LED_STATUS", ("U1", "3"), ("J1", "1"))
+    assert "NC" in check("TX_ESP", ("U1", "4"), ("J1", "1"))[0]
+    assert "swapped" in check("USB_D-", ("U1", "5"), ("J1", "1"))[0]
+    assert not check("RXD", ("U1", "8"), ("J1", "1"))           # a UART wire named from the other end
+    assert "ground pin 6" in check("GND", ("U1", "1"), ("U1", "3"))[0]
+    assert not check("GND", ("U1", "1"), ("U1", "6"))
+
+
+def test_two_ended_parts():
+    part = lambda fp: {"footprint": fp, "pads": ["1", "2"]}
+    comps = {"D1": part("LED_SMD:LED_0805"), "C1": part("Capacitor_SMD:C_0805")}
+    errors = pcb.check_two_pin(comps, {"D1.1": "A", "D1.2": "GND", "C1.2": "GND"}, set())
+    assert "backwards" in errors[0] and "pad 1" in errors[1]
+    assert not pcb.check_two_pin(comps, {"D1.1": "GND", "D1.2": "A", "C1.2": "GND"}, {"C1.1"})

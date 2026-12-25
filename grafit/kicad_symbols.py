@@ -134,20 +134,96 @@ def describe(part: str, dirs: list | None = None) -> str:
     return "\n".join(lines)
 
 
+def known(comp: dict, lib: Library) -> dict | None:
+    """The symbol of a part, only when its value names one closely enough to be sure."""
+    value = norm(comp["value"])
+    if len(value) < 5 or not re.search(r"\d", value) or not re.search(r"[a-z]", value):
+        return None
+    for e in lib.find(comp["value"], 3):
+        n = norm(e[0])
+        if n == value or (len(n) >= 5 and value.startswith(n)) or (n.startswith(value) and len(n) - len(value) <= 3) \
+                or ("x" in e[0] and re.match(n.replace("x", "."), value)) \
+                or (n.isdigit() and re.match(r"(?:cd|hef|hcf|mc1)%s" % n, value)):
+            return lib.info(e)
+    return None
+
+
+def _signals(name: str) -> set:
+    """The names one pin answers to: "RXD0/GPIO3" is RXD0 and IO3."""
+    name = re.sub(r"[~{}#]", "", name.upper())
+    return {re.sub(r"^GPIO(?=\d)", "IO", part) for part in name.split("/") if part}
+
+
+def _polarity(name: str) -> str:
+    """"+" or "-" for one wire of a data pair (USB_D+, UD-, DP, DM), else ""."""
+    found = re.search(r"D_?([+\-PMN])$", name.upper())
+    return "" if not found else "+" if found.group(1) in "+P" else "-"
+
+
+def check_names(comps: dict, nets: dict, lib: Library) -> list:
+    """Wiring that contradicts the pin names of the parts: the net says one signal, the pin is another."""
+    errors = []
+    infos = {}
+    for ref, comp in comps.items():
+        info = known(comp, lib)
+        pads = comp.get("pads")
+        if info and info["pins"] and (pads is None or set(info["pins"]) <= set(pads)):
+            infos[ref] = info
+    for net, nodes in nets.items():
+        wanted = _signals(net)
+        here = {}
+        for ref, pin in nodes:
+            if ref in infos and pin in infos[ref]["pins"]:
+                here.setdefault(ref, []).append((pin,) + tuple(infos[ref]["pins"][pin]))
+        for ref, found in here.items():
+            pins = infos[ref]["pins"]
+            for pin, name, kind in found:
+                if len(nodes) > 1 and (kind == "no_connect" or name.upper() == "NC"):
+                    errors.append("Net %s uses %s pin %s, which is not connected inside the part (NC)."
+                                  % (net, ref, pin))
+                sign, other = _polarity(net), _polarity(name)
+                if sign and other and sign != other:
+                    errors.append("Net %s uses %s pin %s (%s): the + and - wires of the pair are swapped."
+                                  % (net, ref, pin, name))
+            if re.match(r"[ADP]?GND$|VSS$", net.upper()):
+                # a ground pin of the part is left out while a signal pin sits on ground: numbers are off
+                ground = [p for p, (name, _k) in pins.items() if _signals(name) & {"GND", "VSS", net.upper()}]
+                used_here = {p for p, _n, _k in found}
+                left = [p for p in ground if p not in used_here]
+                odd = ["%s (%s)" % (p, name) for p, name, _k in found if p not in ground and name]
+                if left and odd:
+                    errors.append("Net %s uses %s pin %s, while its ground pin %s is left out. Call kicad_pins and "
+                                  "fix the pin numbers." % (net, ref, ", ".join(odd[:4]), ", ".join(left[:4])))
+                continue
+            if re.match(r"V[A-Z]{0,4}\d*$|\+?\d+V\d*$", net.upper()):
+                continue                                  # tying an input to a supply rail is normal
+            if kind_is_power(found) or any(_signals(name) & wanted for _p, name, _k in found):
+                continue
+            right = [p for p, (name, _k) in pins.items() if _signals(name) & wanted]
+            pin, name, _kind = found[0]
+            # a UART wire is often named from the other end: "RXD" on a TXD pin is right
+            crossed = {s.translate(str.maketrans("TR", "RT")) for s in wanted if re.match(r"[TR]XD?\d*$", s)}
+            if right and name and not crossed & _signals(name):
+                errors.append("Net %s uses %s pin %s, which is %s. The pin named %s is %s. Call kicad_pins and "
+                              "fix every pin number of %s." % (net, ref, pin, name, net, " or ".join(sorted(right[:4], key=int) if all(x.isdigit() for x in right) else right[:4]), ref))
+        for side in ("TX", "RX"):
+            ends = [ref for ref, found in here.items()
+                    if any(any(re.match(side + r"D?\d*$", s) for s in _signals(n)) for _p, n, _k in found)]
+            if len(ends) > 1:
+                errors.append("Net %s joins %s pins of %s: TX must go to RX." % (net, side, " and ".join(sorted(ends))))
+    return errors
+
+
+def kind_is_power(found: list) -> bool:
+    return all(kind.startswith("power") for _p, _n, kind in found)
+
+
 def check_pins(comp: dict, used: dict, lib: Library) -> list:
     """Power pins of a known part that are not wired, or a footprint of the wrong size. Only speaks when
     the value names a symbol closely enough to be sure."""
-    value = norm(comp["value"])
-    if len(value) < 5 or not re.search(r"\d", value) or not re.search(r"[a-z]", value):
+    info = known(comp, lib)
+    if not info:
         return []
-    found = [e for e in lib.find(comp["value"], 3)
-             if norm(e[0]) == value or (len(norm(e[0])) >= 5 and value.startswith(norm(e[0])))
-             or (norm(e[0]).startswith(value) and len(norm(e[0])) - len(value) <= 3)
-             or ("x" in e[0] and re.match(norm(e[0]).replace("x", "."), value))
-             or re.match(r"(?:cd|hef|hcf|mc1)%s" % norm(e[0]), value) and norm(e[0]).isdigit()]
-    if not found:
-        return []
-    info = lib.info(found[0])
     pins, ref = info["pins"], comp["ref"]
     if not pins:
         return []

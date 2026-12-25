@@ -1,5 +1,9 @@
 # Zmiany w Grafit
 
+## 0.19.14
+- PCB: Grafit porównuje schemat z nazwami pinów w bibliotekach KiCad i odrzuca oczywiste błędy: zły numer pinu, pin NC, zamienione D+/D-, masa nie na tym pinie, odwrócona dioda LED, element podłączony tylko jednym końcem
+- PCB: naprawiona niepołączona masa przy gniazdach, w których dwa pady leżą w tym samym miejscu (np. USB-C)
+
 ## 0.19.13
 - „Automatycznie” zatwierdza zmiany w plikach także po użyciu internetu; o internet pyta jak dotąd
 - Piny dowolnego układu model czyta z bibliotek KiCad na komputerze (zamiast pamiętać je lub szukać w sieci); tak samo sprawdzane jest zasilanie i obudowa

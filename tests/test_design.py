@@ -64,7 +64,7 @@ def test_pcb_flow_sends_errors_back_and_builds(env, monkeypatch, tmp_path):
     monkeypatch.setattr(pcb, "footprint_dirs", lambda: dirs)
     win.kind_box.setCurrentIndex(4)
     win.mode_box.setCurrentIndex(1)
-    wrong = json.dumps(design(nets={"A": ["R1.1", "R2.7"]}))
+    wrong = json.dumps(design(nets={"A": ["R1.1", "R2.7"]}, no_connect=["R1.2", "R2.2"]))
     H.script = [{"tool_calls": [{"name": "create_file", "arguments": {"path": "Tools/PCB/div.json", "content": wrong}}]},
                 {"text": ["gotowe"]},
                 {"tool_calls": [{"name": "edit_file", "arguments": {"path": "Tools/PCB/div.json", "old_str": '"R2.7"', "new_str": '"R2.1"'}}]},

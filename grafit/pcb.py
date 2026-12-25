@@ -107,6 +107,8 @@ def check(design: dict, dirs: list | None = None, symbols: list | None = None) -
         lib = kicad_symbols.library(symbols)
         for c in comps.values():
             errors += kicad_symbols.check_pins(c, used, lib)
+        errors += kicad_symbols.check_names(comps, nets, lib)
+    errors += check_two_pin(comps, used, no_connect)
     for ref, c in comps.items():
         free = [p for p in (c["pads"] or ()) if "%s.%s" % (ref, p) not in used and "%s.%s" % (ref, p) not in no_connect]
         if free:
@@ -119,6 +121,27 @@ def check(design: dict, dirs: list | None = None, symbols: list | None = None) -
     if not dirs:
         warnings.append("KiCad footprint libraries not found: footprints and pad numbers were NOT checked.")
     return errors, warnings, {"title": str(design.get("title", "")), "components": comps, "nets": nets}
+
+
+GROUND = re.compile(r"^(?:[ADP]?GND|VSS)(?:_|$)", re.I)
+
+
+def check_two_pin(comps: dict, used: dict, no_connect: set) -> list:
+    """Mistakes in parts with two ends that need no datasheet."""
+    errors = []
+    for ref, c in comps.items():
+        if not re.match(r"(?:Resistor|Capacitor|Inductor|LED|Diode)_", c["footprint"]) or \
+                c["pads"] is None or set(c["pads"]) != {"1", "2"}:
+            continue
+        a, b = used.get(ref + ".1"), used.get(ref + ".2")
+        free = [p for p, net in (("1", a), ("2", b)) if net is None and ref + "." + p not in no_connect]
+        if len(free) == 1:
+            errors.append("%s: only one end is wired, pad %s is in no net "
+                          "(if that is meant, list %s.%s in no_connect)." % (ref, free[0], ref, free[0]))
+        if c["footprint"].startswith("LED_") and b and GROUND.match(b) and a and not GROUND.match(a):
+            errors.append("%s is backwards: in KiCad pad 1 of an LED is the cathode and pad 2 the anode. "
+                          "Swap %s.1 and %s.2." % (ref, ref, ref))
+    return errors
 
 
 def _natural(s: str):

@@ -531,6 +531,19 @@ def build(job: dict, target: str) -> dict:
     by_node = {node: name for name, nodes in nets.items() for node in nodes}
     local = lambda b: (b[0] - origin[0], b[1] - origin[1], b[2] - origin[0], b[3] - origin[1])
 
+    # Some footprints draw one piece of copper as two pads (USB-C: A1 and B12 are the same spot). When only
+    # one of them is in a net, the other one is too; on its own it would fence its twin in.
+    for ref, fp in parts.items():
+        spots = {}
+        for pad in fp.Pads():
+            at_ = pad.GetPosition()
+            spots.setdefault((at_.x, at_.y), []).append(pad.GetNumber())
+        for numbers in spots.values():
+            net = next((by_node[ref, n] for n in numbers if (ref, n) in by_node), None)
+            if net:
+                for n in numbers:
+                    by_node.setdefault((ref, n), net)
+
     def areas_of():
         return [local(b) for fp in parts.values() for b in rule_areas(fp)]
 

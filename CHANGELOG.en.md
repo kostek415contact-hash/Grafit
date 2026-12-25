@@ -1,5 +1,9 @@
 # Grafit changes
 
+## 0.19.14
+- PCB: the design is compared with the pin names in the KiCad libraries and clear mistakes are refused: wrong pin number, NC pin, swapped D+/D-, ground on the wrong pin, backwards LED, a part wired at one end only
+- PCB: fixed unrouted ground at connectors that draw two pads on the same spot (e.g. USB-C)
+
 ## 0.19.13
 - “Automatic” approves file changes also after the internet was used; the internet is still asked about
 - The model reads the pins of any part from the KiCad libraries on this computer (instead of remembering or searching); power pins and package are checked the same way

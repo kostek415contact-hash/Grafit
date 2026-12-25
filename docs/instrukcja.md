@@ -94,6 +94,8 @@ Internet jest domyślnie wyłączony. Po włączeniu wyszukiwanie i strony wymag
 
 ## PCB
 Tryb **PCB**: opisz układ. Grafit zapisze netlistę, listę części i szkic płytki (`pcb/nazwa/nazwa.kicad_pcb`)
+
+Zanim powstanie płytka, Grafit porównuje schemat z nazwami pinów w bibliotekach KiCad. Oczywiste błędy (np. sieć `IO5` na pinie `IO16`) wracają do modelu. To nie jest pełna weryfikacja: nie sprawdza, czy układ działa. Przed zamówieniem płytki sprawdź schemat sam.
 z częściami i ścieżkami. Sprawdź rozmieszczenie i DRC. Przy 230 V ścieżki prowadzisz sam.
 
 ## Obrazy
