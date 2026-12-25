@@ -43,6 +43,10 @@ Starą paczkę RPM można usunąć: `sudo dnf remove kod-lokalny`.
 - Obrazy: generowanie przez lokalne ComfyUI (SD 1.5 / SDXL lub własny workflow API); model językowy jest na ten czas usypiany, potem wraca.
 - Tryb „UI”: makieta HTML w `Tools/UI/` z podglądem w czacie (bez JavaScriptu i sieci; wymaga `python3-pyqt6-webengine`).
 - Tryb „PCB”: model opisuje układ w `Tools/PCB/*.json`; aplikacja sprawdza footprinty i pady w bibliotekach KiCad i zapisuje netlistę, BOM i tabelę połączeń w `pcb/`. To nie jest ERC/DRC ani kontrola bezpieczeństwa.
+- Internet (domyślnie wyłączony): wyszukiwanie i strony za zgodą lub z listy domen; adresy lokalne są blokowane, a po użyciu sieci nic nie zatwierdza się samo.
+- Model sieciowy (API zgodne z OpenAI) jako opcjonalny przełącznik.
+- Powiadomienia i zasobnik systemowy.
+- Komendy `/nazwa` z `.claude/commands` i skille z `.claude/skills` (projekt i katalog domowy); bez hooków i MCP.
 - Aktualizacje: Ustawienia → Aktualizacje (gałąź `main` tego repozytorium). Instalacja tylko po kliknięciu; przy instalacji z RPM aplikacja pobiera nową paczkę i pokazuje komendę.
 
 ## Uwaga o poleceniach testów

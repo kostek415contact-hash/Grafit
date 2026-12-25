@@ -263,6 +263,13 @@ class ToolsPanel(QWidget):
         self.comfy = QLineEdit(cfg.data.get("comfy_dir", ""))
         v.addWidget(PathField(self.comfy, directories=True))
         self.comfy.textChanged.connect(self._save)
+        self.notify = QCheckBox("Powiadomienia systemowe (długa odpowiedź, czekająca zgoda, gotowy obraz)")
+        self.notify.setChecked(bool(cfg.data.get("notify", True)))
+        self.tray = QCheckBox("Zamknięcie okna chowa Grafit do zasobnika (model zostaje w pamięci)")
+        self.tray.setChecked(bool(cfg.data.get("close_to_tray")))
+        for box in (self.notify, self.tray):
+            v.addWidget(box)
+            box.toggled.connect(self._save)
         self._show()
 
     def _show(self):
@@ -272,5 +279,79 @@ class ToolsPanel(QWidget):
     def _save(self, *_):
         self.cfg.data["blender"] = self.blender.text().strip()
         self.cfg.data["comfy_dir"] = self.comfy.text().strip()
+        self.cfg.data["notify"] = self.notify.isChecked()
+        self.cfg.data["close_to_tray"] = self.tray.isChecked()
         self.cfg.save()
         self._show()
+
+
+class InternetPanel(QWidget):
+    """Settings: web access for the model (saved immediately)."""
+
+    def __init__(self, cfg):
+        super().__init__()
+        self.cfg, web = cfg, cfg.data["web"]
+        v = QVBoxLayout(self)
+        v.setAlignment(Qt.AlignmentFlag.AlignTop)
+        v.addWidget(QLabel("Dostęp modelu do internetu"))
+        self.mode = QComboBox()
+        for label, value in (("Wyłączony", "off"), ("Pytaj o każde zapytanie", "ask"),
+                             ("Tylko dozwolone domeny (bez pytania)", "allowed")):
+            self.mode.addItem(label, value)
+        self.mode.setCurrentIndex(max(0, self.mode.findData(web.get("mode"))))
+        v.addWidget(self.mode)
+        v.addWidget(QLabel("Dozwolone domeny (po przecinku)"))
+        self.allowed = QLineEdit(", ".join(web.get("allowed", [])))
+        self.allowed.setPlaceholderText("docs.python.org, docs.unity3d.com, github.com")
+        v.addWidget(self.allowed)
+        v.addWidget(QLabel("Własny SearXNG (puste = DuckDuckGo)"))
+        self.searx = QLineEdit(web.get("searx", ""))
+        self.searx.setPlaceholderText("http://127.0.0.1:8888")
+        v.addWidget(self.searx)
+        info = QLabel("Zapytania i adresy opuszczają komputer. Po skorzystaniu z sieci w czacie zmiany w plikach "
+                      "i testy zawsze wymagają Twojej zgody.")
+        info.setWordWrap(True)
+        v.addWidget(info)
+        self.mode.currentIndexChanged.connect(self._save)
+        self.allowed.textChanged.connect(self._save)
+        self.searx.textChanged.connect(self._save)
+
+    def _save(self, *_):
+        self.cfg.data["web"] = {"mode": self.mode.currentData(), "searx": self.searx.text().strip(),
+                                "allowed": [d.strip() for d in self.allowed.text().split(",") if d.strip()]}
+        self.cfg.save()
+
+
+class RemotePanel(QWidget):
+    """Settings: optional OpenAI-compatible network model (saved immediately)."""
+
+    def __init__(self, cfg):
+        super().__init__()
+        self.cfg, r = cfg, cfg.data["remote"]
+        form = QFormLayout(self)
+        form.setFormAlignment(Qt.AlignmentFlag.AlignTop)
+        self.url = QLineEdit(r.get("url", ""))
+        self.url.setPlaceholderText("https://…/v1")
+        self.model = QLineEdit(r.get("model", ""))
+        self.key = QLineEdit(r.get("key", ""))
+        self.key.setEchoMode(QLineEdit.EchoMode.Password)
+        self.context = QSpinBox()
+        self.context.setRange(2048, 2_000_000)
+        self.context.setSingleStep(1024)
+        self.context.setValue(int(r.get("context", 32768)))
+        for label, w in (("Adres API", self.url), ("Nazwa modelu", self.model), ("Klucz API", self.key),
+                         ("Kontekst (tokeny)", self.context)):
+            form.addRow(label, w)
+        info = QLabel("Przełącznik „Lokalny / Sieciowy” pojawi się przy polu czatu. W trybie sieciowym treść czatu "
+                      "i czytane pliki są wysyłane na ten serwer. Klucz zapisuje się w pliku konfiguracji "
+                      "(dostęp tylko dla Twojego konta), bez szyfrowania.")
+        info.setWordWrap(True)
+        form.addRow(info)
+        for w in (self.url, self.model, self.key):
+            w.textChanged.connect(self._save)
+        self.context.valueChanged.connect(self._save)
+
+    def _save(self, *_):
+        self.cfg.data["remote"] = {"url": self.url.text().strip(), "model": self.model.text().strip(),
+                                   "key": self.key.text().strip(), "context": self.context.value()}
+        self.cfg.save()

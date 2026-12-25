@@ -11,12 +11,13 @@ from PyQt6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QListWidget
                              QMainWindow, QPlainTextEdit, QPushButton, QSplitter,
                              QStackedWidget, QTextBrowser, QVBoxLayout, QWidget)
 
-from . import (__version__, attach, budget, comfy, diagnostics, discovery, docs, engine, pcb, props, tasks, uimode,
-               updater)
+from . import (__version__, attach, budget, comfy, diagnostics, discovery, docs, engine, pcb, plugins, props, remote,
+               tasks, uimode, updater, web)
 from . import server as srv
 from .client import StreamWorker
 from .diag_page import DiagnosticsPage
 from .images_page import ImagesPage
+from .notify import Tray
 from .icons import icon
 from .paths import data_dir
 from .runner import CommandRunner
@@ -100,6 +101,12 @@ class MainWindow(QMainWindow):
         self.wake_after_image = False
         self.image_timer = QTimer(self, interval=1000)
         self.image_timer.timeout.connect(self._image_wait_comfy)
+        self.web_call = None         # (call, args) waiting for permission or for the answer
+        self.web_worker = None
+        self.web_count = 0
+        self.remote_ok = False       # the user confirmed sending data to the network model
+        self.quitting = False
+        self.tray = None
         self.design = ""             # PCB or UI file changed in this run
         self.prop_script = ""        # prop script changed in this run, waiting to be built
         self.summary_worker = None
@@ -280,6 +287,10 @@ class MainWindow(QMainWindow):
         self.kind_box = QComboBox(objectName="chip")
         self.kind_box.addItems(["Tryb: kod", "Tryb: prop 3D", "Tryb: UI", "Tryb: PCB"])
         row.addWidget(self.kind_box)
+        self.where_box = QComboBox(objectName="chip")
+        self.where_box.addItems(["Lokalny", "Sieciowy"])
+        self.where_box.activated.connect(self._where_picked)
+        row.addWidget(self.where_box)
         row.addStretch(1)
         for w in (self.btn_model, self.profile_box, self.btn_stop, self.btn_cont, self.btn_send):
             row.addWidget(w)
@@ -290,6 +301,9 @@ class MainWindow(QMainWindow):
         self.btn_project.setIcon(icon("folder", "#9a9a9a"))
         self.btn_project.clicked.connect(self.open_project_dialog)
         chips.addWidget(self.btn_project)
+        self.btn_web = QPushButton("", objectName="chip")
+        self.btn_web.clicked.connect(self.open_settings)
+        chips.addWidget(self.btn_web)
         chips.addStretch(1)
         col.addLayout(chips)
         wrap = QHBoxLayout()
@@ -360,11 +374,26 @@ class MainWindow(QMainWindow):
     @property
     def busy(self) -> bool:
         return bool(self.worker or self.pending or self.tool_queue or self.awaiting or self.runner.running
-                    or self.slot_worker or self.bench_worker or self.summary_worker or self.image_job)
+                    or self.slot_worker or self.bench_worker or self.summary_worker or self.image_job
+                    or self.web_call)
 
     @property
     def auto_edits(self) -> bool:
-        return self.mode_box.currentIndex() == 1
+        return self.mode_box.currentIndex() == 1 and not self.web_tainted
+
+    @property
+    def may_run_unasked(self) -> bool:
+        """Tests may start by themselves only if the user reviews every edit and no web text is involved."""
+        return self.mode_box.currentIndex() == 0 and not self.web_tainted
+
+    @property
+    def web_tainted(self) -> bool:
+        """Web text is in this chat: it may try to steer the model, so nothing is auto-approved."""
+        return bool(self.session and self.session.data.get("web"))
+
+    @property
+    def use_remote(self) -> bool:
+        return self.where_box.currentIndex() == 1
 
     def profile(self) -> dict:
         return self.cfg.active_profile()
@@ -462,6 +491,7 @@ class MainWindow(QMainWindow):
         page, self.page, self.page_widget = self.page, None, None
         self.pages.setCurrentIndex(0)
         self.pages.removeWidget(page)
+        self._update_option_chips()
         page.deleteLater()
         self.changes.setVisible(bool(self.edits))
 
@@ -556,6 +586,7 @@ class MainWindow(QMainWindow):
         if paths:
             self.last_image = paths[0]
             self._image_note("Zapisano: %s" % paths[0])
+            self._notify("Obraz gotowy.")
         else:
             self._image_note("Nie wygenerowano: %s" % error)
         if self.wake_after_image and self.hibernated is not None and self.server.state in (srv.STOPPED, srv.ERROR):
@@ -737,6 +768,37 @@ class MainWindow(QMainWindow):
         self.profile_box.setCurrentIndex(self.cfg.active_index)
         self.profile_box.blockSignals(False)
         self._update_model_chip()
+        self._update_option_chips()
+
+    def _update_option_chips(self):
+        mode = self.cfg.data["web"].get("mode", "off")
+        self.btn_web.setText("Internet: %s" % {"ask": "pytaj", "allowed": "dozwolone domeny"}.get(mode, "wyłączony"))
+        r = self.cfg.data["remote"]
+        configured = bool(r.get("url") and r.get("model"))
+        self.where_box.setVisible(configured)
+        if not configured:
+            self.where_box.setCurrentIndex(0)
+
+    def _where_picked(self, index):
+        if index != 1:
+            self.lbl_stats.setText("Model lokalny.")
+            return
+        self.where_box.setCurrentIndex(0)
+
+        def yes(_):
+            self.remote_ok = True
+            self.where_box.setCurrentIndex(1)
+            self.lbl_stats.setText("Model sieciowy: czat i czytane pliki idą na zewnętrzny serwer.")
+        try:
+            e = remote.endpoint(self.cfg.data["remote"])
+        except ValueError as ex:
+            self.lbl_stats.setText(str(ex))
+            return
+        if self.remote_ok:
+            yes(False)
+        else:
+            self.ask.ask("Wysyłać czat i treść czytanych plików na %s (model %s)?" % (e["host"], e["model"]),
+                         [("Tak, użyj sieciowego", yes), ("Zostań przy lokalnym", lambda _: None)])
 
     def _update_model_chip(self):
         path = self.profile().get("model_path", "")
@@ -958,7 +1020,10 @@ class MainWindow(QMainWindow):
         if self.session.has_partial:
             self.session.finish()
         self.session.repair()
-        full, files = attach.expand(text, self.project)
+        prompt, command = plugins.expand(text, plugins.commands(self._proj_key() or None))
+        full, files = attach.expand(prompt, self.project)
+        if command:
+            files = ["komenda /%s" % command] + files
         self.session.add_user(text, full, files)
         self.task_no += 1
         compact_first = self._needs_compaction()
@@ -968,6 +1033,7 @@ class MainWindow(QMainWindow):
         self.steps, self.recent_calls, self.cancel_run = 0, [], False
         self.fix_rounds = 0
         self.prop_script = self.design = ""
+        self.web_count = 0
         self._save_now()
         self._refresh_sessions(self.session.id)
         if compact_first:
@@ -991,6 +1057,11 @@ class MainWindow(QMainWindow):
         return q if len(q) <= 80 else None
 
     def _mention_update(self):
+        typed = self.input.toPlainText()
+        if typed.startswith("/") and not any(c.isspace() for c in typed):
+            names = sorted(plugins.commands(self._proj_key() or None))
+            self.mentions.show_matches(["/" + n for n in names if n.lower().startswith(typed[1:].lower())][:8])
+            return
         q = self._mention_prefix()
         if q is None or not self.project:
             self.file_cache = None
@@ -1001,6 +1072,12 @@ class MainWindow(QMainWindow):
         self.mentions.show_matches(attach.match(self.file_cache, q))
 
     def _insert_mention(self, rel):
+        if rel.startswith("/") and self.input.toPlainText().startswith("/"):
+            self.input.setPlainText(rel + " ")
+            self.input.moveCursor(self.input.textCursor().MoveOperation.End)
+            self.mentions.hide()
+            self.input.setFocus()
+            return
         q = self._mention_prefix()
         if q is None:
             return
@@ -1018,7 +1095,7 @@ class MainWindow(QMainWindow):
 
     def _needs_compaction(self) -> bool:
         n = self._ctx_size()
-        return bool(self.cfg.data["compact_mode"] == "auto" and self.server.state == srv.READY and n
+        return bool(not self.use_remote and self.cfg.data["compact_mode"] == "auto" and self.server.state == srv.READY and n
                     and self.ctx_used * 100 >= n * self.cfg.data["compact_at"] and self.session.compact_point())
 
     def compact(self, then=None):
@@ -1072,6 +1149,9 @@ class MainWindow(QMainWindow):
         self._begin("continue")
 
     def _begin(self, mode):
+        if self.use_remote:
+            self._start_worker("chat")
+            return
         st = self.server.state
         if st == srv.READY:
             self._start_worker(mode)
@@ -1104,20 +1184,41 @@ class MainWindow(QMainWindow):
             if self.project.rules.get("docs"):
                 parts.append("After finishing a task, update ROADMAP.md with edit_file. "
                              "API_SUMMARY.md is updated automatically; never edit it.")
+        found = plugins.skills(self._proj_key() or None)
+        if found:
+            parts.append("Skills you can load with use_skill(name):\n" +
+                         "\n".join("- %s: %s" % (n, s["description"]) for n, s in sorted(found.items())))
         return "\n\n".join(x for x in parts if x)
 
     def _start_worker(self, mode):
         p = self.profile()
-        n_ctx = self.server.n_ctx or p.get("ctx", 0)
+        far = None
+        if self.use_remote:
+            try:
+                far = remote.endpoint(self.cfg.data["remote"])
+            except ValueError as e:
+                self.session.drop_empty_partial()
+                self._save_now()
+                self.lbl_stats.setText(str(e))
+                self._update_buttons()
+                return
+        n_ctx = int(self.cfg.data["remote"].get("context", 32768)) if far else (self.server.n_ctx or p.get("ctx", 0))
         # about 3 characters per token; leave room for the prompt, tool schemas and the answer
         sp = self._system_prompt()
         msgs = self.session.api_messages(max(2000, int(n_ctx * 0.7 * 3) - len(sp)) if n_ctx else 0)
         if sp:
             msgs = [{"role": "system", "content": sp}] + msgs
         partial = self.session.partial_text() if mode == "continue" else ""
-        tools = self.toolbox.schemas() if (self.toolbox and mode == "chat") else None
+        tools = None
+        if mode == "chat":
+            tools = list(self.toolbox.schemas()) if self.toolbox else []
+            if self.cfg.data["web"].get("mode", "off") != "off":
+                tools += web.SCHEMAS
+            if plugins.skills(self._proj_key() or None):
+                tools.append(plugins.SKILL_SCHEMA)
+            tools = tools or None
         self.chunks, self.t_start = 0, time.monotonic()
-        w = StreamWorker(p["host"], p["port"], mode, msgs, partial, copy.deepcopy(p), self, tools)
+        w = StreamWorker(p["host"], p["port"], mode, msgs, partial, copy.deepcopy(p), self, tools, far)
         w.chunk.connect(self.on_chunk)
         w.done.connect(self.on_done)
         w.failed.connect(self.on_failed)
@@ -1145,7 +1246,7 @@ class MainWindow(QMainWindow):
             self.stats.add(answers=0 if calls else 1, tokens=info["tokens"],
                            seconds=max(0.0, time.monotonic() - self.t_start))
         self.ctx_used = info.get("ctx_used") or self.ctx_used
-        if info.get("tps") and not info["stopped"] and self.launched:
+        if info.get("tps") and not info["stopped"] and self.launched and not self.use_remote:
             self.cfg.remember_model(self.launched, info["tps"], time.strftime("%Y-%m-%d"))
             self.cfg.save()
         self._update_ctx()
@@ -1176,6 +1277,8 @@ class MainWindow(QMainWindow):
         self.render()
         self._update_buttons()
         self._refresh_tasks()
+        if not info["stopped"] and time.monotonic() - self.t_start > 20:
+            self._notify("Odpowiedź gotowa.")
         if not info["stopped"] and info["finish"] != "length":
             if self.design:
                 self._offer_design()
@@ -1208,6 +1311,8 @@ class MainWindow(QMainWindow):
         self.tool_queue.clear()
         if self.awaiting:
             self._decide(False, "Interrupted by the user.", "przerwano")
+        if self.web_call:
+            self._web_finish("Error: cancelled by the user.", "anulowano")
         if self.worker:
             self.worker.stop()
         elif self.session:
@@ -1246,7 +1351,18 @@ class MainWindow(QMainWindow):
                 self._tool_result(call, "Error: you already made this exact call. Change your approach "
                                         "or answer with what you know.", "powtórzone wywołanie")
                 continue
+            if name in web.NAMES:
+                if self._web_start(call, name, args):
+                    return
+                continue
+            if name == "use_skill":
+                found = plugins.skills(self._proj_key() or None).get(str(args.get("name", "")))
+                self._tool_result(call, found["body"][:8000] if found else "Error: no such skill.",
+                                  "wczytano" if found else "błąd")
+                continue
             try:
+                if self.toolbox is None:
+                    raise ToolError("No project is open.")
                 res = self.toolbox.execute(name, args)
             except ToolError as e:
                 blocked = str(e).startswith("BLOCKED") or "protected file" in str(e) or "read-only" in str(e)
@@ -1266,6 +1382,7 @@ class MainWindow(QMainWindow):
                 else:
                     self.awaiting = (call, res)
                     self.lbl_stats.setText("Czeka na Twoją decyzję: zmiana w prawym panelu.")
+                    self._notify("Zmiana w pliku czeka na Twoją decyzję.")
                     self._update_edit_buttons()
                     self.render()
                     return
@@ -1273,6 +1390,78 @@ class MainWindow(QMainWindow):
                 self._tool_result(call, res.text, res.ui)
         if not self.tool_queue and not self.awaiting:
             self._finish_tools()
+
+    # ---------- internet (permission first)
+    def _web_start(self, call, name, args) -> bool:
+        """True if the loop has to wait; False if the call was already answered."""
+        cfg = self.cfg.data["web"]
+        mode = cfg.get("mode", "off")
+        try:
+            if mode == "off":
+                raise ToolError("Internet access is turned off by the user.")
+            self.web_count += 1
+            if self.web_count > web.MAX_PER_REQUEST:
+                raise ToolError("Too many web requests for one task; answer with what you have.")
+            url, host = web.target(name, args, cfg.get("searx", ""))
+        except ToolError as e:
+            self._tool_result(call, "Error: %s" % e, "odmowa")
+            return False
+        self.web_call = (call, args)
+        listed = web.host_allowed(host, cfg.get("allowed", []))
+        if mode == "allowed":
+            if listed or name == "web_search":
+                self._web_run()
+                return True
+            self.web_call = None
+            self._tool_result(call, "Error: %s is not on the user's list of allowed domains." % host, "domena zabroniona")
+            return False
+        if listed:
+            self._web_run()
+            return True
+
+        def always(_):
+            if host not in cfg.setdefault("allowed", []):
+                cfg["allowed"].append(host)
+                self.cfg.save()
+            self._web_run()
+        what = "Wyszukać: „%s”" % args.get("query") if name == "web_search" else "Otworzyć stronę:\n%s" % url
+        self.ask.ask("Model prosi o dostęp do internetu (%s).\n%s" % (host, what),
+                     [("Zezwól raz", lambda _: self._web_run()), ("Zawsze dla tej domeny", always),
+                      ("Odmów", lambda _: self._web_finish("Error: the user refused this request.", "odmówiono"))])
+        self._notify("Model czeka na zgodę na dostęp do internetu.")
+        self.render()
+        self._update_buttons()
+        return True
+
+    def _web_run(self):
+        if not self.web_call:
+            return
+        call, args = self.web_call
+        w = web.WebWorker(call["function"]["name"], args, self.cfg.data["web"].get("searx", ""), self)
+        w.done.connect(self._web_done)
+        self.web_worker = w
+        w.start()
+        self.lbl_stats.setText("Internet: pobieram…")
+        self._update_buttons()
+
+    def _web_done(self, text, status, ok):
+        w, self.web_worker = self.web_worker, None
+        if w:
+            w.wait(3000)
+            w.deleteLater()
+        if ok and self.web_call:
+            self.session.data["web"] = True
+        self._web_finish(text, status)
+
+    def _web_finish(self, text, status):
+        if not self.web_call:
+            return
+        call, _ = self.web_call
+        self.web_call = None
+        self._tool_result(call, text, status)
+        self._save_now()
+        self._next_tool()
+        self._update_buttons()
 
     def _finish_tools(self):
         self.render()
@@ -1448,20 +1637,20 @@ class MainWindow(QMainWindow):
         cmds = self._commands()
         if not (self.run_changed and cmds):
             return
-        if self.auto_check in cmds and not self.auto_edits:
+        if self.auto_check in cmds and self.may_run_unasked:
             self._run_check(self.auto_check)
             return
         names = {"test": "Uruchom testy", "build": "Uruchom build"}
         actions = [(names[k], lambda always, kind=k: self._run_check(kind, always)) for k in ("test", "build") if k in cmds]
         actions.append(("Pomiń", lambda _: setattr(self, "run_changed", False)))
         text = "Kod się zmienił. Sprawdzić?\n" + "\n".join("%s: %s" % (k, v) for k, v in cmds.items())
-        self.ask.ask(text, actions, "" if self.auto_edits else "Nie pytaj ponownie w tym czacie")
+        self.ask.ask(text, actions, "Nie pytaj ponownie w tym czacie" if self.may_run_unasked else "")
 
     def _run_check(self, kind, always=False):
         cmd = self._commands().get(kind)
         if not cmd or self.busy:
             return
-        if always and not self.auto_edits:
+        if always and self.may_run_unasked:
             self.auto_check = kind
         self.run_changed, self.cancel_run = False, False
         self.checking = (kind, cmd)
@@ -1678,6 +1867,14 @@ class MainWindow(QMainWindow):
         self._save_now()
         self._begin("chat")
 
+    # ---------- notifications
+    def _notify(self, text):
+        if self.tray and self.cfg.data.get("notify", True) and not self.isActiveWindow():
+            self.tray.message(text)
+
+    def start_tray(self):
+        self.tray = Tray(self)
+
     # ---------- view
     def _link(self, url):
         s = url.toString()
@@ -1707,7 +1904,8 @@ class MainWindow(QMainWindow):
                                          and self.session.compact_point()))
         self.btn_send.setEnabled(not self.busy)
         self.btn_stop.setEnabled(self.busy)
-        self.btn_cont.setEnabled(not self.busy and bool(self.session and self.session.has_partial))
+        self.btn_cont.setEnabled(not self.busy and not self.use_remote
+                                 and bool(self.session and self.session.has_partial))
         self._update_edit_buttons()
 
     def _call_line(self, tc) -> str:
@@ -1793,6 +1991,12 @@ class MainWindow(QMainWindow):
 
     # ---------- lifecycle
     def closeEvent(self, e):
+        if self.cfg.data.get("close_to_tray") and self.tray and self.tray.icon and not self.quitting:
+            self.hide()
+            e.ignore()
+            return
+        if self.web_worker:
+            self.web_worker.wait(3000)
         self.cancel_run = True
         self.runner.kill()
         if self.worker:

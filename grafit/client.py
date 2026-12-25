@@ -57,7 +57,7 @@ class StreamWorker(QThread):
     done = pyqtSignal(dict)        # {"finish": str|None, "stopped": bool, "tokens": int, "tps": float}
     failed = pyqtSignal(str)
 
-    def __init__(self, host, port, mode, messages, partial, profile, parent=None, tools=None):
+    def __init__(self, host, port, mode, messages, partial, profile, parent=None, tools=None, endpoint=None):
         super().__init__(parent)
         self.host, self.port = host, port
         self.mode = mode              # "chat" | "continue"
@@ -65,6 +65,7 @@ class StreamWorker(QThread):
         self.partial = partial        # text to continue from (mode == "continue")
         self.profile = profile
         self.tools = tools
+        self.endpoint = endpoint      # network model (see remote.py); None = local llama-server
         self._stop = False
         self._conn = None
 
@@ -100,9 +101,19 @@ class StreamWorker(QThread):
             else:
                 path = "/v1/chat/completions"
                 body = chat_body(self.messages, self.profile, self.tools)
-            conn = http.client.HTTPConnection(self.host, self.port, timeout=None)
+            headers = {"Content-Type": "application/json"}
+            e = self.endpoint
+            if e:
+                body = {k: v for k, v in body.items()
+                        if k not in ("cache_prompt", "id_slot", "top_k", "min_p")}   # llama.cpp only
+                body["model"], path = e["model"], e["path"]
+                headers.update(e["headers"])
+                cls = http.client.HTTPSConnection if e["tls"] else http.client.HTTPConnection
+                conn = cls(e["host"], e["port"], timeout=600)
+            else:
+                conn = http.client.HTTPConnection(self.host, self.port, timeout=None)
             self._conn = conn
-            conn.request("POST", path, json.dumps(body), {"Content-Type": "application/json"})
+            conn.request("POST", path, json.dumps(body), headers)
             resp = conn.getresponse()
             if resp.status != 200:
                 raise RuntimeError("HTTP %d: %s" % (resp.status, resp.read(400).decode("utf-8", "replace")))

@@ -86,6 +86,10 @@ class Config:
             "blender": "",
             "comfy_dir": "",
             "image": {},
+            "web": {"mode": "off", "allowed": [], "searx": ""},
+            "remote": {"url": "", "key": "", "model": "", "context": 32768},
+            "notify": True,
+            "close_to_tray": False,
         }
         self.load()
 

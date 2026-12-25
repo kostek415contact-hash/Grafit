@@ -1,20 +1,15 @@
 # Roadmap – Grafit
 
 ## Teraz
-- [ ] Testy 0.12.0 z prawdziwym modelem (narzędzia, hibernacja, pomiar profilu)
+- [ ] Testy 0.13.0 z prawdziwym modelem (narzędzia, hibernacja, pomiar profilu)
 - [ ] Dopracowanie wyglądu według uwag ze zrzutów
 
 ## Następne
 
 
-### Etap 8 – reszta
-- [ ] Dostęp do internetu (wyszukiwanie i strony, za zgodą)
-- [ ] Powiadomienia systemowe i zasobnik
-- [ ] Przełącznik na model sieciowy
-- [ ] Pluginy w formacie Claude Code (komendy, skille)
-
 ### Po Etapie 7 – później
 - [ ] PCB: pełne ERC/DRC w KiCad
+- [ ] Pluginy: hooki i serwery MCP
 
 ### Etap 9 – zmiany ręczne
 - [ ] Poprawki i zmiany zgłaszane po testach (lista od autora)
@@ -31,3 +26,4 @@
 - [x] Etap 7 (część): propy 3D – skrypt Blendera w piaskownicy, FBX, podgląd, skrypt prefabów Unity
 - [x] Etap 7 (część): obrazy przez ComfyUI z usypianiem modelu
 - [x] Etap 7: tryby UI (makiety HTML z podglądem) i PCB (netlista KiCad, BOM, kontrola pinów)
+- [x] Etap 8: internet za zgodą, model sieciowy, powiadomienia i zasobnik, komendy i skille Claude Code (bez hooków i MCP)
