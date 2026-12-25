@@ -61,6 +61,25 @@ QMenu::item:selected { background: #333333; }
 #tasks { border: 1px solid #303030; border-radius: 14px; }
 QListWidget#sections { background: #212121; border-radius: 12px; padding: 6px; }
 QScrollArea { border: none; }
+#setcard, #setcard QWidget { background: #202020; }
+#setcard { border: 1px solid #333333; border-radius: 16px; }
+#setcard QLabel { background: transparent; }
+#setcard #setnav, #setcard #setnav QWidget { background: #252525; }
+#setcard #setnav { border-top-left-radius: 16px; border-bottom-left-radius: 16px; }
+#setcard #setnav QLineEdit { border-radius: 14px; padding: 6px 10px; background: #2f2f2f; border: none; }
+#setcard QListWidget#setlist::item { padding: 6px 8px; }
+#setcard QListWidget#setlist::item:selected { background: #2f3a46; }
+#setcard QListWidget#setlist::item:disabled { color: #7d7d7d; }
+#setcard QLabel#rowtitle { font-weight: 600; }
+#setcard QLineEdit, #setcard QPlainTextEdit, #setcard QSpinBox, #setcard QDoubleSpinBox,
+#setcard QComboBox { background: #2a2a2a; }
+#setcard QPushButton#primary { background: #6f8fb0; }
+#setcard QPushButton#iconbtn { background: transparent; }
+#moncard, #moncard QWidget { background: #222222; }
+#moncard { border: 1px solid #2e2e2e; border-radius: 16px; }
+#moncard QLabel { background: transparent; }
+#moncard QLabel#rowtitle { font-weight: 600; }
+QLabel#bignum { font-size: 24px; font-weight: 600; }
 QListWidget#mentions { background: #262626; border: 1px solid #353535; border-radius: 12px; padding: 4px; }
 QTreeView { background: #222222; border: 1px solid #353535; border-radius: 8px; }
 QLineEdit, QPlainTextEdit, QTextBrowser, QSpinBox, QDoubleSpinBox, QComboBox {

@@ -94,6 +94,7 @@ class StreamWorker(QThread):
         t_first = None
         calls = {}
         used = 0
+        t0, timings = time.monotonic(), {}
         try:
             path = "/v1/chat/completions"
             if self.mode == "continue":
@@ -148,6 +149,7 @@ class StreamWorker(QThread):
                         finish = ch["finish_reason"]
                 tm = obj.get("timings")
                 if tm:
+                    timings = tm
                     used = sum(int(tm.get(k) or 0) for k in ("prompt_n", "cache_n", "predicted_n")) or used
                 if tm and tm.get("predicted_per_second"):
                     tps = float(tm["predicted_per_second"])
@@ -157,7 +159,8 @@ class StreamWorker(QThread):
                            "function": {"name": e["name"], "arguments": e["arguments"]}}
                           for i, e in sorted(calls.items()) if e["name"]]
             self.done.emit({"finish": finish, "stopped": self._stop, "tokens": n, "tps": tps,
-                            "tool_calls": tool_calls, "ctx_used": used})
+                            "tool_calls": tool_calls, "ctx_used": used, "timings": timings,
+                            "first_token_s": t_first - t0 if t_first else 0.0})
         except Exception as e:  # noqa: BLE001 - report everything to the UI
             if self._stop:
                 self.done.emit({"finish": None, "stopped": True, "tokens": n, "tps": tps, "tool_calls": []})

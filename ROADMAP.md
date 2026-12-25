@@ -34,3 +34,5 @@
 - [x] 0.14.1: centrum modeli w kartach (ulubione, warianty), ponowne uruchomienie po aktualizacji
 - [x] 0.14.2: nowy układ okna (pasek boczny z projektami, pole czatu z przełącznikami), model wczytywany
       przez wybór z listy, panel z prawej: roadmapa, zmiany, podglądy
+- [x] 0.14.3: ustawienia w jednej karcie (grupy, wyszukiwarka, przełączniki), strona „Monitor” (model, procesor,
+      pamięć, karta graficzna, dysk i sieć, kontekst, ostatnie zapytania)

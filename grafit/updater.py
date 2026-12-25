@@ -9,8 +9,9 @@ import zipfile
 from pathlib import Path
 
 from PyQt6.QtCore import QThread, Qt, pyqtSignal
-from PyQt6.QtWidgets import QCheckBox, QLabel, QPushButton, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QLabel, QPushButton, QVBoxLayout, QWidget
 
+from .rows import Switch
 from . import __version__
 from .paths import data_dir
 
@@ -161,6 +162,7 @@ class UpdatePanel(QWidget):
         super().__init__()
         self.cfg = cfg
         v = QVBoxLayout(self)
+        v.setContentsMargins(0, 0, 0, 0)
         v.addWidget(QLabel("Zainstalowana wersja: %s" % __version__))
         v.addWidget(QLabel("Źródło: github.com/%s (gałąź main)" % REPO))
         self.status = QLabel("")
@@ -171,11 +173,11 @@ class UpdatePanel(QWidget):
         self.btn_install = QPushButton("Pobierz i zainstaluj", objectName="primary")
         self.btn_install.clicked.connect(self.run_install)
         self.btn_install.hide()
-        self.auto = QCheckBox("Sprawdzaj przy starcie (instalacja zawsze po kliknięciu)")
+        self.auto = Switch("Sprawdzaj przy starcie (instalacja zawsze po kliknięciu)")
         self.auto.setChecked(bool(cfg.data.get("check_updates", True)))
         self.auto.toggled.connect(self._auto)
         for w in (self.btn_check, self.btn_install, self.auto):
-            v.addWidget(w)
+            v.addWidget(w, 0, Qt.AlignmentFlag.AlignLeft)
         v.addStretch(1)
 
     def _auto(self, on):

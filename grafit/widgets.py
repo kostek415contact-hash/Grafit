@@ -6,6 +6,7 @@ from PyQt6.QtGui import QFileSystemModel
 from PyQt6.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QFrame, QSpinBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                              QPushButton, QScrollArea, QSizePolicy, QStackedWidget, QTreeView, QVBoxLayout, QWidget)
 
+from .rows import Form
 from .props import find_blender
 
 
@@ -220,8 +221,7 @@ class ContextPanel(QWidget):
     def __init__(self, cfg):
         super().__init__()
         self.cfg = cfg
-        form = QFormLayout(self)
-        form.setFormAlignment(Qt.AlignmentFlag.AlignTop)
+        form = Form(self)
         self.mode = QComboBox()
         self.mode.addItem("Automatycznie", "auto")
         self.mode.addItem("Tylko ręcznie (przycisk „Streść”)", "manual")
@@ -250,26 +250,16 @@ class ToolsPanel(QWidget):
     def __init__(self, cfg):
         super().__init__()
         self.cfg = cfg
-        v = QVBoxLayout(self)
-        v.setAlignment(Qt.AlignmentFlag.AlignTop)
-        v.addWidget(QLabel("Blender (puste = wykryj automatycznie)"))
+        v = Form(self)
         self.blender = QLineEdit(cfg.data.get("blender", ""))
-        v.addWidget(PathField(self.blender))
-        self.found = QLabel("")
+        v.addRow("Blender", PathField(self.blender), "Puste pole: wykryj automatycznie.")
+        self.found = QLabel("", objectName="muted")
         self.found.setWordWrap(True)
-        v.addWidget(self.found)
+        v.addRow(self.found)
         self.blender.textChanged.connect(self._save)
-        v.addWidget(QLabel("Folder ComfyUI (puste = ~/ComfyUI)"))
         self.comfy = QLineEdit(cfg.data.get("comfy_dir", ""))
-        v.addWidget(PathField(self.comfy, directories=True))
+        v.addRow("Folder ComfyUI", PathField(self.comfy, directories=True), "Puste pole: ~/ComfyUI.")
         self.comfy.textChanged.connect(self._save)
-        self.notify = QCheckBox("Powiadomienia systemowe (długa odpowiedź, czekająca zgoda, gotowy obraz)")
-        self.notify.setChecked(bool(cfg.data.get("notify", True)))
-        self.tray = QCheckBox("Zamknięcie okna chowa Grafit do zasobnika (model zostaje w pamięci)")
-        self.tray.setChecked(bool(cfg.data.get("close_to_tray")))
-        for box in (self.notify, self.tray):
-            v.addWidget(box)
-            box.toggled.connect(self._save)
         self._show()
 
     def _show(self):
@@ -279,8 +269,6 @@ class ToolsPanel(QWidget):
     def _save(self, *_):
         self.cfg.data["blender"] = self.blender.text().strip()
         self.cfg.data["comfy_dir"] = self.comfy.text().strip()
-        self.cfg.data["notify"] = self.notify.isChecked()
-        self.cfg.data["close_to_tray"] = self.tray.isChecked()
         self.cfg.save()
         self._show()
 
@@ -291,27 +279,23 @@ class InternetPanel(QWidget):
     def __init__(self, cfg):
         super().__init__()
         self.cfg, web = cfg, cfg.data["web"]
-        v = QVBoxLayout(self)
-        v.setAlignment(Qt.AlignmentFlag.AlignTop)
-        v.addWidget(QLabel("Dostęp modelu do internetu"))
+        v = Form(self)
         self.mode = QComboBox()
         for label, value in (("Wyłączony", "off"), ("Pytaj o każde zapytanie", "ask"),
                              ("Tylko dozwolone domeny (bez pytania)", "allowed")):
             self.mode.addItem(label, value)
         self.mode.setCurrentIndex(max(0, self.mode.findData(web.get("mode"))))
-        v.addWidget(self.mode)
-        v.addWidget(QLabel("Dozwolone domeny (po przecinku)"))
+        v.addRow("Dostęp do internetu", self.mode, "Czy model może szukać i czytać strony.")
         self.allowed = QLineEdit(", ".join(web.get("allowed", [])))
         self.allowed.setPlaceholderText("docs.python.org, docs.unity3d.com, github.com")
-        v.addWidget(self.allowed)
-        v.addWidget(QLabel("Własny SearXNG (puste = DuckDuckGo)"))
+        v.addRow("Dozwolone domeny", self.allowed, "Po przecinku.")
         self.searx = QLineEdit(web.get("searx", ""))
         self.searx.setPlaceholderText("http://127.0.0.1:8888")
-        v.addWidget(self.searx)
+        v.addRow("Własny SearXNG", self.searx, "Puste pole: DuckDuckGo.")
         info = QLabel("Zapytania i adresy opuszczają komputer. Po skorzystaniu z sieci w czacie zmiany w plikach "
                       "i testy zawsze wymagają Twojej zgody.")
         info.setWordWrap(True)
-        v.addWidget(info)
+        v.addRow(info)
         self.mode.currentIndexChanged.connect(self._save)
         self.allowed.textChanged.connect(self._save)
         self.searx.textChanged.connect(self._save)
@@ -328,8 +312,7 @@ class RemotePanel(QWidget):
     def __init__(self, cfg):
         super().__init__()
         self.cfg, r = cfg, cfg.data["remote"]
-        form = QFormLayout(self)
-        form.setFormAlignment(Qt.AlignmentFlag.AlignTop)
+        form = Form(self)
         self.url = QLineEdit(r.get("url", ""))
         self.url.setPlaceholderText("https://…/v1")
         self.model = QLineEdit(r.get("model", ""))

@@ -2,16 +2,17 @@
 import copy
 
 from PyQt6.QtCore import QThread, Qt, pyqtSignal
-from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
-                             QFormLayout, QHBoxLayout, QLabel, QLineEdit,
+from PyQt6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
+                             QFrame, QHBoxLayout, QLabel, QLineEdit,
                              QListWidget, QListWidgetItem, QPlainTextEdit, QSlider, QPushButton, QSpinBox, QVBoxLayout,
                              QWidget)
 
 from . import budget, discovery, estimate, gguf
 from .config import DEFAULT_PROFILE
 from .modelpage import MemoryPanel, SliderField
+from .rows import Form, SettingRow, SettingsNav, Switch
 from .updater import UpdatePanel
-from .widgets import ContextPanel, InternetPanel, PathField, RemotePanel, Sections, ToolsPanel
+from .widgets import ContextPanel, InternetPanel, PathField, RemotePanel, ToolsPanel
 from .sysinfo import ram_gb
 from .server import command_text
 
@@ -144,6 +145,24 @@ def describe_info(m: dict) -> str:
     return " · ".join(bits)
 
 
+# one line under the title of a setting
+HINTS = {
+    "temperature": "Im wyżej, tym bardziej różne odpowiedzi. Do kodu zwykle nisko.",
+    "top_p": "Model wybiera tylko spośród najbardziej prawdopodobnych słów.",
+    "top_k": "Ile najlepszych kandydatów bierze pod uwagę.",
+    "min_p": "Odrzuca słowa dużo mniej prawdopodobne od najlepszego.",
+    "max_tokens": "Najdłuższa pojedyncza odpowiedź.",
+    "seed": "Ta sama liczba daje powtarzalne odpowiedzi.",
+    "ctx": "Ile tekstu model pamięta naraz. Większy kontekst zajmuje więcej pamięci.",
+    "cache_k": "Mniejszy typ oszczędza VRAM.",
+    "cache_v": "Mniejszy typ oszczędza VRAM.",
+    "ngl": "Ile warstw trafia na kartę graficzną.",
+    "n_cpu_moe": "Eksperci modelu MoE liczeni na procesorze, gdy brakuje VRAM.",
+    "reasoning_budget": "Ile tokenów model może poświęcić na myślenie.",
+    "extra_args": "Dopisywane do komendy llama-server.",
+}
+
+
 class SettingsDialog(QDialog):
     def __init__(self, cfg, parent=None, measured=None):
         super().__init__(parent)
@@ -153,14 +172,15 @@ class SettingsDialog(QDialog):
         self.cfg = cfg
         self.mode = None            # "save" | "new"
         self.widgets = {}
-        tabs = self.sections = Sections()
+        tabs = self.sections = SettingsNav()
+        tabs.addGroup("Aplikacja")
 
         app_tab = QWidget()
-        f0 = QFormLayout(app_tab)
-        f0.setFormAlignment(Qt.AlignmentFlag.AlignTop)
+        f0 = Form(app_tab)
+        f0.setContentsMargins(0, 0, 0, 0)
         self.binary = QLineEdit(cfg.data["server_binary"])
-        f0.addRow("Plik llama-server", self._with_browse(self.binary, False))
-        f0.addRow(QLabel("Pełna ścieżka albo nazwa z PATH."))
+        f0.addRow("Plik llama-server", self._with_browse(self.binary, False),
+                  "Pełna ścieżka albo nazwa z PATH.")
         self.btn_detect = QPushButton("Wykryj automatycznie")
         self.btn_detect.clicked.connect(self._detect_binaries)
         self.detect_status = QLabel("")
@@ -170,11 +190,20 @@ class SettingsDialog(QDialog):
         f0.addRow(self.btn_detect, self.detect_status)
         f0.addRow(self.found)
         self.found.hide()
-        tabs.addTab(app_tab, "Aplikacja")
+        f0.addRow(QLabel("Działanie", objectName="group"))
+        self.notify = self._app_switch("notify", True)
+        f0.addRow("Powiadomienia systemowe", self.notify, "Długa odpowiedź, czekająca zgoda, gotowy obraz.")
+        self.tray = self._app_switch("close_to_tray", False)
+        f0.addRow("Zamykaj do zasobnika", self.tray,
+                  "Zamknięcie okna chowa Grafit, a model zostaje w pamięci.")
+        f0.addRow(QLabel("Aktualizacje", objectName="group"))
+        f0.addRow(UpdatePanel(cfg))
+        tabs.addTab(app_tab, "Ogólne", "settings", "Preferencje całej aplikacji.")
+        tabs.addGroup("Model")
 
         smp = QWidget()
-        f2 = QFormLayout(smp)
-        f2.setFormAlignment(Qt.AlignmentFlag.AlignTop)
+        f2 = Form(smp, {spec[1]: HINTS.get(spec[0], "") for spec in SAMPLING_FIELDS})
+        f2.setContentsMargins(0, 0, 0, 0)
         self.system_prompt = QPlainTextEdit()
         self.system_prompt.setFixedHeight(110)
         f2.addRow("Prompt systemowy", self.system_prompt)
@@ -183,11 +212,12 @@ class SettingsDialog(QDialog):
         b = QPushButton("Resetuj próbkowanie")
         b.clicked.connect(lambda: self._reset(SAMPLING_KEYS))
         f2.addRow(b)
-        tabs.addTab(smp, "Prompt i generowanie")
+        tabs.addTab(smp, "Prompt i generowanie", "new", "Jak model odpowiada w tym profilu.")
 
         load = QWidget()
-        f1 = QFormLayout(load)
-        f1.setFormAlignment(Qt.AlignmentFlag.AlignTop)
+        hints = {spec[1]: HINTS.get(spec[0], "") for spec in [CONTEXT_FIELD] + [x for _t, g in LOAD_GROUPS for x in g]}
+        f1 = Form(load, hints)
+        f1.setContentsMargins(0, 0, 0, 0)
         f1.addRow("Nazwa profilu", self._make(("name", "", "text", None)))
         f1.addRow("Plik modelu (GGUF)", self._make(("model_path", "", "file", None)))
         self.memory_note = QLabel("")
@@ -196,11 +226,11 @@ class SettingsDialog(QDialog):
         self.memory_panel = MemoryPanel()
         f1.addRow(self.memory_panel)
         f1.addRow(CONTEXT_FIELD[1], self._make(CONTEXT_FIELD))
-        self.advanced = QCheckBox("Ustawienia zaawansowane")
+        self.advanced = Switch("Ustawienia zaawansowane")
         self.advanced.setChecked(True)
         f1.addRow(self.advanced)
         adv = QWidget()
-        fa = QFormLayout(adv)
+        fa = Form(adv, hints)
         fa.setContentsMargins(0, 0, 0, 0)
         for title, specs in LOAD_GROUPS:
             fa.addRow(QLabel(title, objectName="group"))
@@ -210,21 +240,22 @@ class SettingsDialog(QDialog):
                     self._budget_rows(fa)
         f1.addRow(adv)
         self.advanced.toggled.connect(adv.setVisible)
-        f1.addRow(self._make(("remember", "", "bool", None)))
-        self.widgets["remember"].setText("Zawsze wczytuj ten model z tymi ustawieniami")
+        f1.addRow("Zapamiętaj dla tego modelu", self._make(("remember", "", "bool", None)),
+                  "Zawsze wczytuj ten model z tymi ustawieniami.")
         b = QPushButton("Resetuj wszystko")
         b.clicked.connect(lambda: self._reset([k for k in self.widgets if k not in ("name", "model_path")], True))
         f1.addRow(b)
-        tabs.addTab(load, "Wczytywanie modelu")
-        tabs.addTab(ContextPanel(cfg), "Kontekst")
-        tabs.addTab(ToolsPanel(cfg), "Narzędzia")
-        tabs.addTab(InternetPanel(cfg), "Internet")
-        tabs.addTab(RemotePanel(cfg), "Model sieciowy")
-        tabs.addTab(UpdatePanel(cfg), "Aktualizacje")
-
         self.preview = QPlainTextEdit()
         self.preview.setReadOnly(True)
-        self.preview.setMaximumHeight(80)
+        self.preview.setFixedHeight(90)
+        f1.addRow("Podgląd komendy serwera", self.preview)
+        tabs.addTab(load, "Wczytywanie modelu", "model", "Pamięć, szybkość i serwer dla tego profilu.")
+        tabs.addTab(ContextPanel(cfg), "Kontekst", "logs", "Co dzieje się, gdy czat robi się długi.")
+        tabs.addGroup("Agent i połączenia")
+        tabs.addTab(ToolsPanel(cfg), "Narzędzia", "folder", "Programy, z których korzysta Grafit.")
+        tabs.addTab(InternetPanel(cfg), "Internet", "search", "Dostęp modelu do sieci.")
+        tabs.addTab(RemotePanel(cfg), "Model sieciowy", "panel", "Opcjonalny model zgodny z API OpenAI.")
+
         btns = QDialogButtonBox()
         b_save = btns.addButton("Zapisz", QDialogButtonBox.ButtonRole.AcceptRole)
         b_new = btns.addButton("Zapisz jako nowy profil", QDialogButtonBox.ButtonRole.ActionRole)
@@ -233,11 +264,30 @@ class SettingsDialog(QDialog):
         b_new.clicked.connect(lambda: self._finish("new"))
         b_cancel.clicked.connect(self.reject)
 
-        lay = QVBoxLayout(self)
-        lay.addWidget(tabs)
-        lay.addWidget(QLabel("Podgląd komendy serwera"))
-        lay.addWidget(self.preview)
-        lay.addWidget(btns)
+        card = QFrame(objectName="setcard")
+        card.setMaximumWidth(1120)
+        cv = QVBoxLayout(card)
+        cv.setContentsMargins(1, 1, 1, 1)
+        cv.setSpacing(0)
+        self.btn_close = QPushButton("✕", objectName="iconbtn")
+        self.btn_close.setToolTip("Zamknij (Esc)")
+        self.btn_close.clicked.connect(self.reject)
+        cv.addWidget(tabs, 1)
+        foot = QHBoxLayout()
+        foot.setContentsMargins(16, 8, 16, 12)
+        foot.addStretch(1)
+        foot.addWidget(btns)
+        cv.addLayout(foot)
+        # the close button floats over the top right corner of the card
+        self.btn_close.setParent(card)
+        self.btn_close.resize(34, 32)
+        self.card = card
+
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addStretch(1)
+        lay.addWidget(card, 100)
+        lay.addStretch(1)
         self._fill(cfg.active_profile())
         self.widgets["memory_mode"].currentIndexChanged.connect(self._mode_changed)
         self._mode_changed()
@@ -246,6 +296,27 @@ class SettingsDialog(QDialog):
         self.widgets["model_path"].textChanged.connect(self._model_changed)
         self.binary.textChanged.connect(self._update_preview)
         self._update_preview()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self.layout().activate()
+        self.btn_close.move(self.card.width() - 46, 10)
+        self.btn_close.raise_()
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self.btn_close.move(self.card.width() - 46, 10)
+        self.btn_close.raise_()
+
+    def _app_switch(self, key, default):
+        box = Switch()
+        box.setChecked(bool(self.cfg.data.get(key, default)))
+
+        def save(on):
+            self.cfg.data[key] = bool(on)
+            self.cfg.save()
+        box.toggled.connect(save)
+        return box
 
     def _budget_rows(self, form):
         ram = ram_gb()
@@ -343,7 +414,7 @@ class SettingsDialog(QDialog):
             w.addItems(extra)
             container = w
         else:
-            w = QCheckBox()
+            w = Switch()
             container = w
         self.widgets[key] = w
         return container

@@ -1,5 +1,6 @@
 """Main window: server controls, project, chat with tool loop, change review panel."""
 import copy
+from collections import deque
 import getpass
 import html
 import json
@@ -18,6 +19,7 @@ from . import (__version__, attach, budget, comfy, diagnostics, discovery, docs,
                tasks, uimode, updater, web)
 from . import server as srv
 from .client import StreamWorker
+from .monitor import MonitorPage
 from .diag_page import DiagnosticsPage
 from .images_page import ImagesPage
 from .notify import Tray
@@ -127,6 +129,7 @@ class MainWindow(QMainWindow):
         self.watch_seen = set()      # watched programs already running when the model started
         self.stats = diagnostics.Stats(self.store.dir.parent / "stats.json")
         self.chunks = 0
+        self.requests = deque(maxlen=200)     # finished model calls, for the monitor page
         self.ctx_used = 0
         self.launched = None         # profile actually running (for remembering)
         self.t_start = 0.0
@@ -388,6 +391,7 @@ class MainWindow(QMainWindow):
         s.addWidget(self._nav("Nowy czat", "new", self.new_session))
         s.addWidget(self._nav("Centrum modeli", "model", self.open_library))
         s.addWidget(self._nav("Obrazy", "image", self.open_images))
+        s.addWidget(self._nav("Monitor", "chart", self.open_monitor))
         more = self._nav("Więcej", "more", lambda: self.more_box.setVisible(self.more_box.isHidden()))
         s.addWidget(more)
         self.more_box = QWidget()
@@ -555,7 +559,7 @@ class MainWindow(QMainWindow):
         self._update_buttons()
 
     # ---------- pages inside the main window
-    def show_page(self, title, widget, on_done=None):
+    def show_page(self, title, widget, on_done=None, bare=False):
         self.close_page()
         page = QWidget()
         v = QVBoxLayout(page)
@@ -568,7 +572,11 @@ class MainWindow(QMainWindow):
         head.addWidget(back)
         head.addWidget(QLabel(title, objectName="title"))
         head.addStretch(1)
-        v.addLayout(head)
+        if bare:                                  # the page brings its own header and close button
+            v.setContentsMargins(24, 24, 24, 24)
+            back.setParent(None)
+        else:
+            v.addLayout(head)
         widget.setWindowFlags(Qt.WindowType.Widget)
         for b in widget.findChildren(QPushButton):
             b.setAutoDefault(False)              # Enter in a field must not press a random button
@@ -589,6 +597,8 @@ class MainWindow(QMainWindow):
     def close_page(self, *_):
         if self.page is None:
             return
+        if hasattr(self.page_widget, "stop"):
+            self.page_widget.stop()
         page, self.page, self.page_widget = self.page, None, None
         self.pages.setCurrentIndex(0)
         self.pages.removeWidget(page)
@@ -700,6 +710,9 @@ class MainWindow(QMainWindow):
             self.image_worker.cancel()
         elif self.image_job:
             self._image_finish([], "przerwano")
+
+    def open_monitor(self):
+        self.show_page("Monitor", MonitorPage(self))
 
     def open_diagnostics(self):
         self.show_page("Diagnostyka", DiagnosticsPage(self))
@@ -859,10 +872,8 @@ class MainWindow(QMainWindow):
             self._refresh_profiles()
             self.lbl_stats.setText("Zapisano ustawienia." + (" Parametry serwera zadziałają po restarcie modelu."
                                    if self.server.state in (srv.LOADING, srv.READY) else ""))
-        self.show_page("Ustawienia", d, done)
-        for i in range(d.sections.menu.count()):
-            if d.sections.menu.item(i).text() == section:
-                d.sections.setCurrentIndex(i)
+        self.show_page("Ustawienia", d, done, bare=True)
+        d.sections.open(section)
 
     def open_logs(self):
         self.show_page("Logi llama-server", LogsDialog(self.server, self))
@@ -1506,6 +1517,7 @@ class MainWindow(QMainWindow):
         w = StreamWorker(p["host"], p["port"], mode, msgs, partial, copy.deepcopy(p), self, tools, far)
         w.chunk.connect(self.on_chunk)
         w.done.connect(self.on_done)
+        self.request_ctx = n_ctx
         w.failed.connect(self.on_failed)
         self.worker = w
         w.start()
@@ -1524,8 +1536,20 @@ class MainWindow(QMainWindow):
             w.wait(2000)
             w.deleteLater()
 
+    def _log_request(self, info):
+        tm = info.get("timings") or {}
+        first = next((m.get("content", "") for m in self.session.messages if m["role"] == "user"), "")
+        self.requests.append({
+            "t": time.time(), "title": " ".join(str(first).split()) or "Czat", "ctx": getattr(self, "request_ctx", 0),
+            "prompt_n": int(tm.get("prompt_n") or 0), "cache_n": int(tm.get("cache_n") or 0),
+            "predicted_n": int(tm.get("predicted_n") or info.get("tokens") or 0),
+            "prompt_tps": float(tm.get("prompt_per_second") or 0),
+            "gen_tps": float(tm.get("predicted_per_second") or info.get("tps") or 0),
+            "first_s": float(info.get("first_token_s") or 0)})
+
     def on_done(self, info):
         self._end_worker()
+        self._log_request(info)
         calls = info.get("tool_calls") or []
         if info.get("tokens"):
             self.stats.add(answers=0 if calls else 1, tokens=info["tokens"],
@@ -2297,6 +2321,8 @@ class MainWindow(QMainWindow):
         if self.worker:
             self.worker.stop()
             self.worker.wait(2000)
+        if hasattr(self.page_widget, "stop"):
+            self.page_widget.stop()
         self._save_now()
         self.cfg.save()
         self.gpu.stop()
