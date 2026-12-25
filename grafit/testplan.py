@@ -67,6 +67,9 @@ def results() -> dict:
 
 def mark(ident: str, result: str, note: str):
     data = results()
+    old = data.get(ident) or {}
+    if result == "ok" and old.get("version") != __version__ and note.strip() == old.get("note"):
+        note = ""                                     # it works now: the old complaint no longer applies
     data[ident] = {"result": result, "note": note.strip(), "version": __version__}
     atomic_write_json(results_path(), data)
 

@@ -1,5 +1,12 @@
 # Grafit changes
 
+## 0.19.5
+- PCB: Grafit places the parts and routes tracks on two layers (a draft .kicad_pcb); with 230 V nets it only places
+- Vision: for a model you already have, the model centre offers “Download vision”
+- Images: download an image model (SD 1.5, SDXL) on the page itself; the list shows what is on disk
+- Git: a simpler page with an explanation; branches and hooks are under “Branches and options”
+- Testing: an old complaint disappears when you mark “Works” in a newer version
+
 ## 0.19.4
 - The chat stays at the end of the answer, long code included; scrolling up holds the view
 - The @ list shows every file (scrollable) and also opens right after “?” or “.”

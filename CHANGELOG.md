@@ -1,5 +1,12 @@
 # Zmiany w Grafit
 
+## 0.19.5
+- PCB: Grafit sam układa części i prowadzi ścieżki na dwóch warstwach (szkic płytki .kicad_pcb); przy 230 V tylko układa
+- Wizja: przy modelu już pobranym Centrum modeli ma przycisk „Pobierz wizję”
+- Obrazy: pobieranie modelu obrazów (SD 1.5, SDXL) prosto na stronie, lista pokazuje to, co jest na dysku
+- Git: prostsza strona z opisem; gałęzie i hooki schowane pod „Gałęzie i opcje”
+- Testy: stary opis błędu znika, gdy zaznaczysz „Działa” w nowej wersji
+
 ## 0.19.4
 - Czat trzyma się końca odpowiedzi, także przy długim kodzie; przewinięcie w górę zatrzymuje widok
 - Lista po @ pokazuje wszystkie pliki (przewijana) i otwiera się też zaraz po „?” lub „.”

@@ -38,6 +38,40 @@ class GitPage(QDialog):
         head.addWidget(self.title, 1)
         head.addWidget(button("↻", self.refresh, "iconbtn", tr("Sprawdź zmiany od nowa")))
         v.addLayout(head)
+        self.intro = label(tr("Git to historia projektu. Zaznacz pliki i kliknij „Zapisz zmiany”: ten stan zostanie "
+                              "zapamiętany i zawsze można do niego wrócić."), "muted", True)
+        v.addWidget(self.intro)
+        self.files = QListWidget(objectName="sections")
+        self.files.currentItemChanged.connect(lambda *_: self.show_file())
+        v.addWidget(self.files, 1)
+        self.message = QPlainTextEdit()
+        self.message.setPlaceholderText(tr("Co zmieniłeś? (może zostać puste)") if self.auto_message()
+                                        else tr("Co zmieniłeś? Np. „Poprawka skoku gracza”"))
+        self.message.setFixedHeight(64)
+        v.addWidget(self.message)
+        row = QHBoxLayout()
+        self.btn_commit = button(tr("Zapisz zmiany"), self.commit, "primary", tr("Commit: zapamiętuje zaznaczone pliki"))
+        self.btn_push = button(tr("Wyślij"), self.push, tip=tr("Wyślij zapisane zmiany na serwer (git push)"))
+        self.btn_pull = button(tr("Pobierz"), self.pull, tip=tr("git pull (tylko gdy da się bez scalania)"))
+        row.addWidget(self.btn_commit, 1)
+        row.addWidget(self.btn_pull)
+        row.addWidget(self.btn_push)
+        v.addLayout(row)
+        self.btn_init = button(tr("Utwórz repozytorium Git"), self.init, "primary")
+        v.addWidget(self.btn_init)
+        self.past_title = label(tr("Ostatnie zapisy"), "section")
+        v.addWidget(self.past_title)
+        self.past = label("", "muted", True)
+        v.addWidget(self.past)
+
+        self.btn_more = button("", self.toggle_more, "chip")
+        v.addWidget(self.btn_more, 0, Qt.AlignmentFlag.AlignLeft)
+        self.more = QWidget()
+        m = QVBoxLayout(self.more)
+        m.setContentsMargins(0, 0, 0, 0)
+        m.addWidget(label(tr("Gałąź to osobna wersja prac: próbujesz pomysł bez psucia głównej. Gdy się uda, wróć na "
+                             "główną i kliknij „Scal tutaj”."), "muted", True))
+        m.addWidget(label(tr("Pracujesz na gałęzi"), "muted"))
         row = QHBoxLayout()
         self.branch_box = Combo()
         self.branch_box.setToolTip(tr("Przełącz gałąź"))
@@ -50,7 +84,9 @@ class GitPage(QDialog):
         self.btn_branch = button("+", lambda: self.switch(self.new_branch.text(), True), "iconbtn",
                                  tr("Utwórz gałąź i przejdź na nią"))
         row.addWidget(self.btn_branch)
-        v.addLayout(row)
+        m.addLayout(row)
+        self.other_title = label(tr("Inna gałąź"), "muted")
+        m.addWidget(self.other_title)
         row = QHBoxLayout()
         self.other_box = Combo()
         self.other_box.setToolTip(tr("Druga gałąź: do scalenia albo usunięcia"))
@@ -60,30 +96,11 @@ class GitPage(QDialog):
         row.addWidget(self.other_box, 1)
         row.addWidget(self.btn_merge)
         row.addWidget(self.btn_delete)
-        v.addLayout(row)
-        self.files = QListWidget(objectName="sections")
-        self.files.currentItemChanged.connect(lambda *_: self.show_file())
-        v.addWidget(self.files, 1)
-        self.message = QPlainTextEdit()
-        self.message.setPlaceholderText(tr("Opis commita (może zostać puste)") if self.auto_message()
-                                        else tr("Opis commita, np. „Poprawka skoku gracza”"))
-        self.message.setFixedHeight(64)
-        v.addWidget(self.message)
+        m.addLayout(row)
         self.hooks = Switch(tr("Uruchom hooki repozytorium"))
         self.hooks.setToolTip(tr("Hooki to programy z repozytorium. Włączaj, gdy je znasz."))
-        v.addWidget(self.hooks)
-        row = QHBoxLayout()
-        self.btn_commit = button(tr("Zapisz commit"), self.commit, "primary", tr("Zaznaczone pliki"))
-        self.btn_push = button(tr("Wyślij"), self.push, tip="git push")
-        self.btn_pull = button(tr("Pobierz"), self.pull, tip=tr("git pull (tylko gdy da się bez scalania)"))
-        row.addWidget(self.btn_commit, 1)
-        row.addWidget(self.btn_pull)
-        row.addWidget(self.btn_push)
-        v.addLayout(row)
-        self.btn_init = button(tr("Utwórz repozytorium Git"), self.init, "primary")
-        v.addWidget(self.btn_init)
-        self.past = label("", "muted", True)
-        v.addWidget(self.past)
+        m.addWidget(self.hooks)
+        v.addWidget(self.more)
         outer.addWidget(left)
 
         right = QVBoxLayout()
@@ -103,6 +120,16 @@ class GitPage(QDialog):
     def auto_message(self) -> bool:
         return bool(self.win.cfg.data.get("git_auto_message", True))
 
+    def _show_more(self, repo: bool = True):
+        opened = bool(self.win.cfg.data.get("git_advanced", False))
+        self.btn_more.setText(("▾  " if opened else "▸  ") + tr("Gałęzie i opcje"))
+        self.more.setVisible(repo and opened)
+
+    def toggle_more(self):
+        self.win.cfg.data["git_advanced"] = not self.win.cfg.data.get("git_advanced", False)
+        self.win.cfg.save()
+        self._show_more()
+
     def current(self) -> str:
         item = self.files.currentItem()
         return item.data(Qt.ItemDataRole.UserRole) if item else ""
@@ -118,9 +145,13 @@ class GitPage(QDialog):
         self.files.clear()
         self.view.clear()
         repo = bool(self.root) and gitrepo.is_repo(self.root)
-        for w in (self.branch_box, self.new_branch, self.btn_branch, self.other_box, self.btn_merge,
-                  self.btn_delete, self.btn_pull, self.files, self.message, self.hooks, self.btn_commit, self.btn_push, self.past, self.btn_discard):
+        for w in (self.intro, self.files, self.message, self.btn_commit, self.past_title, self.past, self.btn_more,
+                  self.btn_discard):
             w.setVisible(repo)
+        server = repo and gitrepo.has_remote(self.root)
+        self.btn_pull.setVisible(server)                 # nothing to send to without a server
+        self.btn_push.setVisible(server)
+        self._show_more(repo)
         self.btn_init.setVisible(bool(self.root) and not repo)
         if not self.root:
             self.title.setText("Git")
@@ -140,7 +171,7 @@ class GitPage(QDialog):
             others = [n for n in gitrepo.branches(self.root) if n != gitrepo.branch(self.root)]
             self.other_box.clear()
             self.other_box.addItems(others)
-            for w in (self.other_box, self.btn_merge, self.btn_delete):
+            for w in (self.other_title, self.other_box, self.btn_merge, self.btn_delete):
                 w.setVisible(bool(others))
         except GIT_ERRORS as e:
             self.status.setText(str(e))

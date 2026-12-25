@@ -43,3 +43,8 @@ Ctrl+Shift+A approve · Ctrl+Shift+R reject · F1 manual
 
 ## Data
 Settings `~/.config/grafit`, chats `~/.local/share/grafit`, project copies `.grafit/` inside the project.
+
+## PCB
+In **PCB** mode describe the circuit. Grafit writes a netlist, a parts list and a draft board
+(`pcb/name/name.kicad_pcb`) with placed parts and routed tracks. Check the placement and run DRC.
+With 230 V nets only the parts are placed.

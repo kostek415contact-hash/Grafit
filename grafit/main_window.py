@@ -1127,6 +1127,25 @@ class MainWindow(QMainWindow):
         else:
             self.model_panel.open_list(self.model_files(), self.composer)
 
+    def set_vision(self, path: str, on: bool):
+        """Turn vision on or off in this model's profile; a running model is loaded again if it changed."""
+        self.cfg.select_model(path)
+        self.profile()["vision"] = on
+        self.cfg.save()
+        self._refresh_profiles()
+        if self.launched and self.launched.get("model_path") == path and bool(self.launched.get("vision")) != on:
+            self.launched = None
+
+    def vision_ready(self, path: str):
+        """The projector arrived: switch vision on and reload the model when it is the one running."""
+        loaded = self.launched and self.launched.get("model_path") == path \
+            and self.server.state in (srv.LOADING, srv.READY) and not self.busy
+        if self.profile().get("model_path") == path or loaded:
+            self.set_vision(path, True)
+            if loaded:
+                self.load_model(path, reload=True)
+        self.lbl_stats.setText(tr("Wizja pobrana. Możesz wysyłać obrazy."))
+
     def load_model(self, path: str, reload: bool = False):
         if self.busy:
             self.lbl_stats.setText(tr("Poczekaj, aż model skończy pracę, albo kliknij Stop."))
@@ -1508,7 +1527,7 @@ class MainWindow(QMainWindow):
 
     def _vision_help(self) -> str:
         if self.launched and self.launched.get("vision"):
-            return tr("Brakuje pliku mmproj: pobierz plik „mmproj….gguf” ze strony modelu i wskaż go w ustawieniach modelu (Plik projektora wizji).")
+            return tr("Brakuje pliku wizji: otwórz ten model w Centrum modeli i kliknij „Pobierz wizję”.")
         return tr("Włącz „Wizja” w ustawieniach modelu.")
 
     def preview_picture(self, rel: str):
@@ -3089,13 +3108,56 @@ class MainWindow(QMainWindow):
         note += "\n" + ", ".join(f.name for f in files)
         if warnings:
             note += tr("\n**Ostrzeżenia:**\n") + "\n".join("- " + w for w in warnings[:15])
-        note += tr("\n\nJak wczytać ją w KiCad:\n"
-                   "1. Otwórz **edytor PCB** (płytki). W edytorze schematu i oknie projektu tej opcji nie ma.\n"
-                   "2. Menu **Plik → Importuj → Netlista…** (File → Import → Netlist).\n"
-                   "3. Wskaż plik podany wyżej i kliknij „Wczytaj i przetestuj”, potem „Zaktualizuj PCB”.\n"
-                   "Sprawdź numery pinów z notami katalogowymi.")
         self._add_note(note)
-        self.lbl_stats.setText(tr("✓ PCB sprawdzone, pliki w %s") % self.project.rel(out))
+        self.lbl_stats.setText(tr("Układam płytkę i prowadzę ścieżki…"))
+        self._make_board(source, out)
+
+    def _make_board(self, source, out):
+        """The draft board is made in the background with KiCad's own Python."""
+        sid, target = self.session.id, out / (source.stem + ".kicad_pcb")
+        try:
+            self.project.resolve(str(target))
+            if target.is_file():                          # you may have moved things in KiCad: keep a copy
+                folder = self.project.ensure_kod() / "backups" / "pcb"
+                folder.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(target, folder / ("%d-%s" % (int(time.time() * 1000), target.name)))
+        except (ToolError, OSError) as e:
+            self.lbl_stats.setText("PCB: %s" % e)
+            return
+
+        def done(result, error):
+            if not self.session or self.session.id != sid:
+                return
+            if self.busy:                                 # not into the middle of an answer
+                QTimer.singleShot(1000, lambda: done(result, error))
+                return
+            self._board_ready(target, result or {"error": error})
+        background(self, done, pcb.board, source, target)
+
+    def _board_ready(self, target, found: dict):
+        if found.get("error"):
+            why = (tr("nie znalazłem KiCad z modułem pcbnew (sudo dnf install kicad)")
+                   if found["error"] == "no pcbnew" else found["error"])
+            self._add_note(tr("**Płytki nie zrobiłem:** %s\n\nNetlistę wczytasz w **edytorze PCB**: "
+                              "Plik → Importuj → Netlista…") % why)
+            self.lbl_stats.setText(tr("✗ PCB: bez płytki"))
+            return
+        note = tr("**Płytka (szkic):** `%s`\n%.1f × %.1f mm") % ((target,) + tuple(found["size"]))
+        if found.get("mains"):
+            note += tr("\nSą sieci 230 V, więc części tylko rozłożyłem. Ścieżki poprowadź sam.")
+        elif found["unrouted"]:
+            note += tr("\nTych połączeń nie udało się poprowadzić, dokończ w KiCad (klawisz X): %s") % \
+                ", ".join(found["unrouted"][:20])
+        else:
+            note += tr("\nWszystkie połączenia poprowadzone (dwie warstwy).")
+        note += tr("\nRozmieszczenie jest proste: sprawdź je i uruchom kontrolę DRC przed zamówieniem.")
+        self._add_note(note)
+        self.lbl_stats.setText(tr("✓ Płytka gotowa"))
+        editor = shutil.which("pcbnew")
+        if editor:
+            self.ask.ask(tr("Otworzyć płytkę w KiCad?"),
+                         [(tr("Otwórz"), lambda _: QProcess.startDetached(editor, [str(target)])),
+                          (tr("Nie"), lambda _: None)])
 
     def _run_ui(self, rel, source, png, sandbox):
         if self.busy:

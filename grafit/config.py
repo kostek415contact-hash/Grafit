@@ -127,6 +127,7 @@ class Config:
             "notify": True,
             "close_to_tray": False,
             "git_auto_message": True,
+            "git_advanced": False,
         }
         self.load()
 

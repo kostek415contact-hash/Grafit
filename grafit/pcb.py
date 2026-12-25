@@ -9,6 +9,9 @@ import io
 import json
 import os
 import re
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 DESIGN_DIR = "Tools/PCB"
@@ -150,6 +153,47 @@ def connections_md(d: dict, warnings: list) -> str:
     if warnings:
         lines += ["", "## Warnings"] + ["- " + w for w in warnings]
     return "\n".join(lines) + "\n"
+
+
+BOARD_SCRIPT = Path(__file__).with_name("pcb_board.py")
+
+
+def pcbnew_python() -> str:
+    """A Python that can import KiCad's pcbnew ("" when there is none)."""
+    for exe in ("/usr/bin/python3", shutil.which("python3"), sys.executable):
+        if exe and os.path.exists(exe):
+            try:
+                if subprocess.run([exe, "-I", "-c", "import pcbnew"], capture_output=True, timeout=30).returncode == 0:
+                    return exe
+            except (OSError, subprocess.SubprocessError):
+                continue
+    return ""
+
+
+def board(source: Path, target: Path, dirs: list | None = None) -> dict:
+    """Write a .kicad_pcb with placed parts and routed tracks. {"unrouted", "tracks", "size"} or {"error"}."""
+    dirs = footprint_dirs() if dirs is None else dirs
+    try:
+        errors, _, d = check(json.loads(Path(source).read_text(encoding="utf-8")), dirs)
+    except (OSError, ValueError, TypeError, AttributeError) as e:
+        return {"error": str(e)}
+    if errors or not dirs:
+        return {"error": errors[0] if errors else "no KiCad footprint libraries"}
+    exe = pcbnew_python()
+    if not exe:
+        return {"error": "no pcbnew"}
+    job = {"components": d["components"], "nets": d["nets"], "dirs": [str(x) for x in dirs],
+           "route": not any(MAINS.match(n) for n in d["nets"])}      # mains voltage is drawn by a person
+    for c in job["components"].values():
+        c.pop("pads", None)
+    try:
+        done = subprocess.run([exe, "-I", str(BOARD_SCRIPT), str(target)], input=json.dumps(job),
+                              capture_output=True, text=True, timeout=240)
+        if done.returncode:
+            return {"error": (done.stderr.strip().splitlines() or ["exit %d" % done.returncode])[-1][:300]}
+        return dict(json.loads(done.stdout.strip().splitlines()[-1]), mains=not job["route"])
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError) as e:
+        return {"error": str(e)[:300]}
 
 
 def build(source: Path, out_dir: Path, dirs: list | None = None) -> tuple:

@@ -2271,4 +2271,72 @@ EN = {
         'You can drag or paste an image.',
     'Usuń obraz':
         'Remove image',
+    'Polecany na start. Szybki, mieści się w 8 GB VRAM. Rozmiar 512 × 512.':
+        'Recommended to start. Fast, fits in 8 GB of VRAM. Size 512 × 512.',
+    'Ładniejsze obrazy, wolniej. Rozmiar 1024 × 1024.':
+        'Nicer pictures, slower. Size 1024 × 1024.',
+    'Git to historia projektu. Zaznacz pliki i kliknij „Zapisz zmiany”: ten stan zostanie zapamiętany i zawsze można do niego wrócić.':
+        'Git is the history of the project. Tick files and click “Save changes”: this state is remembered and you can always come back to it.',
+    'Zapisz zmiany':
+        'Save changes',
+    'Commit: zapamiętuje zaznaczone pliki':
+        'Commit: remembers the ticked files',
+    'Ostatnie zapisy':
+        'Last saves',
+    'Inna gałąź':
+        'Other branch',
+    'Co zmieniłeś? (może zostać puste)':
+        'What did you change? (may stay empty)',
+    'Co zmieniłeś? Np. „Poprawka skoku gracza”':
+        'What did you change? E.g. “Fix the player jump”',
+    'Wyślij zapisane zmiany na serwer (git push)':
+        'Send the saved changes to the server (git push)',
+    'Gałąź to osobna wersja prac: próbujesz pomysł bez psucia głównej. Gdy się uda, wróć na główną i kliknij „Scal tutaj”.':
+        'A branch is a separate version of the work: try an idea without breaking the main one. When it works, go back to the main one and click “Merge here”.',
+    'Pracujesz na gałęzi':
+        'You are on branch',
+    'Gałęzie i opcje':
+        'Branches and options',
+    'Sprawdzam plik…':
+        'Checking the file…',
+    'Najpierw zainstaluj ComfyUI albo wskaż jego folder w Ustawienia → Narzędzia.':
+        'Install ComfyUI first, or point to its folder in Settings → Tools.',
+    '● na dysku':
+        '● on disk',
+    'Model obrazów pobrany. Otwórz Obrazy i kliknij Generuj.':
+        'Image model downloaded. Open Images and click Generate.',
+    '\nRozmieszczenie jest proste: sprawdź je i uruchom kontrolę DRC przed zamówieniem.':
+        '\nThe placement is simple: check it and run DRC before ordering.',
+    'Wizja pobrana. Możesz wysyłać obrazy.':
+        'Vision downloaded. You can send pictures.',
+    'Brakuje pliku wizji: otwórz ten model w Centrum modeli i kliknij „Pobierz wizję”.':
+        'The vision file is missing: open this model in the model centre and click “Download vision”.',
+    'Układam płytkę i prowadzę ścieżki…':
+        'Placing parts and routing tracks…',
+    '**Płytka (szkic):** `%s`\n%.1f × %.1f mm':
+        '**Board (draft):** `%s`\n%.1f × %.1f mm',
+    '\nSą sieci 230 V, więc części tylko rozłożyłem. Ścieżki poprowadź sam.':
+        '\nThere are 230 V nets, so I only placed the parts. Route the tracks yourself.',
+    '✓ Płytka gotowa':
+        '✓ Board ready',
+    'nie znalazłem KiCad z modułem pcbnew (sudo dnf install kicad)':
+        'KiCad with the pcbnew module was not found (sudo dnf install kicad)',
+    '✗ PCB: bez płytki':
+        '✗ PCB: no board',
+    '\nWszystkie połączenia poprowadzone (dwie warstwy).':
+        '\nAll connections are routed (two layers).',
+    'Otworzyć płytkę w KiCad?':
+        'Open the board in KiCad?',
+    '**Płytki nie zrobiłem:** %s\n\nNetlistę wczytasz w **edytorze PCB**: Plik → Importuj → Netlista…':
+        '**No board was made:** %s\n\nImport the netlist in the **PCB editor**: File → Import → Netlist…',
+    '\nTych połączeń nie udało się poprowadzić, dokończ w KiCad (klawisz X): %s':
+        '\nThese connections could not be routed, finish them in KiCad (key X): %s',
+    'Otwórz':
+        'Open',
+    'nie ma już takiego pliku w repozytorium':
+        'that file is no longer in the repository',
+    'Modele do czatu i kodu. Modele do obrazów pobierzesz na stronie Obrazy.':
+        'Models for chat and code. Image models are downloaded on the Images page.',
+    'Pobierz wizję (%.1f GB)':
+        'Download vision (%.1f GB)',
 }

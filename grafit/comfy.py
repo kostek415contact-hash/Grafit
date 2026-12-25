@@ -21,6 +21,27 @@ CHECKPOINT_COMMAND = (
     "local_dir='$HOME/ComfyUI/models/checkpoints')\"")
 
 
+def image_models() -> tuple:
+    """What the Images page offers to download: (title, note, repository, file)."""
+    return (("Stable Diffusion 1.5  ·  2 GB", tr("Polecany na start. Szybki, mieści się w 8 GB VRAM. Rozmiar 512 × 512."),
+             "Comfy-Org/stable-diffusion-v1-5-archive", "v1-5-pruned-emaonly-fp16.safetensors"),
+            ("Stable Diffusion XL  ·  7 GB", tr("Ładniejsze obrazy, wolniej. Rozmiar 1024 × 1024."),
+             "stabilityai/stable-diffusion-xl-base-1.0", "sd_xl_base_1.0.safetensors"))
+
+
+def checkpoint_folder(folder: str) -> Path:
+    return Path(folder) / "models" / "checkpoints"
+
+
+def on_disk(folder: str) -> list:
+    """Image models in ComfyUI's folder, also while ComfyUI is not running."""
+    base = checkpoint_folder(folder)
+    if not folder or not base.is_dir():
+        return []
+    return sorted(f.relative_to(base).as_posix() for f in base.rglob("*")
+                  if f.suffix.lower() in (".safetensors", ".ckpt") and f.is_file())
+
+
 def find_comfy(configured: str = "") -> str:
     for c in ([configured] if configured else ["~/ComfyUI", "~/comfyui", "~/Aplikacje/ComfyUI"]):
         d = Path(os.path.expanduser(c))

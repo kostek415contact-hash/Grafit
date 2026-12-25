@@ -6,8 +6,8 @@ from PyQt6.QtGui import QDesktopServices, QIcon, QPixmap
 from PyQt6.QtWidgets import (QDialog, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
                              QPlainTextEdit, QSpinBox, QVBoxLayout, QWidget)
 
-from . import comfy
-from .hubparts import button, label, scroller
+from . import comfy, market
+from .hubparts import background, button, label, scroller
 from .rows import Combo
 from .widgets import PathField
 from .i18n import tr
@@ -58,6 +58,19 @@ class ImagesPage(QDialog):
         row.addWidget(self.checkpoint, 1)
         row.addWidget(button("↻", self.load_checkpoints, "iconbtn", tr("Odśwież listę modeli z ComfyUI")))
         v.addLayout(row)
+        self.offers = {}
+        for title, note, repo, name in comfy.image_models():
+            line = QHBoxLayout()
+            text = QVBoxLayout()
+            text.setSpacing(0)
+            text.addWidget(label(title))
+            text.addWidget(label(note, "muted", True))
+            line.addLayout(text, 1)
+            self.offers[name] = button(tr("Pobierz"), lambda repo=repo, name=name: self.get_model(repo, name))
+            line.addWidget(self.offers[name])
+            v.addLayout(line)
+        self.download_state = label("", "muted", True)
+        v.addWidget(self.download_state)
         v.addWidget(label(tr("Rozmiar"), "muted"))
         self.size = Combo()
         for w, h in SIZES:
@@ -138,12 +151,58 @@ class ImagesPage(QDialog):
         self.shown = ""
         self.listed = None
         self.sync()
+        win.downloads.watchers.append(self.sync_download)
+        self.finished.connect(lambda _: self.stop())
+        self.sync_download()
         if comfy.alive(win.comfy_url):
             self.load_checkpoints()
-        elif not comfy.find_comfy(win.cfg.data.get("comfy_dir", "")):
-            self.status.setText(tr("Nie znaleziono ComfyUI. Wskaż folder w Ustawienia → Narzędzia."))
         else:
-            self.status.setText(tr("ComfyUI nie działa. Uruchomię je przy pierwszym generowaniu."))
+            self.list_from_disk()
+            if not comfy.find_comfy(win.cfg.data.get("comfy_dir", "")):
+                self.status.setText(tr("Nie znaleziono ComfyUI. Wskaż folder w Ustawienia → Narzędzia."))
+            else:
+                self.status.setText(tr("ComfyUI nie działa. Uruchomię je przy pierwszym generowaniu."))
+
+    def comfy_folder(self) -> str:
+        return comfy.find_comfy(self.win.cfg.data.get("comfy_dir", ""))
+
+    def stop(self):                          # also called when the page is closed
+        if self.sync_download in self.win.downloads.watchers:
+            self.win.downloads.watchers.remove(self.sync_download)
+
+    def list_from_disk(self):
+        wanted = self.win.cfg.data.get("image", {}).get("checkpoint", "")
+        names = comfy.on_disk(self.comfy_folder())
+        self.checkpoint.clear()
+        self.checkpoint.addItems(names)
+        if wanted in names:
+            self.checkpoint.setCurrentText(wanted)
+
+    def get_model(self, repo: str, name: str):
+        folder = self.comfy_folder()
+        if not folder:
+            self.download_state.setText(tr("Najpierw zainstaluj ComfyUI albo wskaż jego folder w Ustawienia → Narzędzia."))
+            return
+        self.download_state.setText(tr("Sprawdzam plik…"))
+
+        def done(found, error):
+            if error:
+                self.download_state.setText(tr("Nie pobrano: %s") % error)
+                return
+            win = self.win
+            win.downloads.start(repo, {"label": name, "files": []}, found, comfy.checkpoint_folder(folder),
+                                lambda: win.lbl_stats.setText(tr("Model obrazów pobrany. Otwórz Obrazy i kliknij Generuj.")))
+        background(self, done, market.one_file, repo, name)
+
+    def sync_download(self):
+        downloads = self.win.downloads
+        have = comfy.on_disk(self.comfy_folder())
+        for name, b in self.offers.items():
+            b.setText(tr("● na dysku") if name in have else tr("Pobierz"))
+            b.setEnabled(name not in have and not downloads.running)
+        self.download_state.setText(downloads.text if downloads.running else "")
+        if not downloads.running and len(have) > self.checkpoint.count():
+            self.list_from_disk()
 
     def folder(self) -> Path:
         return comfy.output_dir(self.win.project.root if self.win.project else None)

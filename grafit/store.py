@@ -3,13 +3,15 @@ main window."""
 import datetime
 import re
 
+from pathlib import Path
+
 from PyQt6 import sip
 from PyQt6.QtCore import Qt, QTimer, QUrl
 from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import (QSizePolicy, QApplication, QDialog, QFrame, QHBoxLayout, QLineEdit, QProgressBar, QStackedWidget,
                              QVBoxLayout, QWidget)
 
-from . import market, plugins, sysinfo
+from . import discovery, market, plugins, sysinfo
 from .hubparts import Avatar, Grid, Readme, background, button, hub_card, label, scroller, strip
 from .modelhub import SIZE, NameLabel, Segmented, quant_of
 from . import keyring
@@ -78,11 +80,12 @@ class Downloads:
     def running(self) -> bool:
         return self.job is not None
 
-    def start(self, repo: str, chosen: dict, vision: dict = None):
+    def start(self, repo: str, chosen: dict, vision: dict = None, folder=None, then=None):
         if self.running:
             return
         files = chosen["files"] + (vision["files"] if vision else [])
-        folder = market.model_folder(self.win.cfg.data["models_dir"], repo)
+        folder = folder or market.model_folder(self.win.cfg.data["models_dir"], repo)
+        self.then = then
         self.job = market.Download(repo, files, folder)
         self.name = chosen["label"]
         self.done_bytes, self.total = 0, self.job.total
@@ -114,6 +117,8 @@ class Downloads:
         if path:
             self.text = tr("Pobrano %s. Jest na liście „Wybierz model”.") % self.name
             self.win._notify(self.text)
+            if self.then:
+                self.then()
         else:
             self.text = (tr("Nie pobrano: %s") % error) if error else \
                 tr("Przerwano. „Pobierz” dokończy od tego samego miejsca.")
@@ -371,6 +376,7 @@ class DownloadPanel(QWidget):
         p.addWidget(self.fit)
         p.addStretch(1)
         self.vision = Switch()
+        self.vision.toggled.connect(lambda _: self.row and self._update_pick())
         self.vision_text = label("", "muted")
         p.addWidget(self.vision_text)
         p.addWidget(self.vision)
@@ -459,8 +465,10 @@ class DownloadPanel(QWidget):
         m = self._chosen()
         path = self.local_path(self.row["repo"], m) if m else ""
         self.fit.setText(fit_note(m["size"], self.win.gpu_total, self.ram) if m else "")
-        self.run.setText(tr("▶  Uruchom") if path else tr("Pobierz"))
-        self.run.setEnabled(bool(m) and (bool(path) or not self.win.downloads.running))
+        extra = self._missing_vision(path)
+        self.run.setText(tr("Pobierz wizję (%.1f GB)") % (extra["size"] / GIB) if extra else
+                         tr("▶  Uruchom") if path else tr("Pobierz"))
+        self.run.setEnabled(bool(m) and (bool(path) and not extra or not self.win.downloads.running))
         self.gear.setEnabled(bool(path))
 
     def _run_or_get(self):
@@ -469,11 +477,27 @@ class DownloadPanel(QWidget):
             return
         repo = self.row["repo"]
         path = self.local_path(repo, m)
-        if path:
-            self.hub.choose(path)
+        vision = self.files.get(repo, {}).get("mmproj") or []
+        wanted = bool(vision) and self.vision.isChecked()
+        if not path:
+            self.win.downloads.start(repo, m, vision[0] if wanted else None)
             return
-        vision = self.files[repo].get("mmproj") or []
-        self.win.downloads.start(repo, m, vision[0] if vision and self.vision.isChecked() else None)
+        extra = self._missing_vision(path)
+        if extra:                              # the model is here already, only its "eyes" are not
+            win = self.win
+            win.downloads.start(repo, {"label": extra["label"], "files": []}, extra, Path(path).parent,
+                                lambda: win.vision_ready(path))
+            return
+        if vision:
+            self.win.set_vision(path, wanted)
+        self.hub.choose(path)
+
+    def _missing_vision(self, path: str):
+        """The projector still to be downloaded for a model that is already on disk."""
+        found = (self.files.get(self.row["repo"]) or {}).get("mmproj") or [] if self.row else []
+        if path and found and self.vision.isChecked() and not discovery.find_mmproj(path):
+            return found[0]
+        return None
 
     def _configure(self):
         m = self._chosen()

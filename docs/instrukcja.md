@@ -37,8 +37,9 @@ Przy 8 GB VRAM zacznij od kontekstu 16 tys.
 - Błąd w grze (tryb Play)? Kliknij **Błędy z gry** pod polem czatu.
 
 ## Git
-Zaznacz pliki i kliknij **Zapisz commit**. Pusty opis Grafit wypełni sam (można wyłączyć w Ustawienia → Ogólne).
-Gałąź: wpisz nazwę i Enter; **Scal tutaj** i **Usuń** działają na gałęzi z dolnej listy. **Pobierz** i **Wyślij** łączą z serwerem.
+Zaznacz pliki i kliknij **Zapisz zmiany** (commit). Pusty opis Grafit wypełni sam (można wyłączyć w Ustawienia → Ogólne).
+Pod **Gałęzie i opcje** są gałęzie: wpisz nazwę i Enter; **Scal tutaj** i **Usuń** działają na „innej gałęzi”.
+**Wyślij** i **Pobierz** widać, gdy projekt ma serwer.
 **Cofnij zmiany w pliku** zostawia kopię w `.grafit/backups/git`.
 
 ## Terminal
@@ -84,3 +85,7 @@ Internet jest domyślnie wyłączony. Po włączeniu wyszukiwanie i strony wymag
 - **Model się nie wczytuje:** **Więcej → Logi**. Najczęściej brakuje pamięci: zmniejsz kontekst.
 - **Model źle używa narzędzi:** spróbuj większego modelu albo trybu **Plan**.
 - **Dyktowanie:** strona **Dyktowanie** mówi, czego brakuje.
+
+## PCB
+Tryb **PCB**: opisz układ. Grafit zapisze netlistę, listę części i szkic płytki (`pcb/nazwa/nazwa.kicad_pcb`)
+z częściami i ścieżkami. Sprawdź rozmieszczenie i DRC. Przy 230 V ścieżki prowadzisz sam.

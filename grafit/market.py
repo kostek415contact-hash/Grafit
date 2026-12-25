@@ -185,6 +185,18 @@ def _safe_path(path: str) -> bool:
         and all(part not in ("", ".", "..") for part in path.split("/"))
 
 
+def one_file(repo: str, name: str) -> dict:
+    """{label, files, size} of one file of a repository (size and hash, so the download is checked)."""
+    if not REPO.match(repo) or not _safe_path(name):
+        raise ValueError(tr("zła nazwa repozytorium"))
+    for r in json.loads(fetch("%s/api/models/%s/tree/main" % (HF, repo))):
+        if r.get("type") == "file" and r.get("path") == name:
+            lfs = r.get("lfs") or {}
+            f = {"path": name, "size": int(lfs.get("size") or r.get("size") or 0), "sha": str(lfs.get("oid") or "")}
+            return {"label": name, "files": [f], "size": f["size"]}
+    raise ValueError(tr("nie ma już takiego pliku w repozytorium"))
+
+
 def model_files(repo: str) -> dict:
     """{"models": [{label, files, size}], "mmproj": [{label, files, size}]} of one repository."""
     if not REPO.match(repo):

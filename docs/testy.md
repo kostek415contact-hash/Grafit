@@ -167,11 +167,11 @@ Ma być: zaznaczenie zapisuje się w ROADMAP.md, API_SUMMARY.md ma listę klas i
 
 ### T25 Git
 1. Otwórz stronę Git. Obejrzyj różnice.
-2. Zaznacz pliki, „Zapisz commit” (opis może zostać pusty).
+2. Zaznacz pliki, „Zapisz zmiany” (opis może zostać pusty).
 3. Zmień coś w pliku i użyj „Cofnij zmiany w pliku” (dwa kliknięcia).
-4. Wpisz nazwę nowej gałęzi i Enter. Zmień plik i zapisz commit.
+4. Otwórz „Gałęzie i opcje”, wpisz nazwę nowej gałęzi i Enter. Zmień plik i zapisz zmiany.
 5. Na górnej liście wróć na poprzednią gałąź, na dolnej wybierz nową i kliknij „Scal tutaj”, potem „Usuń” (dwa razy).
-Ma być: commit zapisany, zmiana cofnięta, gałąź przełączona, scalona i usunięta. „Wyślij” zgłosi błąd, bo nie ma serwera.
+Ma być: commit zapisany, zmiana cofnięta, gałąź przełączona, scalona i usunięta. Bez serwera nie ma przycisków „Wyślij” i „Pobierz”.
 
 ### T26 Terminal
 1. Otwórz Terminal i wpisz: `python3 check.py`
@@ -211,6 +211,7 @@ Poszukaj w internecie, jaka jest najnowsza stabilna wersja Fedory, i podaj źró
 Ma być: pytanie o zgodę na wejście. Po „Odmów” model nie dostaje strony. Po teście wyłącz „Szukaj”.
 
 ### T31 Obraz w czacie (wizja)
+0. Model już pobrany, a brak wizji: Centrum modeli → ten model → „Pobierz wizję”.
 1. Obok nazwy projektu ma być „Widzi obrazy” (model z plikiem mmproj i włączoną opcją Wizja).
 2. Przeciągnij zrzut ekranu na pole czatu i kliknij miniaturę.
 ```
@@ -219,7 +220,7 @@ Opisz, co widać na tym obrazie.
 Ma być: miniatura nad tekstem, podgląd po kliknięciu, sensowny opis. Przy „Bez wizji” zaznacz „Pomiń”.
 
 ### T32 Obrazy (ComfyUI)
-1. Potrzebne ComfyUI z modelem w models/checkpoints (to nie jest model czatu). Obrazy → opisz obraz i „Generuj”.
+1. Potrzebne ComfyUI. Obrazy → „Pobierz” przy Stable Diffusion 1.5 (jeśli nie masz), opisz obraz i „Generuj”.
 ```
 mała metalowa szafa serwerowa, zielone diody, widok z przodu, styl gry low poly
 ```
@@ -244,7 +245,7 @@ Ma być: plik HTML po zatwierdzeniu i obraz podglądu (wymaga WebEngine).
 ```
 Dzielnik napięcia z dwóch rezystorów 10k z 5 V na 2,5 V, ze złączem 3 pinowym.
 ```
-Ma być: netlista i lista części w folderze pcb, a w czacie instrukcja wczytania do KiCad. Bez bibliotek KiCad będą błędy footprintów. Potem wróć na „Kod”.
+Ma być: netlista, lista części i płytka .kicad_pcb ze ścieżkami w folderze pcb; pytanie o otwarcie w KiCad. Bez bibliotek KiCad będą błędy footprintów. Potem wróć na „Kod”.
 
 ### T36 KiCad: sprawdzenie
 1. Otwórz projekt, który ma pliki .kicad_sch lub .kicad_pcb, i kliknij „Sprawdź w KiCad”.

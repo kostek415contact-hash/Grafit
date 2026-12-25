@@ -114,7 +114,7 @@ class ModelHub(QDialog):
         head = QHBoxLayout()
         titles = QVBoxLayout()
         titles.setSpacing(0)
-        titles.addWidget(_label(tr("Pobieraj i uruchamiaj modele na tym komputerze."), "muted"))
+        titles.addWidget(_label(tr("Modele do czatu i kodu. Modele do obrazów pobierzesz na stronie Obrazy."), "muted"))
         head.addLayout(titles)
         head.addStretch(1)
         for text in [tr("%d na dysku") % len(self.groups)] + list(resources):

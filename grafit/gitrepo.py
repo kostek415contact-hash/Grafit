@@ -90,6 +90,13 @@ def auto_message(paths: list) -> str:
     return tr("Zmiany: %s") % (", ".join(names[:3]) + more)
 
 
+def has_remote(root) -> bool:
+    try:
+        return bool(run(root, "remote").strip())
+    except GitError:
+        return False
+
+
 def merge(root, name: str, hooks: bool = False) -> None:
     """Bring another branch into the current one. On a conflict nothing stays half merged."""
     if name.startswith("-"):
