@@ -2408,4 +2408,30 @@ EN = {
     'Model się zapętlił. Przerwałem i pytam jeszcze raz, z karą za powtórzenia.': 'The model got stuck in a loop. Stopped it and asking once more, with a penalty for repeating.',
     '**Model znów się zapętlił.** Napisz polecenie prościej, podziel je na części albo wybierz inny model.': '**The model looped again.** Word the request more simply, split it, or pick another model.',
     'Przerwano: model się zapętlił.': 'Stopped: the model was looping.',
+    'Zmiany: ':
+        'Changes: ',
+    'Praca: ':
+        'Work: ',
+    'pytaj':
+        'ask',
+    'pytaj (internet)':
+        'ask (internet)',
+    'auto':
+        'auto',
+    'Ta zmiana czeka, choć wybrane jest „Automatycznie”: w tym czacie są treści z internetu, które mogą próbować sterować modelem. Sprawdź ją w panelu po prawej.':
+        'This change is waiting although “Automatic” is chosen: this chat holds text from the internet, which may try to steer the model. Check it in the panel on the right.',
+    'Zatwierdź tę zmianę':
+        'Approve this change',
+    'Zatwierdzaj same w tym czacie':
+        'Auto-approve in this chat',
+    'Czat „%s” czeka na Twoją decyzję.':
+        'Chat “%s” is waiting for your decision.',
+    'Model pracuje w czacie „%s”. Ten możesz tylko przeglądać, dopóki nie skończy.':
+        'The model is working in chat “%s”. You can only read this one until it finishes.',
+    'Wróć do niego':
+        'Go back to it',
+    'Model pracuje w tym czacie — najpierw go zatrzymaj.':
+        'The model is working in this chat — stop it first.',
+    'Model pracuje w innym czacie. Poczekaj, aż skończy, albo go zatrzymaj.':
+        'The model is working in another chat. Wait until it finishes, or stop it.',
 }

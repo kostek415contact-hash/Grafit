@@ -1,5 +1,13 @@
 # Grafit changes
 
+## 0.19.11
+- New bar under the chat box: switches that are on are filled and ticked, the choices read “Changes: …” and “Work: …”
+- The model picker moved under the chat box, on the right
+- You can read other chats and open a new one while the model works; a banner leads back
+- When “Automatic” is held back because of text from the internet, it shows, and you can allow it for that chat
+- The chat no longer jumps: the live thinking box has a fixed height and the step list stays open while working
+- PCB: the model is given the SANYOU SRD relay pins
+
 ## 0.19.10
 - A looping model (the same text again and again) is stopped and asked once more with a repetition penalty
 - PCB: the model is given the ATmega328P and ISP header pins so it does not go round in circles over them

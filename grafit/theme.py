@@ -151,10 +151,11 @@ QSlider::handle:horizontal:disabled, QSlider::sub-page:horizontal:disabled { bac
 QLabel#hubtitle { font-size: 16px; font-weight: 600; }
 QPushButton#view { border: none; padding: 4px 10px; }
 QPushButton#view:checked { background: #2f3a46; }
-QPushButton#toggle { border: none; border-radius: 12px; padding: 5px 10px; color: #8f8f8f; }
-QPushButton#toggle:checked { color: #a9c6e6; background: #2f3b49; }
+QPushButton#toggle { border: 1px solid #3d3d3d; border-radius: 14px; padding: 0 11px; color: #8f8f8f;
+    background: transparent; min-height: 26px; max-height: 26px; }
+QPushButton#toggle:checked { color: #111418; background: #6f8fb0; border-color: #6f8fb0; font-weight: 600; }
 QFrame#barline { background: #3a3a3a; border: none; }
-QPushButton#toggle:hover { background: #333333; }
+QPushButton#toggle:!checked:hover { background: #333333; }
 QLabel#user { background: #4a6d94; border-radius: 15px; font-weight: 700; color: #ffffff; }
 QMenu { background: #262626; border: 1px solid #353535; border-radius: 10px; padding: 4px; }
 QMenu::item { padding: 6px 18px 6px 24px; border-radius: 7px; }

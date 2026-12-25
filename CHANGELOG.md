@@ -1,5 +1,13 @@
 # Zmiany w Grafit
 
+## 0.19.11
+- Nowy pasek pod polem czatu: włączone przełączniki są wypełnione i mają ✓, wybory to „Zmiany: …” i „Praca: …”
+- Wybór modelu przeniósł się pod pole czatu, na prawo
+- Możesz przeglądać inne czaty i otworzyć nowy, gdy model pracuje; baner prowadzi z powrotem
+- Gdy „Automatycznie” jest wstrzymane przez treści z internetu, widać to i możesz zezwolić dla tego czatu
+- Czat nie skacze: okno „Myśli teraz” ma stałą wysokość, a lista kroków nie zwija się w trakcie pracy
+- PCB: model zna piny przekaźnika SANYOU SRD
+
 ## 0.19.10
 - Zapętlony model (w kółko to samo) jest przerywany sam i pytany jeszcze raz z karą za powtórzenia
 - PCB: model dostaje gotowe piny ATmega328P i złącza ISP, żeby nad nimi nie krążył

@@ -14,8 +14,8 @@ from pathlib import Path
 
 from PyQt6 import sip
 from PyQt6.QtCore import QProcess, QSize, QTimer, Qt, pyqtSignal
-from PyQt6.QtGui import QKeySequence, QShortcut
-from PyQt6.QtWidgets import (QApplication, QComboBox, QFrame, QHBoxLayout, QLabel, QListWidget, QLineEdit, QListWidgetItem,
+from PyQt6.QtGui import QFont, QFontMetrics, QKeySequence, QShortcut
+from PyQt6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QListWidget, QLineEdit, QListWidgetItem,
                              QMainWindow, QPlainTextEdit, QPushButton, QSplitter,
                              QStackedWidget, QTextBrowser, QVBoxLayout, QWidget)
 
@@ -42,7 +42,7 @@ from .sidepanel import SidePanel
 from .project import Project, ToolError, is_unity
 from .project_dialog import ProjectDialog
 from .overlay import Overlay
-from .rows import Combo
+from .rows import PillCombo
 from .store import DownloadPanel, Downloads, PluginPage
 from .downloads_page import DownloadsPage
 from .sessions import Session, SessionStore, markdown
@@ -309,6 +309,7 @@ class MainWindow(QMainWindow):
         self.chat.document().setDefaultStyleSheet(theme.chat_css())
         c.addWidget(self.chat, 100)
         self.follow, self.rendering, self.rendered = True, False, None
+        self.viewing, self.view_note, self.edit_question = None, "", ""
         bar = self.chat.verticalScrollBar()
         bar.valueChanged.connect(self._chat_scrolled)
         bar.rangeChanged.connect(self._chat_grew)
@@ -317,6 +318,8 @@ class MainWindow(QMainWindow):
         column.setMaximumWidth(860)
         col = QVBoxLayout(column)
         col.setContentsMargins(0, 0, 0, 0)
+        self.viewbar = ActionBar()                  # shown while looking at a chat that is not being worked on
+        col.addWidget(self.viewbar)
         self.ask = ActionBar()
         col.addWidget(self.ask)
         self.mentions = MentionList()
@@ -345,43 +348,34 @@ class MainWindow(QMainWindow):
         self.btn_add.setToolTip(tr("Dodaj plik z projektu (@)"))
         self.btn_add.clicked.connect(self.add_file)
         row.addWidget(self.btn_add)
-        def group_gap():                                    # a thin line between groups of the bar
-            line = QFrame(objectName="barline")
-            line.setFixedSize(1, 18)
-            row.addSpacing(6)
-            row.addWidget(line, 0, Qt.AlignmentFlag.AlignVCenter)
-            row.addSpacing(6)
-        self.mode_box = Combo(objectName="chip")
+        row.setSpacing(5)
+        self.mode_box = PillCombo(tr("Zmiany: "), self._mode_short)
         self.mode_box.addItems([tr("Pytaj o zmiany"), tr("Automatycznie")])
         self.mode_box.setToolTip(tr("Czy zmiany w plikach czekają na Twoją zgodę (w tej sesji)"))
-        self.mode_box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        self.mode_box.activated.connect(self._mode_picked)
         row.addWidget(self.mode_box)
-        group_gap()
-        self.btn_plan = QPushButton("Plan", objectName="toggle", checkable=True)
-        self.btn_plan.setToolTip(tr("Tryb planu: model najpierw opisuje, co zrobi, i nie zmienia plików"))
-        row.addWidget(self.btn_plan)
-        self.btn_search = QPushButton(tr("  Szukaj"), objectName="toggle", checkable=True)
-        self.btn_search.setToolTip(tr("Internet dla modelu (o każde wejście pyta, chyba że ustawisz inaczej)"))
-        self.btn_search.clicked.connect(self.toggle_search)
-        row.addWidget(self.btn_search)
-        self.btn_tools = QPushButton(tr("‹› Narzędzia"), objectName="toggle", checkable=True)
-        self.btn_tools.setToolTip(tr("Narzędzia: czytanie, szukanie i zmiany plików w projekcie"))
-        self.btn_tools.setChecked(bool(self.cfg.data.get("tools_on", True)))
-        self.btn_tools.clicked.connect(self.toggle_tools)
-        row.addWidget(self.btn_tools)
-        group_gap()
-        self.kind_box = Combo(objectName="chip")
+        self.kind_box = PillCombo(tr("Praca: "))
         self.kind_box.setToolTip(tr("Rodzaj pracy. „Auto” rozpoznaje z Twojej wiadomości: kod, prop 3D, interfejs (UI) albo płytka PCB."))
         for text, value in ((tr("Auto"), -1), (tr("Kod"), workkind.CODE), (tr("Prop 3D"), workkind.PROP),
                             ("UI", workkind.UI), ("PCB", workkind.PCB)):
             self.kind_box.addItem(text, value)
         row.addWidget(self.kind_box)
         self.kind_box.currentIndexChanged.connect(lambda _: self._update_buttons())
+        row.addSpacing(8)
+        self.btn_plan = self._toggle("Plan", tr("Tryb planu: model najpierw opisuje, co zrobi, i nie zmienia plików"))
+        row.addWidget(self.btn_plan)
+        self.btn_search = self._toggle(tr("Szukaj"), tr("Internet dla modelu (o każde wejście pyta, chyba że ustawisz inaczej)"))
+        self.btn_search.clicked.connect(self.toggle_search)
+        row.addWidget(self.btn_search)
+        self.btn_tools = self._toggle(tr("Narzędzia"), tr("Narzędzia: czytanie, szukanie i zmiany plików w projekcie"))
+        self.btn_tools.setChecked(bool(self.cfg.data.get("tools_on", True)))
+        self.btn_tools.clicked.connect(self.toggle_tools)
+        row.addWidget(self.btn_tools)
         row.addStretch(1)
-        self.where_box = Combo(objectName="chip")
+        self.where_box = PillCombo()
         self.where_box.addItems([tr("Lokalny"), tr("Sieciowy")])
         self.where_box.activated.connect(self._where_picked)
-        self.profile_box = Combo(objectName="chip")
+        self.profile_box = PillCombo()
         self.profile_box.currentIndexChanged.connect(self._profile_changed)
         self.btn_model = QPushButton(tr("Wybierz model  ▾"), objectName="chip")
         self.btn_model.clicked.connect(self.show_model_menu)
@@ -400,7 +394,7 @@ class MainWindow(QMainWindow):
         self.btn_stop.clicked.connect(self.stop_generation)
         self.btn_cont = QPushButton(tr("Kontynuuj"), objectName="chip")
         self.btn_cont.clicked.connect(self.continue_generation)
-        for w in (self.where_box, self.profile_box, self.btn_model, self.btn_cont, self.btn_mic, self.btn_stop, self.btn_send):
+        for w in (self.btn_cont, self.btn_mic, self.btn_stop, self.btn_send):
             row.addWidget(w)
         b.addLayout(row)
         col.addWidget(card)
@@ -414,10 +408,12 @@ class MainWindow(QMainWindow):
         chips.addWidget(self.btn_project)
         chips.addWidget(self.lbl_vision)
         chips.addStretch(1)
+        for w in (self.where_box, self.profile_box, self.btn_model):     # which model answers
+            chips.addWidget(w)
         col.addLayout(chips)
         wrap = QHBoxLayout()
         wrap.addStretch(1)
-        wrap.addWidget(column, 20)
+        wrap.addWidget(column, 200)
         wrap.addStretch(1)
         c.addLayout(wrap)
         foot = QHBoxLayout()
@@ -606,7 +602,119 @@ class MainWindow(QMainWindow):
 
     @property
     def auto_edits(self) -> bool:
-        return self.mode_box.currentIndex() == 1 and not self.web_tainted
+        trusted = bool(self.session and self.session.data.get("web_trust"))
+        return self.mode_box.currentIndex() == 1 and (not self.web_tainted or trusted)
+
+    @property
+    def auto_held(self) -> bool:
+        """Automatic approval is chosen, but web text in the chat holds it back."""
+        return self.mode_box.currentIndex() == 1 and not self.auto_edits
+
+    def _mode_short(self) -> str:
+        if self.mode_box.currentIndex() == 0:
+            return tr("pytaj")
+        return tr("pytaj (internet)") if self.auto_held else tr("auto")
+
+    def _toggle(self, name: str, tip: str) -> QPushButton:
+        """An on/off pill: filled and ticked when on, only an outline when off."""
+        b = QPushButton(name, objectName="toggle", checkable=True)
+        b.setToolTip(tip)
+        b.setCursor(Qt.CursorShape.PointingHandCursor)
+        b.toggled.connect(lambda on: b.setText(("✓ " if on else "") + name))
+        return b
+
+    def _size_toggles(self):
+        """Each switch is as wide as its ticked, bold text, so nothing moves when it is switched."""
+        for b, name in ((self.btn_plan, "Plan"), (self.btn_search, tr("Szukaj")), (self.btn_tools, tr("Narzędzia"))):
+            b.ensurePolished()
+            font = b.font()
+            font.setWeight(QFont.Weight.DemiBold)
+            b.setFixedWidth(QFontMetrics(font).horizontalAdvance("✓ " + name) + 30)
+
+    def _mode_picked(self, _index):
+        edit = self.awaiting[1] if self.awaiting else None
+        if isinstance(edit, PendingEdit):
+            if self.auto_edits:                         # "auto" chosen while a change waits: apply it too
+                self._decide(True)
+            elif self.auto_held:
+                self._ask_held()
+        self.mode_box.refresh()
+
+    def _ask_held(self):
+        """Say why the change still waits although automatic approval is on."""
+        call_id = self.awaiting[0]["id"]
+
+        def waiting():
+            return bool(self.awaiting and self.awaiting[0]["id"] == call_id)
+
+        def once(_):
+            if waiting():
+                self._decide(True)
+
+        def trust(_):
+            if waiting():
+                self.session.data["web_trust"] = True
+                self.mode_box.refresh()
+                self._decide(True)
+
+        def no(_):
+            if waiting():
+                self._decide(False)
+        self.edit_question = tr("Ta zmiana czeka, choć wybrane jest „Automatycznie”: w tym czacie są treści "
+                                "z internetu, które mogą próbować sterować modelem. Sprawdź ją w panelu po prawej.")
+        self.ask.ask(self.edit_question, [(tr("Zatwierdź tę zmianę"), once),
+                                          (tr("Zatwierdzaj same w tym czacie"), trust), (tr("Odrzuć"), no)])
+
+    # ---------- looking at another chat while the model works
+    @property
+    def shown_session(self):
+        return self.viewing or self.session
+
+    def _view(self, session):
+        """Only show a chat; the work goes on in self.session."""
+        self.close_page()
+        self.viewing = None if self.session and session and session.id == self.session.id else session
+        if self.viewing is None:
+            self._refresh_sessions(self.session.id if self.session else None)
+        self.render()
+        self._update_buttons()
+
+    def _adopt_view(self):
+        """The work is over: the chat on screen becomes the current one."""
+        if self.viewing is None or self.busy:
+            return
+        chat, self.viewing = self.viewing, None
+        self.ask.close_bar()
+        self.editing = None
+        self.run_changed, self.auto_check, self.prop_script, self.design = False, "", "", ""
+        self._save_now()
+        self.session = chat
+        self._bind_session()
+        self.ctx_used = 0
+        self._update_ctx()
+        self.render()
+        self._update_buttons()
+
+    def _update_viewbar(self):
+        note = ""
+        if self.viewing is not None:
+            title = (self.session.title if self.session else "") or tr("Sesja")
+            if self.awaiting or not self.ask.isHidden():
+                note = tr("Czat „%s” czeka na Twoją decyzję.") % title
+            elif self.busy:
+                note = tr("Model pracuje w czacie „%s”. Ten możesz tylko przeglądać, dopóki nie skończy.") % title
+        if note == self.view_note:
+            return
+        self.view_note = note
+        if not note:
+            self.viewbar.close_bar()
+            return
+
+        def back(_):
+            self.view_note = ""
+            if self.session:
+                self._view(self.session)
+        self.viewbar.ask(note, [(tr("Wróć do niego"), back)])
 
     @property
     def may_run_unasked(self) -> bool:
@@ -642,9 +750,7 @@ class MainWindow(QMainWindow):
         found = self.session.data.get("kind") if self.session else None
         names = {workkind.CODE: tr("Kod"), workkind.PROP: tr("Prop 3D"), workkind.UI: "UI", workkind.PCB: "PCB"}
         self.kind_box.setItemText(0, tr("Auto") if found is None else tr("%s · auto") % names[found])
-        self.kind_box.ensurePolished()                 # Qt keeps the old width after a text change
-        width = self.kind_box.fontMetrics().horizontalAdvance(self.kind_box.currentText())
-        self.kind_box.setFixedWidth(width + 62)
+        self.kind_box.refresh()                        # the pill follows its text
 
     def _proj_key(self) -> str:
         return str(self.project.root) if self.project else ""
@@ -1496,7 +1602,7 @@ class MainWindow(QMainWindow):
         self.ask.close_bar()
         self.run_changed, self.auto_check, self.prop_script, self.design = False, "", "", ""
         self.btn_project.setToolTip("%s\n%s" % (proj.root, proj.kind))
-        self.session = None
+        self.session = self.viewing = None
         self._clear_edits()
         self._refresh_sessions()
         self._select_first_session()
@@ -1531,6 +1637,8 @@ class MainWindow(QMainWindow):
 
     # ---------- sessions
     def _refresh_sessions(self, select_id=None):
+        if self.viewing is not None:
+            select_id = self.viewing.id             # the selection stays on what is on screen
         self.list.blockSignals(True)
         self.list.clear()
         for m in self.store.list_meta():
@@ -1726,8 +1834,19 @@ class MainWindow(QMainWindow):
         self._update_buttons()
 
     def _session_picked(self, item, _prev):
-        if item is None or self.busy:
+        if item is None:
             return
+        sid = item.data(Qt.ItemDataRole.UserRole)
+        if self.session and sid == self.session.id:
+            if self.viewing is not None:
+                self._view(self.session)
+            else:
+                self.close_page()
+            return
+        if self.busy:
+            self._view(self.store.load(sid))
+            return
+        self.viewing = None
         self.close_page()
         self.ask.close_bar()
         self._drop_edit()
@@ -1756,7 +1875,13 @@ class MainWindow(QMainWindow):
     def new_session(self):
         self.close_page()
         if self.busy:
+            self.list.blockSignals(True)
+            self.list.setCurrentItem(None)
+            self.list.blockSignals(False)
+            self._view(Session.new(self._proj_key()))
+            self.input.setFocus()
             return
+        self.viewing = None
         self.ask.close_bar()
         self._drop_edit()
         self._clear_pictures()
@@ -1774,12 +1899,22 @@ class MainWindow(QMainWindow):
         self.input.setFocus()
 
     def delete_session(self):
-        if self.busy or not self.session:
+        target = self.viewing or self.session
+        if not target:
+            return
+        if self.busy and target is self.session:
+            self.lbl_stats.setText(tr("Model pracuje w tym czacie — najpierw go zatrzymaj."))
             return
         self.close_page()
-        sid = self.session.id
+        sid = target.id
 
         def yes(_checked):
+            if self.viewing is not None and self.viewing.id == sid:
+                self.store.delete(sid)
+                self._view(self.session)
+                if not self.busy:
+                    self._refresh_sessions(self.session.id if self.session else None)
+                return
             if self.busy or not self.session or self.session.id != sid:
                 return
             self.store.delete(sid)
@@ -1787,7 +1922,7 @@ class MainWindow(QMainWindow):
             self._clear_pictures()
             self._refresh_sessions()
             self._select_first_session()
-        self.ask.ask(tr("Usunąć czat „%s” bezpowrotnie?") % self.session.title, [(tr("Usuń"), yes), (tr("Anuluj"), lambda _: None)])
+        self.ask.ask(tr("Usunąć czat „%s” bezpowrotnie?") % target.title, [(tr("Usuń"), yes), (tr("Anuluj"), lambda _: None)])
 
     def _save_now(self):
         if self.session and self.session.messages:
@@ -1803,8 +1938,13 @@ class MainWindow(QMainWindow):
         text = self.input.toPlainText().strip()
         if self.pictures and not text:
             text = tr("Co widać na obrazie?")
-        if not text or self.busy:
+        if not text:
             return
+        if self.busy:
+            if self.viewing is not None:
+                self.lbl_stats.setText(tr("Model pracuje w innym czacie. Poczekaj, aż skończy, albo go zatrzymaj."))
+            return
+        self._adopt_view()
         if self.session is None:
             self.session = Session.new(self._proj_key())
             self._bind_session()
@@ -1912,8 +2052,9 @@ class MainWindow(QMainWindow):
     def _renamed(self, item):
         sid, title = item.data(Qt.ItemDataRole.UserRole), item.text().strip()
         current = self.session and self.session.id == sid
+        viewed = self.viewing if self.viewing is not None and self.viewing.id == sid else None
         try:
-            session = self.session if current else self.store.load(sid)
+            session = self.session if current else viewed or self.store.load(sid)
         except (OSError, ValueError, KeyError):
             return
         if title and title != session.title:
@@ -2517,6 +2658,8 @@ class MainWindow(QMainWindow):
                     return
                 else:
                     self.awaiting = (call, res)
+                    if self.auto_held:
+                        self._ask_held()
                     self.lbl_stats.setText(tr("Czeka na Twoją decyzję: zmiana w prawym panelu."))
                     self._notify(tr("Zmiana w pliku czeka na Twoją decyzję."))
                     self._update_edit_buttons()
@@ -2957,6 +3100,8 @@ class MainWindow(QMainWindow):
 
     def _decide(self, approve: bool, note: str = "", ui: str = ""):
         call, edit = self.awaiting
+        if not self.ask.isHidden() and self.ask.label.text() == self.edit_question:
+            self.ask.close_bar()                        # decided in the panel: the question is answered
         if approve:
             try:
                 self.toolbox.apply_edit(edit)
@@ -3401,6 +3546,9 @@ class MainWindow(QMainWindow):
     # ---------- view
     def _link(self, url):
         s = url.toString()
+        shown = self.shown_session
+        if self.viewing is not None and not s.startswith(("open:", "img:")):
+            return                                      # looking only: nothing here acts on a chat
         if s.startswith("msg:"):
             self.edit_message(int(s[4:]))
         elif s == "regen:":
@@ -3418,10 +3566,10 @@ class MainWindow(QMainWindow):
             self.follow = False
             self.render()
             bar.setValue(keep)                           # stay where the user clicked
-        elif s.startswith("img:") and self.session and self.project:
+        elif s.startswith("img:") and shown and self.project:
             _, i, n = s.split(":")
-            if int(i) < len(self.session.messages):
-                found = attach.pictures_of(self.session.messages[int(i)], self.project)
+            if int(i) < len(shown.messages):
+                found = attach.pictures_of(shown.messages[int(i)], self.project)
                 if int(n) < len(found):
                     self.preview_picture(self.project.rel(found[int(n)]))
         elif s.startswith("edit:"):
@@ -3435,13 +3583,17 @@ class MainWindow(QMainWindow):
 
     def _tick(self):
         if self.worker:
-            self.render()
+            if self.viewing is None:
+                self.render()
             self.lbl_stats.setText(tr("Generowanie… %d tokenów, %.0f s") %
                                    (self.chunks, time.monotonic() - self.t_start))
         self._update_mem()
 
     def _update_buttons(self):
         self._show_kind()
+        self._update_viewbar()
+        self.mode_box.refresh()
+        self._size_toggles()
         self.btn_sleep.setEnabled(not self.busy)
         self.btn_compact.setVisible(bool(not self.busy and self.session and self.session.messages))
         ready = self.server.state == srv.READY and bool(self.session and self.session.compact_point())
@@ -3460,6 +3612,11 @@ class MainWindow(QMainWindow):
         self.btn_cont.setEnabled(not self.busy and not self.use_remote
                                  and bool(self.session and self.session.has_partial))
         self.btn_cont.setVisible(self.btn_cont.isEnabled())
+        if self.viewing is not None:
+            for b in (self.btn_compact, self.btn_export, self.btn_cont):
+                b.hide()
+            if not self.busy and self.ask.isHidden():
+                QTimer.singleShot(0, self._adopt_view)
         self._update_edit_buttons()
 
     def _chat_scrolled(self, value):
@@ -3474,9 +3631,10 @@ class MainWindow(QMainWindow):
     def render(self):
         bar = self.chat.verticalScrollBar()
         old = bar.value()
-        if self.session is not self.rendered:
-            self.rendered, self.follow = self.session, True
-        if not self.session or not self.session.messages:
+        shown = self.shown_session
+        if shown is not self.rendered:
+            self.rendered, self.follow = shown, True
+        if not shown or not shown.messages:
             self.chat.clear()
             self._set_empty(True)
             hour = time.localtime().tm_hour
@@ -3486,9 +3644,14 @@ class MainWindow(QMainWindow):
             return
         self._set_empty(False)
         opts = self.cfg.data.get("chat") or {}
-        view = ChatView(self.session, self.chat_open, bool(self.worker),
-                        self.awaiting[0]["id"] if self.awaiting else "",
-                        opts.get("steps", "auto"), bool(opts.get("thinking", False)), self.project)
+        other = self.viewing is not None
+        width = self.chat.viewport().width() - 90            # room inside the thinking box
+        sample = "Sample words of an average thought, pads 2 and 5 are the coil. "
+        cols = max(32, int(width * len(sample) / max(1, self.chat.fontMetrics().horizontalAdvance(sample)) * .96))
+        view = ChatView(shown, self.chat_open, bool(self.worker) and not other,
+                        self.awaiting[0]["id"] if self.awaiting and not other else "",
+                        opts.get("steps", "auto"), bool(opts.get("thinking", False)), self.project,
+                        cols, other)
         self.rendering = True
         try:
             self.chat.setHtml(view.html())

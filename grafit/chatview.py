@@ -3,6 +3,7 @@ and what it changed; every such block folds behind an arrow."""
 import difflib
 import html
 import json
+import textwrap
 from pathlib import Path
 
 from PyQt6.QtCore import QUrl
@@ -19,6 +20,20 @@ EDIT_TOOLS = ("edit_file", "create_file")
 AUTO_OPEN = 6              # a longer list of steps folds by itself once the answer is finished
 DETAIL_LINES = 25
 DIFF_LINES = 80
+LIVE_LINES = 9             # height of the box with the thought being written
+
+
+def live_box(text: str, cols: int) -> str:
+    """The last lines of a thought, always the same number of them. Lines are cut from the start of the
+    text, so new words never re-flow the old ones: the box keeps its height and the chat does not jump."""
+    lines = []
+    for part in reversed(text.split("\n")):            # from the end, until the box is full
+        lines[:0] = textwrap.wrap(part, cols) or [""]
+        if len(lines) >= LIVE_LINES:
+            break
+    lines = lines[-LIVE_LINES:]
+    lines += [""] * (LIVE_LINES - len(lines))
+    return "<br>".join(html.escape(line) or "&nbsp;" for line in lines)
 
 
 def args_of(call: dict) -> dict:
@@ -71,8 +86,9 @@ def used_line(calls: list) -> str:
 
 class ChatView:
     def __init__(self, session, opened: dict, live: bool, awaiting: str, mode: str = "auto",
-                 thinking: bool = False, project=None):
+                 thinking: bool = False, project=None, cols: int = 90, readonly: bool = False):
         self.project = project
+        self.cols, self.readonly = cols, readonly          # readonly: another chat is being worked on
         self.session, self.opened = session, opened
         self.live, self.awaiting = live, awaiting          # awaiting: id of the edit waiting for a decision
         self.mode, self.thinking = mode, thinking
@@ -107,9 +123,12 @@ class ChatView:
         label = tr("✻ Myśli teraz…") if live else tr("✻ Myślenie (%d znaków)") % len(text)
         out = '<div class="row">%s</div>' % self.arrow(key, opened, label)
         if opened:
-            tail = text[-(900 if live else 6000):]
-            out += '<div class="think">%s%s</div>' % ("…" if len(tail) < len(text) else "",
-                                                      html.escape(tail).replace("\n", "<br>"))
+            if live:
+                out += '<div class="think">%s</div>' % live_box(text, self.cols)
+            else:
+                tail = text[-6000:]
+                out += '<div class="think">%s%s</div>' % ("…" if len(tail) < len(text) else "",
+                                                          html.escape(tail).replace("\n", "<br>"))
         return out
 
     def step(self, call: dict) -> str:
@@ -137,7 +156,7 @@ class ChatView:
                 "\n".join(lines[:DETAIL_LINES])[:4000] + more if res else tr("Jeszcze bez wyniku."))
         return out
 
-    def work(self, i: int, items: list) -> str:
+    def work(self, i: int, items: list, current: bool = False) -> str:
         """Thinking and tool steps between two pieces of text."""
         calls = [x for kind, x in items if kind == "call"]
         if not calls:
@@ -145,7 +164,7 @@ class ChatView:
         key = "g%d" % i
         running = self.live and any(not self.session.tool_result_for(x["id"]) for x in calls) \
             or any(kind == "think" and x[2] for kind, x in items)
-        default = {"open": True, "closed": False}.get(self.mode, running or len(calls) <= AUTO_OPEN)
+        default = {"open": True, "closed": False}.get(self.mode, running or current or len(calls) <= AUTO_OPEN)
         opened = self.is_open(key, default)
         inner = '<div>%s <span class="dim">· %s</span></div>' % (
             self.arrow(key, opened, tr("⚙ Praca: %s") % plural(len(calls), tr("krok"), tr("kroki"), tr("kroków")), "title"),
@@ -191,9 +210,11 @@ class ChatView:
         out = ['<div class="who">Grafit</div>']
         work, work_at, edits = [], start, []
 
+        current = self.live and bool(msgs) and msgs[-1][0] == len(self.session.messages) - 1
+
         def flush():
             if work:
-                out.append(self.work(work_at, work))
+                out.append(self.work(work_at, work, current))
                 work.clear()
         total = len(self.session.messages)
         for i, m in msgs:
@@ -279,7 +300,7 @@ class ChatView:
                 if shown:
                     parts.append('<div class="think">%s</div>' % md_to_html(m["content"]))
             else:
-                edit = "" if self.live else (tr('<div align="right"><a class="step" href="msg:%d">✎ edytuj</a></div>') % i)
+                edit = "" if self.live or self.readonly else (tr('<div align="right"><a class="step" href="msg:%d">✎ edytuj</a></div>') % i)
                 chips = "".join('<br><span class="note">%s %s</span>' %
                                 ("◆" if f.startswith(tr("komenda ")) else "+", html.escape(f))
                                 for f in m.get("files", []))
@@ -287,7 +308,7 @@ class ChatView:
                              '<tr><td width="24%%"></td><td bgcolor="%s">%s%s%s</td></tr></table>' %
                              (c("#2a2a2a"), self.pictures(i, m), md_to_html(m.get("display") or m["content"]), chips) + edit)
         close()
-        if not self.live and not self.awaiting and msgs and msgs[-1]["role"] in ("assistant", "tool"):
+        if not (self.live or self.readonly or self.awaiting) and msgs and msgs[-1]["role"] in ("assistant", "tool"):
             parts.append(tr('<div class="row"><a class="step" href="regen:">↻ odpowiedz jeszcze raz</a></div>'))
         parts.append(self.activity())
         return "".join(parts)

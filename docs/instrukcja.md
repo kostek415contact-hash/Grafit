@@ -32,6 +32,10 @@ Przy 8 GB VRAM zacznij od kontekstu 16 tys.
 - Zablokowane dla modelu: sceny, prefaby, `.meta`, `.asset` Unity, `ProjectSettings`, folder `.git`
   oraz pliki z reguł projektu.
 
+Przy polu czatu włączony przełącznik (Plan, Szukaj, Narzędzia) jest wypełniony i ma ✓. Jeśli w czacie są treści z internetu, „Automatycznie” jest wstrzymane (widać „Zmiany: pytaj (internet)”); możesz je dopuścić przyciskiem przy pytaniu o zmianę.
+
+Gdy model pracuje, możesz oglądać inne czaty. Baner „Wróć do niego” przenosi z powrotem.
+
 ## Unity
 - Po zmianie skryptu przełącz się na Unity. Grafit odczyta błędy kompilacji i zapyta, czy je przekazać.
 - Błąd w grze (tryb Play)? Kliknij **Błędy z gry** pod polem czatu.
@@ -101,4 +105,4 @@ nie ten od czatu. **Użyj** wybiera model i ustawia pasujący rozmiar, kroki i C
 Strona **Pobieranie** w menu: co się pobiera, kolejka i historia. Przerwane pobieranie dokończysz przyciskiem **Wznów**.
 
 ## Tryb pracy
-**Auto** (obok „Narzędzia”) rozpoznaje z Twojej wiadomości kod, prop 3D, UI albo PCB i pokazuje to na przycisku. Możesz też wybrać ręcznie.
+**Praca: Auto** (przy polu czatu) rozpoznaje z Twojej wiadomości kod, prop 3D, UI albo PCB i pokazuje to na przycisku. Możesz też wybrać ręcznie.

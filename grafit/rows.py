@@ -1,10 +1,10 @@
 """Building blocks of the settings view: switches, setting rows with help, the grouped section list."""
 import html
 
-from PyQt6.QtCore import pyqtSignal, QPointF, QRectF, QSize, Qt
+from PyQt6.QtCore import pyqtSignal, QEvent, QPoint, QPointF, QRectF, QSize, Qt
 from PyQt6.QtGui import QColor, QPainter, QPen, QPolygonF
 from PyQt6.QtWidgets import (QAbstractSpinBox, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
-                             QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QStackedWidget,
+                             QListWidget, QListWidgetItem, QMenu, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QStackedWidget,
                              QToolTip, QVBoxLayout, QWidget)
 
 from . import theme
@@ -58,6 +58,76 @@ class Combo(QComboBox):
         p.setPen(QPen(QColor(theme.c("#b8b8b8" if self.isEnabled() else "#666666")), 1.6))
         x, y = self.width() - 15, self.height() / 2
         p.drawPolyline(QPolygonF([QPointF(x - 4, y - 2), QPointF(x, y + 2), QPointF(x + 4, y - 2)]))
+
+
+class PillCombo(Combo):
+    """A drop-down drawn like the other pills of the composer: "Name: value" and a chevron beside it.
+    The list is a rounded menu with a tick at the chosen entry."""
+    H, PAD = 28, 11
+
+    def __init__(self, prefix: str = "", short=None):
+        super().__init__(objectName="pill")
+        self.prefix, self.short = prefix, short       # short: callable giving the text shown on the pill
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        self.currentIndexChanged.connect(lambda _: self.refresh())
+
+    def value(self) -> str:
+        return self.short() if self.short else self.currentText()
+
+    def refresh(self):
+        self.updateGeometry()
+        self.update()
+
+    def changeEvent(self, e):
+        super().changeEvent(e)
+        if e.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            self.updateGeometry()                   # the theme's font arrives after the widget is made
+
+    def sizeHint(self):
+        self.ensurePolished()
+        fm = self.fontMetrics()
+        return QSize(fm.horizontalAdvance(self.prefix + self.value()) + 2 * self.PAD + 16, self.H)
+
+    def minimumSizeHint(self):
+        return self.sizeHint()
+
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        hover = self.underMouse() and self.isEnabled()
+        p.setPen(QPen(QColor(theme.c("#3d3d3d")), 1))
+        p.setBrush(QColor(theme.c("#333333" if hover else "#242424")))
+        p.drawRoundedRect(QRectF(self.rect()).adjusted(.5, .5, -.5, -.5), self.H / 2, self.H / 2)
+        fm, x = self.fontMetrics(), self.PAD
+        for text, color in ((self.prefix, "#8f8f8f"), (self.value(), "#e4e4e4")):
+            p.setPen(QColor(theme.c(color)))
+            p.drawText(QRectF(x, 0, self.width(), self.height()), Qt.AlignmentFlag.AlignVCenter, text)
+            x += fm.horizontalAdvance(text)
+        p.setPen(QPen(QColor(theme.c("#8f8f8f")), 1.5))
+        cx, cy = x + 10, self.height() / 2
+        p.drawPolyline(QPolygonF([QPointF(cx - 3.5, cy - 2), QPointF(cx, cy + 1.8), QPointF(cx + 3.5, cy - 2)]))
+
+    def menu(self) -> QMenu:
+        menu = QMenu(self)
+        menu.setWindowFlags(menu.windowFlags() | Qt.WindowType.FramelessWindowHint
+                            | Qt.WindowType.NoDropShadowWindowHint)
+        menu.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        for i in range(self.count()):
+            a = menu.addAction(("✓  " if i == self.currentIndex() else "     ") + self.itemText(i))
+            a.triggered.connect(lambda _=False, i=i: self.choose(i))
+        return menu
+
+    def choose(self, i: int):
+        self.setCurrentIndex(i)
+        self.activated.emit(i)
+
+    def showPopup(self):
+        menu = self.menu()
+        menu.aboutToHide.connect(menu.deleteLater)
+        menu.popup(self.mapToGlobal(QPoint(0, -menu.sizeHint().height() - 4)))
 
 
 class Info(QPushButton):

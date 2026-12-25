@@ -27,7 +27,8 @@ PCB_PROMPT = (
     "pinout and say which pins you are unsure about. Include decoupling capacitors and connectors. "
     "The app checks the file and reports problems; fix them.\n"
     "Facts, do not work them out again: ATmega328P DIP-28: 1 RESET, 7 VCC, 8 GND, 9-10 crystal, 17 MOSI, 18 MISO, "
-    "19 SCK, 20 AVCC, 21 AREF, 22 GND. AVR ISP 2x3 header: 1 MISO, 2 VCC, 3 SCK, 4 MOSI, 5 RESET, 6 GND.\n"
+    "19 SCK, 20 AVCC, 21 AREF, 22 GND. AVR ISP 2x3 header: 1 MISO, 2 VCC, 3 SCK, 4 MOSI, 5 RESET, 6 GND. "
+    "Relay Relay_THT:Relay_SPDT_SANYOU_SRD_Series_Form_C: pads 2 and 5 are the coil, 1 COM, 3 NO, 4 NC.\n"
     "Think briefly. When unsure about a pin, choose the usual one, say so in the description and go on; never "
     "weigh the same question twice.")
 
