@@ -3,6 +3,7 @@ import io
 import os
 import re
 import shutil
+import subprocess
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -35,6 +36,22 @@ def download_rpm(version: str, folder: Path) -> Path:
     path = folder / ("grafit-%s-1.noarch.rpm" % version)
     path.write_bytes(data)
     return path
+
+
+def install_rpm(path: Path) -> str:
+    """Install with the system's password prompt. Returns "" or why it did not happen."""
+    if not shutil.which("pkexec"):
+        return "brak pkexec"
+    try:
+        r = subprocess.run(["pkexec", "dnf", "install", "-y", str(path)], capture_output=True, text=True,
+                           timeout=900)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return str(e)
+    if r.returncode in (126, 127):
+        return "nie podano hasła"
+    if r.returncode:
+        return "dnf: " + ((r.stderr or r.stdout).strip().splitlines() or ["błąd %d" % r.returncode])[-1][:200]
+    return ""
 
 
 def downloads_dir() -> Path:
@@ -101,6 +118,7 @@ def install(zip_bytes: bytes, app_root: Path, backup_dir: Path) -> str:
 class UpdateWorker(QThread):
     checked = pyqtSignal(str, str)           # latest version ("" on error), error
     installed = pyqtSignal(str, str)         # installed version ("" on error), error
+    manual = pyqtSignal(str, str)            # command to run by hand, why
 
     def __init__(self, do_install=False, rpm_version=""):
         super().__init__()
@@ -111,7 +129,11 @@ class UpdateWorker(QThread):
         try:
             if self.rpm_version:
                 path = download_rpm(self.rpm_version, downloads_dir())
-                self.installed.emit('sudo dnf install "%s"' % path, "")
+                problem = install_rpm(path)
+                if problem:
+                    self.manual.emit('sudo dnf install "%s"' % path, problem)
+                else:
+                    self.installed.emit(self.rpm_version, "")
             elif self.do_install:
                 v = install(fetch(ZIP_URL), APP_ROOT, data_dir() / "backup")
                 self.installed.emit(v, "")
@@ -174,26 +196,28 @@ class UpdatePanel(QWidget):
         self.status.setText("Dostępna wersja %s." % latest if is_new else "Masz najnowszą wersję.")
         self.latest = latest
         if is_system_install():
-            self.btn_install.setText("Pobierz RPM")
+            self.btn_install.setText("Pobierz i zainstaluj (poprosi o hasło)")
         self.btn_install.setVisible(is_new)
 
     def run_install(self):
         self.btn_install.setEnabled(False)
-        self.status.setText("Pobieram…")
+        self.status.setText("Pobieram i instaluję. Po instalacji Grafit uruchomi się ponownie.")
         if is_system_install():
             w = UpdateWorker(rpm_version=self.latest)
-            w.installed.connect(self._rpm_ready)
-            start_worker(w)
-            return
-        w = UpdateWorker(do_install=True)
+            w.manual.connect(self._manual)
+        else:
+            w = UpdateWorker(do_install=True)
+        win = self.window()                      # this page may be closed before the download ends
         w.installed.connect(self._installed)
+        w.installed.connect(lambda v, error, win=win: None if error or not hasattr(win, "request_restart")
+                            else win.request_restart(v))
         start_worker(w)
 
-    def _rpm_ready(self, command, error):
+    def _manual(self, command, why):
         self.btn_install.setEnabled(True)
         self.status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.status.setText("Nie pobrano: " + error if error else
-                            "Pobrano. Zainstaluj w terminalu i uruchom Grafit ponownie:\n" + command)
+        self.status.setText("Pobrano, ale nie zainstalowano (%s). Wpisz w terminalu i uruchom Grafit "
+                            "ponownie:\n%s" % (why, command))
 
     def _installed(self, version, error):
         self.btn_install.setEnabled(True)
@@ -201,4 +225,4 @@ class UpdatePanel(QWidget):
             self.status.setText("Nie zainstalowano: " + error)
         else:
             self.btn_install.hide()
-            self.status.setText("Zainstalowano %s. Zamknij i uruchom Grafit ponownie." % version)
+            self.status.setText("Zainstalowano %s." % version)

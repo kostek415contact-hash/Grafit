@@ -93,6 +93,8 @@ class Config:
             "active_profile": 0,
             "recent_projects": [],
             "last_project": "",
+            "favorites": [],
+            "model_columns": 2,
             "model_memory": {},
             "commands": {},
             "check_updates": True,

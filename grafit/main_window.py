@@ -3,11 +3,12 @@ import copy
 import html
 import json
 import shutil
+import sys
 import time
 from pathlib import Path
 
-from PyQt6.QtCore import QSize, QTimer, QUrl, Qt, pyqtSignal
-from PyQt6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
+from PyQt6.QtCore import QProcess, QSize, QTimer, QUrl, Qt, pyqtSignal
+from PyQt6.QtWidgets import (QApplication, QComboBox, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
                              QMainWindow, QPlainTextEdit, QPushButton, QSplitter,
                              QStackedWidget, QTextBrowser, QVBoxLayout, QWidget)
 
@@ -20,10 +21,11 @@ from .images_page import ImagesPage
 from .notify import Tray
 from .icons import icon
 from .paths import data_dir
-from . import discovery, estimate
+from . import estimate
 from .runner import CommandRunner
 from .widgets import ActionBar, MentionList, TaskCard
-from .dialogs import LogsDialog, ModelPickerDialog, SettingsDialog, model_rows
+from .dialogs import LogsDialog, SettingsDialog, model_rows
+from .modelhub import ModelHub
 from .project import Project, ToolError, is_unity
 from .project_dialog import ProjectDialog
 from .sessions import Session, SessionStore
@@ -82,6 +84,7 @@ class MainWindow(QMainWindow):
         self.recent_calls = []
         self.measured = None         # (VRAM, RAM) bytes of the last started server
         self.launched_vision = False
+        self.spawn = QProcess.startDetached
         self.think_open = set()
         self.page = None             # settings / models / project / logs shown instead of the chat
         self.page_widget = None
@@ -751,8 +754,10 @@ class MainWindow(QMainWindow):
             self.page_widget.show_benchmarks()
         self._update_buttons()
 
-    def open_settings(self):
+    def open_settings(self, section: str = ""):
         d = SettingsDialog(self.cfg, self, self.measured)
+        if not isinstance(section, str):
+            section = ""
 
         def done(result):
             if not (result and d.mode):
@@ -772,6 +777,9 @@ class MainWindow(QMainWindow):
             self.lbl_stats.setText("Zapisano ustawienia." + (" Parametry serwera zadziałają po restarcie modelu."
                                    if self.server.state in (srv.LOADING, srv.READY) else ""))
         self.show_page("Ustawienia", d, done)
+        for i in range(d.sections.menu.count()):
+            if d.sections.menu.item(i).text() == section:
+                d.sections.setCurrentIndex(i)
 
     def open_logs(self):
         self.show_page("Logi llama-server", LogsDialog(self.server, self))
@@ -841,23 +849,50 @@ class MainWindow(QMainWindow):
     def open_library(self):
         if self.busy:
             return
-        dlg = ModelPickerDialog(model_rows(self.cfg), self)
+        dlg = ModelHub(model_rows(self.cfg), self.cfg, self.profile().get("model_path", ""), self)
 
         def done(result):
             if not (result and dlg.selected):
                 return
             p = self.profile()
-            p["model_path"] = dlg.selected
-            mem = self.cfg.recall_model(dlg.selected)
-            if mem:
-                p.update(mem["settings"])
-            self.cfg.save()
-            self._update_model_chip()
-            msg = "Wybrano model." + (" Przywrócono zapamiętane ustawienia." if mem else "")
-            if self.server.state in (srv.LOADING, srv.READY):
-                msg += " Zadziała po restarcie modelu."
+            msg = "Wybrano model."
+            if p.get("model_path") != dlg.selected:
+                p["model_path"] = dlg.selected
+                mem = self.cfg.recall_model(dlg.selected)
+                if mem:
+                    p.update(mem["settings"])
+                    msg += " Przywrócono zapamiętane ustawienia."
+                self.cfg.save()
+                self._update_model_chip()
+                if self.server.state in (srv.LOADING, srv.READY):
+                    msg += " Zadziała po restarcie modelu."
             self.lbl_stats.setText(msg)
+            if dlg.configure:
+                self.open_settings("Wczytywanie modelu")
         self.show_page("Modele", dlg, done)
+
+    # ---------- restart after an update
+    def request_restart(self, version: str):
+        self.close_page()
+        later = "Zainstalowano %s. Nowa wersja ruszy przy następnym uruchomieniu." % version
+        if self.busy or self.image_job or self.input.toPlainText().strip():
+            self.ask.ask("Zainstalowano %s. Uruchomić Grafit ponownie? Trwająca praca zostanie przerwana, "
+                         "a niewysłany tekst zniknie." % version,
+                         [("Uruchom ponownie", lambda _: self.restart()),
+                          ("Później", lambda _: self.lbl_stats.setText(later))])
+            return
+        self.lbl_stats.setText("Zainstalowano %s. Uruchamiam ponownie…" % version)
+        QTimer.singleShot(1500, self.restart)
+
+    def restart(self):
+        """Close (which frees the model) and start the freshly installed code."""
+        self.quitting = True             # do not just hide to the tray
+        if not self.close():
+            return
+        code = ("import sys; sys.path.insert(0, %r); from grafit.__main__ import main; sys.exit(main())"
+                % str(updater.APP_ROOT))
+        self.spawn(sys.executable, ["-c", code], str(Path.home()))
+        QApplication.quit()
 
     def check_updates_quietly(self):
         w = updater.UpdateWorker()

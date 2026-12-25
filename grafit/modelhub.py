@@ -1,0 +1,211 @@
+"""The model page: downloaded models as cards, favourites first."""
+import re
+import zlib
+from pathlib import Path
+
+from PyQt6.QtCore import QSize, Qt, pyqtSignal
+from PyQt6.QtWidgets import (QComboBox, QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,
+                             QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
+
+from .discovery import find_mmproj
+
+QUANT = re.compile(r"(?i)(?:^|[-_.])((?:UD-)?(?:IQ\d\w*|Q\d\w*|BF16|F16|F32))(?=$|[-.])")
+SIZE = re.compile(r"(?<![A-Za-z0-9.])(\d+(?:\.\d+)?[BM])(?![A-Za-z0-9])", re.I)
+AVATARS = ("#4a6d94", "#5d7f68", "#86695a", "#6e628c", "#7d5f6e", "#5b7a80")
+
+
+def quant_of(name: str) -> str:
+    m = QUANT.search(name)
+    return m.group(1) if m else name
+
+
+def group(rows: list) -> list:
+    """One entry per model: the quantizations of one repository share a card."""
+    out = {}
+    for m in rows:
+        if m["kind"] != "model":
+            continue
+        repo = m.get("repo") or ""
+        key = repo or m["path"]
+        if key not in out:
+            if repo:
+                publisher, _, name = repo.rpartition("/")
+            else:
+                publisher, name = Path(m["path"]).parent.name, m["name"]
+            size = SIZE.search(name)
+            out[key] = {"key": key, "name": name, "publisher": publisher,
+                        "label": size.group(1).upper() if size else "", "variants": []}
+        out[key]["variants"].append(m)
+    for g in out.values():
+        g["bytes"] = sum(v["size"] for v in g["variants"])
+    return sorted(out.values(), key=lambda g: g["name"].lower())
+
+
+class NameLabel(QLabel):
+    """A long name ends with … instead of widening the card."""
+
+    def __init__(self, text: str):
+        super().__init__(objectName="modelname")
+        self.full = text
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setText(text)
+
+    def minimumSizeHint(self):
+        return QSize(60, super().minimumSizeHint().height())
+
+    def sizeHint(self):
+        return QSize(self.fontMetrics().horizontalAdvance(self.full) + 6, super().sizeHint().height())
+
+    def resizeEvent(self, e):
+        self.setText(self.fontMetrics().elidedText(self.full, Qt.TextElideMode.ElideRight, self.width() - 2))
+        super().resizeEvent(e)
+
+
+class Card(QFrame):
+    clicked = pyqtSignal()
+
+    def mouseReleaseEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton and self.rect().contains(e.position().toPoint()):
+            self.clicked.emit()
+
+
+def _label(text, name="", tip=""):
+    w = QLabel(text, objectName=name)
+    w.setTextFormat(Qt.TextFormat.PlainText)
+    if tip:
+        w.setToolTip(tip)
+    return w
+
+
+class ModelHub(QDialog):
+    def __init__(self, rows: list, cfg, current: str = "", parent=None):
+        super().__init__(parent)
+        self.cfg, self.current = cfg, current
+        self.groups = group(rows)
+        self.selected, self.configure = None, False
+        v = QVBoxLayout(self)
+        head = QHBoxLayout()
+        head.addWidget(_label("Na tym komputerze", "hubtitle"))
+        head.addStretch(1)
+        self.toggles = []
+        for columns, text, tip in ((2, "▦", "Dwie kolumny"), (1, "☰", "Lista")):
+            b = QPushButton(text, objectName="view", checkable=True)
+            b.setToolTip(tip)
+            b.clicked.connect(lambda _=False, c=columns: self.set_columns(c))
+            head.addWidget(b)
+            self.toggles.append((columns, b))
+        v.addLayout(head)
+        self.area = QScrollArea()
+        self.area.setWidgetResizable(True)
+        self.area.setFrameShape(QFrame.Shape.NoFrame)
+        v.addWidget(self.area, 1)
+        self.set_columns(cfg.data.get("model_columns", 2), save=False)
+
+    def set_columns(self, columns: int, save: bool = True):
+        self.columns = 1 if columns == 1 else 2
+        for c, b in self.toggles:
+            b.setChecked(c == self.columns)
+        if save:
+            self.cfg.data["model_columns"] = self.columns
+            self.cfg.save()
+        self.render_cards()
+
+    def toggle_favorite(self, key: str):
+        fav = self.cfg.data.setdefault("favorites", [])
+        fav.remove(key) if key in fav else fav.append(key)
+        self.cfg.save()
+        self.render_cards()
+
+    def render_cards(self):
+        page = QWidget()
+        v = QVBoxLayout(page)
+        v.setContentsMargins(0, 8, 8, 0)
+        fav = set(self.cfg.data.get("favorites", []))
+        self.cards = []
+        for title, items in (("☆  ULUBIONE", [g for g in self.groups if g["key"] in fav]),
+                             ("WSZYSTKIE MODELE", [g for g in self.groups if g["key"] not in fav])):
+            if not items:
+                continue
+            v.addWidget(_label(title, "group"))
+            grid = QGridLayout()
+            grid.setSpacing(8)
+            for c in range(self.columns):
+                grid.setColumnStretch(c, 1)
+            for i, g in enumerate(items):
+                grid.addWidget(self._card(g, g["key"] in fav), i // self.columns, i % self.columns)
+            v.addLayout(grid)
+        if not self.groups:
+            empty = _label("Nie znaleziono modeli GGUF. Pobierz model albo wskaż plik w Ustawieniach "
+                           "→ Wczytywanie modelu.", "muted")
+            empty.setWordWrap(True)
+            v.addWidget(empty)
+        v.addStretch(1)
+        self.area.setWidget(page)
+
+    def _card(self, g: dict, favorite: bool) -> Card:
+        variants = g["variants"]
+        index = next((i for i, m in enumerate(variants) if m["path"] == self.current), -1)
+        card = Card(objectName="modelcard")
+        card.setProperty("active", index >= 0)
+        card.setCursor(Qt.CursorShape.PointingHandCursor)
+        card.key = g["key"]
+        h = QHBoxLayout(card)
+        h.setContentsMargins(12, 10, 10, 10)
+        h.setSpacing(10)
+        avatar = _label((g["name"][:1] or "?").upper(), "avatar")
+        avatar.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        avatar.setFixedSize(32, 32)
+        avatar.setStyleSheet("background: %s;" % AVATARS[zlib.crc32(g["publisher"].encode()
+                             + g["name"][:4].encode()) % len(AVATARS)])
+        h.addWidget(avatar)
+        text = QVBoxLayout()
+        text.setSpacing(2)
+        top = QHBoxLayout()
+        name = NameLabel(re.sub(r"(?i)-GGUF$", "", g["name"]))     # the badge already says GGUF
+        name.setToolTip("%s\n%s" % (g["name"], variants[0]["path"]))
+        top.addWidget(name)
+        if any((m.get("info") or {}).get("tools") for m in variants):
+            top.addWidget(_label("●", "dot_tools", "Obsługuje narzędzia"))
+        if any(find_mmproj(m["path"]) for m in variants):
+            top.addWidget(_label("●", "dot_vision", "Ma projektor wizji (mmproj)"))
+        top.addStretch(0)
+        text.addLayout(top)
+        below = QHBoxLayout()
+        below.addWidget(_label(g["publisher"], "muted"))
+        card.quant = None
+        if len(variants) > 1:
+            card.quant = QComboBox(objectName="chip")
+            for m in variants:
+                card.quant.addItem(quant_of(m["name"]), m["path"])
+            card.quant.setCurrentIndex(max(0, index))
+            below.addWidget(card.quant)
+        below.addStretch(1)
+        text.addLayout(below)
+        h.addLayout(text, 1)
+        for text_ in ("GGUF", g["label"]):
+            if text_:
+                badge = _label(text_, "badge")
+                badge.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+                h.addWidget(badge, 0, Qt.AlignmentFlag.AlignVCenter)
+        size = _label("%.1f GB" % (g["bytes"] / 1024 ** 3), "muted", "Miejsce na dysku")
+        size.setFixedWidth(64)
+        size.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        h.addWidget(size)
+
+        def path():
+            return card.quant.currentData() if card.quant else variants[0]["path"]
+        card.star = QPushButton("★" if favorite else "☆", objectName="iconbtn")
+        card.star.setToolTip("Usuń z ulubionych" if favorite else "Dodaj do ulubionych")
+        card.star.clicked.connect(lambda: self.toggle_favorite(g["key"]))
+        card.gear = QPushButton("⚙", objectName="iconbtn")
+        card.gear.setToolTip("Ustawienia tego modelu")
+        card.gear.clicked.connect(lambda: self.choose(path(), True))
+        h.addWidget(card.star)
+        h.addWidget(card.gear)
+        card.clicked.connect(lambda: self.choose(path()))
+        self.cards.append(card)
+        return card
+
+    def choose(self, path: str, configure: bool = False):
+        self.selected, self.configure = path, configure
+        self.accept()

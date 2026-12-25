@@ -32,6 +32,20 @@ QSlider::groove:horizontal { height: 3px; background: #333333; border-radius: 1p
 QSlider::sub-page:horizontal { background: #6f8fb0; border-radius: 1px; }
 QSlider::handle:horizontal { width: 14px; height: 14px; margin: -6px 0; border-radius: 7px; background: #e6e6e6; }
 QSlider::handle:horizontal:disabled, QSlider::sub-page:horizontal:disabled { background: #555555; }
+#modelcard, #modelcard QWidget { background: #242424; }
+#modelcard { border: 1px solid #2c2c2c; border-radius: 18px; }
+#modelcard:hover { border-color: #454545; }
+#modelcard[active="true"] { border-color: #6f8fb0; }
+#modelcard QLabel { background: transparent; }
+#modelcard QLabel#avatar { border-radius: 9px; font-size: 16px; font-weight: 700; color: #ffffff; }
+#modelcard QLabel#modelname { font-weight: 600; }
+#modelcard QLabel#badge { background: #303030; border-radius: 9px; padding: 2px 8px; font-size: 11px; }
+#modelcard QLabel#dot_tools { color: #6f8fb0; font-size: 9px; }
+#modelcard QLabel#dot_vision { color: #8fb89a; font-size: 9px; }
+#modelcard QPushButton#iconbtn { background: transparent; padding: 4px; }
+QLabel#hubtitle { font-size: 16px; font-weight: 600; }
+QPushButton#view { border: none; padding: 4px 10px; }
+QPushButton#view:checked { background: #2f3a46; }
 #group { color: #8a8a8a; font-size: 11px; padding-top: 14px; }
 #ask, #ask QWidget { background: #2b2922; }
 #ask { border: 1px solid #5a5030; border-radius: 14px; }
