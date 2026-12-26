@@ -1,5 +1,8 @@
 # Zmiany w Grafit
 
+## 1.0.4
+- **Długie zadania:** model znacznie rzadziej czyta całą rozmowę od nowa (dłuższe „Przetwarzam prompt”) po zapełnieniu kontekstu; starsze wyniki narzędzi są usuwane większymi porcjami
+
 ## 1.0.3
 - **Pole wiadomości** ma właściwą wysokość także przy innej czcionce (było o linię za niskie i nie przeszło budowanie na GitHubie)
 

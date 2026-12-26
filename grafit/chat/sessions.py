@@ -198,13 +198,20 @@ TRIMMED = "[older result removed to save context; call the tool again if you nee
 
 
 def trim_tool_results(messages: list, max_chars: int, keep_last: int = 2) -> int:
-    """Blank the oldest tool results until the history fits. The stored session is not changed."""
+    """Blank the oldest tool results until the history fits. The stored session is not changed.
+
+    The amount to remove grows in big steps, not with every message: the server keeps what it has
+    already read only while the start of the history stays the same."""
     size = sum(len(m.get("content") or "") + len(m.get("reasoning_content") or "")
                + len(str(m.get("tool_calls", ""))) for m in messages)
     tool_idx = [i for i, m in enumerate(messages) if m["role"] == "tool"]
+    if size <= max_chars:
+        return 0
+    step = max(1, max_chars // 4)
+    target = size - -(-(size - max_chars) // step) * step       # the excess, rounded up to whole steps
     removed = 0
     for i in tool_idx[:max(0, len(tool_idx) - keep_last)]:
-        if size <= max_chars:
+        if size <= target:
             break
         old = messages[i]["content"]
         if len(old) <= len(TRIMMED):

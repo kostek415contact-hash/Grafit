@@ -261,3 +261,18 @@ def test_a_chat_opens_at_its_end_and_your_own_scrolling_stays(env):
     win.view.render()
     pump()
     assert bar.value() < bar.maximum()
+
+
+def test_trimming_keeps_the_start_of_a_long_history_the_same():
+    """Every change near the start makes the model read the rest of the history again."""
+    from grafit.chat.sessions import trim_tool_results
+    history, sent, changed = [{"role": "user", "content": "task"}], [], 0
+    for step in range(60):
+        history.append({"role": "assistant", "content": "", "tool_calls": [{"id": str(step)}]})
+        history.append({"role": "tool", "content": "x" * 3000, "tool_call_id": str(step)})
+        out = list(history)
+        trim_tool_results(out, 90_000)
+        assert sum(len(m["content"]) for m in out) <= 90_000
+        changed += out[:len(sent)] != sent
+        sent = out
+    assert 0 < changed <= 6         # it was 30: once at every step after the history got full

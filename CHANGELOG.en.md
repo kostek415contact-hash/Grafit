@@ -1,5 +1,8 @@
 # Grafit changes
 
+## 1.0.4
+- **Long tasks:** the model reads the whole conversation again far less often once the context is full (long “Processing prompt”); older tool results are removed in bigger batches
+
 ## 1.0.3
 - **The message box** has the right height with other fonts too (it was a line short, which failed the build on GitHub)
 
