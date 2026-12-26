@@ -1,5 +1,8 @@
 # Zmiany w Grafit
 
+## 0.32.7
+- **Czat:** nieudane sprawdzenie i poprawka mieszczą się w jednej odpowiedzi, z jedną listą zmian i jednym licznikiem tok/s na końcu. Opis sprzed sprawdzenia zwija się pod strzałką
+
 ## 0.32.6
 - **PCB:** przy nieistniejącej obudowie model dostaje podobne nazwy z KiCad. Przy zwartej części z dwiema nóżkami dostaje wskazówkę, z której sieci ją usunąć
 - **Testy i kolejka zadań:** zatrzymanie przez zabezpieczenie przed pętlą to niezaliczony punkt z opisem, a nie „przerwane przez Ciebie”. Następne punkty wykonują się dalej

@@ -15,6 +15,7 @@ from .theme import c
 from ..workspace.tool_schemas import describe_call
 from ..workspace import attach
 from . import filelinks, pictures
+from .chatstats import speed_of, stats_rows, thousands  # noqa: F401 - other modules take them from here
 from ..core.i18n import tr
 
 EDIT_TOOLS = ("edit_file", "create_file")
@@ -62,43 +63,6 @@ def plural(n: int, one: str, few: str, many: str) -> str:
     else:
         word = many
     return "%d %s" % (n, word)
-
-
-def thousands(n: int) -> str:
-    return "{:,}".format(int(n)).replace(",", " ")
-
-
-def speed_of(runs: list) -> float:
-    """Tokens per second over all requests of one answer (0 if the server did not say)."""
-    timed = [(r["tokens"], r["tps"]) for r in runs if r.get("tps") and r.get("tokens")]
-    return sum(t for t, _ in timed) / sum(t / s for t, s in timed) if timed else 0.0
-
-
-def stats_rows(runs: list) -> list:
-    """Groups of (name, value): what one answer cost. Empty values are left out."""
-    total = lambda key: sum(r.get(key, 0) for r in runs)
-    prompt_s, prompt_n, speed = total("prompt_s"), total("prompt_n"), speed_of(runs)
-    gen_s = sum(r.get("gen_s") or (r["tokens"] / r["tps"] if r.get("tps") else 0) for r in runs)
-    drafted = total("draft_n")
-    why = {"stop": tr("Koniec tury"), "length": tr("Limit długości"), "tool_calls": tr("Wywołanie narzędzia"),
-           "stopped": tr("Przerwane")}
-    first = [
-        (tr("Ewaluacja promptu"), "%.2f s" % prompt_s if prompt_s else ""),
-        (tr("Szybkość promptu"), "%.1f tok/s" % (prompt_n / prompt_s) if prompt_s and prompt_n else ""),
-        (tr("Generowanie"), "%.2f s" % gen_s if gen_s else ""),
-        (tr("Szybkość"), "%.1f tok/s" % speed if speed else ""),
-        (tr("Tokeny"), thousands(total("tokens"))),
-        (tr("Zaakceptowane szkice"), "%s / %s (%d%%)" % (thousands(total("draft_ok")), thousands(drafted),
-                                                       100 * total("draft_ok") // drafted) if drafted else ""),
-        (tr("Pierwszy token"), "%.2f s" % runs[0]["first_s"] if runs[0].get("first_s") else ""),
-        (tr("Trafienia w pamięci podręcznej"), thousands(total("cache_n")) if total("cache_n") else "")]
-    last = [
-        (tr("Łącznie"), "%.2f s" % total("seconds")),
-        (tr("Kontekst"), thousands(runs[-1]["ctx"]) if runs[-1].get("ctx") else ""),
-        (tr("Kroki modelu"), str(len(runs)) if len(runs) > 1 else ""),
-        (tr("Fragmenty"), thousands(total("chunks")) if total("chunks") else ""),
-        (tr("Powód zatrzymania"), why.get(runs[-1].get("finish"), runs[-1].get("finish", "")))]
-    return [[(k, v) for k, v in group if v] for group in (first, last)]
 
 
 def used_line(calls: list) -> str:
@@ -274,7 +238,12 @@ class ChatView:
                 out.append(self.work(work_at, work, current))
                 work.clear()
         total = len(self.session.messages)
+        redo = max((i for i, m in msgs if m.get("retry")), default=-1)     # what was said before it is out of date
         for i, m in msgs:
+            if m["role"] != "assistant":                 # a failed check and its notes, inside the same answer
+                flush()
+                out.append(self.aside(i, m))
+                continue
             live = self.live and i == total - 1
             if m.get("reasoning"):
                 if not work:
@@ -283,8 +252,13 @@ class ChatView:
             if m.get("content"):
                 flush()
                 text = md_to_html(m["content"])
-                out.append('<div class="a">%s%s</div>' % (text if live else filelinks.linkify(self.project, text),
-                                                           " ▍" if live else ""))
+                said = '<div class="a">%s%s</div>' % (text if live else filelinks.linkify(self.project, text),
+                                                       " ▍" if live else "")
+                if i < redo:
+                    shown = self.is_open("o%d" % i, False)
+                    label = self.arrow("o%d" % i, shown, tr("Opis sprzed sprawdzenia"))
+                    said = '<div class="row">%s</div>%s' % (label, said if shown else "")
+                out.append(said)
             for call in m.get("tool_calls") or []:
                 if not work:
                     work_at = i
@@ -301,6 +275,17 @@ class ChatView:
             if runs:
                 out.append(self.stats(start, runs))
         return "".join(out)
+
+    def aside(self, i: int, m: dict) -> str:
+        """A note of the program, or what it sent to the model by itself."""
+        if m["role"] == "note":
+            img = ('<br><img src="%s" width="480">' % QUrl.fromLocalFile(m["image"]).toString()
+                   if m.get("image") and Path(m["image"]).is_file() else "")
+            return '<div class="a">%s%s</div>' % (md_to_html(m["content"]), img)
+        key = "u%d" % i
+        shown = self.is_open(key, False)
+        out = '<div class="row">%s</div>' % self.arrow(key, shown, html.escape(m["auto"]))
+        return out + ('<div class="think">%s</div>' % md_to_html(m["content"]) if shown else "")
 
     def activity(self) -> str:
         """What is happening right now."""
@@ -327,6 +312,14 @@ class ChatView:
             if small:
                 out.append('<a href="img:%d:%d"><img src="%s"></a>' % (i, n, QUrl.fromLocalFile(small).toString()))
         return "<p>%s</p>" % "&nbsp; ".join(out) if out else ""
+
+    @staticmethod
+    def carries_on(msgs: list, i: int) -> bool:
+        """Is this a failed check after which the model goes on, or a note on the way to one."""
+        for m in msgs[i:]:
+            if m["role"] != "note":
+                return bool(m.get("retry"))
+        return False
 
     def html(self) -> str:
         return "".join(self.parts())
@@ -355,17 +348,12 @@ class ChatView:
                 continue
             if role == "tool":
                 continue
+            if turn and self.carries_on(msgs, i):        # one answer, with one ending and one set of numbers
+                turn.append((i, m))
+                continue
             close()
-            if role == "note":
-                img = ('<br><img src="%s" width="480">' % QUrl.fromLocalFile(m["image"]).toString()
-                       if m.get("image") and Path(m["image"]).is_file() else "")
-                parts.append('<div class="a">%s%s</div>' % (md_to_html(m["content"]), img))
-            elif m.get("auto"):
-                key = "u%d" % i
-                shown = self.is_open(key, False)
-                parts.append('<div class="row">%s</div>' % self.arrow(key, shown, html.escape(m["auto"])))
-                if shown:
-                    parts.append('<div class="think">%s</div>' % md_to_html(m["content"]))
+            if role == "note" or m.get("auto"):
+                parts.append(self.aside(i, m))
             else:
                 edit = "" if self.live or self.readonly else (tr('<div align="right"><a class="step" href="msg:%d">✎ edytuj</a></div>') % i)
                 chips = "".join('<br><span class="note">%s %s</span>' %

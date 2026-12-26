@@ -1,5 +1,8 @@
 # Grafit changes
 
+## 0.32.7
+- **Chat:** a failed check and the fix stay inside one answer, with one list of changes and one tok/s counter at the end. The description from before the check folds behind an arrow
+
 ## 0.32.6
 - **PCB:** for a footprint that does not exist the model is given similar KiCad names; for a shorted two-pin part it is told which net to take it out of
 - **Tests and task queue:** a stop by the loop protection is a failed item with the reason, not "stopped by you", and the next items still run

@@ -2896,4 +2896,5 @@ EN = {
     'Nie zachowano plików testu: %s': "The test's files were not kept: %s",
     'Pliki testów: `%s` (nie spakowano: %s)': 'Test files: `%s` (not packed: %s)',
     'Czaty i pliki z poprzedniego przebiegu testów zostaną usunięte.': 'Chats and files from the previous test run will be removed.',
+    'Opis sprzed sprawdzenia': 'Description from before the check',
 }

@@ -119,3 +119,28 @@ def test_the_loop_protection_is_not_reported_as_your_stop():
     assert loop.cancelled and loop.halted == "loop found"
     loop.reset()
     assert not loop.halted
+
+
+def test_a_retried_check_is_one_answer_with_one_ending(env, monkeypatch):
+    from grafit.ui.chatview import ChatView
+    win, proj, H = env
+    win.chats.new_session()
+    chat = win.chats.session
+    edit = {"id": "a", "type": "function", "function": {"name": "create_file", "arguments": '{"path": "b.json", "content": "1"}'}}
+    run = {"tokens": 100, "tps": 30.0, "seconds": 3}
+    chat.add_user("Zaprojektuj płytkę")
+    chat.messages.append({"role": "assistant", "content": "Pierwsze podsumowanie", "tool_calls": [edit], "runs": [run]})
+    chat.messages.append({"role": "tool", "tool_call_id": "a", "content": "ok", "ui": "zapisano"})
+    chat.messages.append({"role": "note", "content": "Płytka nie powstała"})
+    monkeypatch.setattr(win.answers, "_begin", lambda *_: None)
+    win.offers._send_errors("PCB", "PCB check", 1, "two nets")
+    chat.messages[-1] = {"role": "assistant", "content": "Końcowe podsumowanie", "runs": [run],
+                         "tool_calls": [dict(edit, id="b")]}
+    opened = {}
+    shown = "".join(ChatView(chat, opened, False, "", project=None).parts())
+    assert shown.count('class="who"') == 1 and shown.count('href="stats:') == 1
+    assert shown.count("Zmiany:") == 1 and "Płytka nie powstała" in shown
+    assert "Końcowe podsumowanie" in shown and "Pierwsze podsumowanie" not in shown
+    old = next(i for i, m in enumerate(chat.messages) if m.get("content") == "Pierwsze podsumowanie")
+    opened["o%d" % old] = True
+    assert "Pierwsze podsumowanie" in "".join(ChatView(chat, opened, False, "", project=None).parts())

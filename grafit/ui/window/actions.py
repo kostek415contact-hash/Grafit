@@ -233,6 +233,7 @@ class Offers(Component):
             "Find the cause and fix it. Change only what this report requires, keep everything that was right, and "
             "check that the result still does what was asked." % (asked[:1500], cmd, code, output.strip() or "(no output)"))
         self.app.chats.session.messages[-1]["auto"] = tr("%s nieudane (kod %d), wyjście przekazane modelowi") % (label, code)
+        self.app.chats.session.messages[-1]["retry"] = True          # shown as part of the same answer
         self.app.chats.session.start_assistant()
         self.app.agent.loop.reset()
         self.app.chats._save_now()
