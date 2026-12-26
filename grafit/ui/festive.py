@@ -22,14 +22,24 @@ FLYER_Y = 60                    # below the top bar of the window
 FLYER_EVERY = 45.0              # seconds
 COUNT = {"fall": 16, "rise": 12, "burst": 0, "still": 9}
 FLAKES = 24                     # snowflakes are small, so a few more of them
-AMOUNT = (25, 300)              # how many of them, in percent of the usual (a setting)
+AMOUNT = (5, 100)               # the setting, in percent of the most that can be asked for
+USUAL = 25                      # where the slider stands at first
+FULL = 3.75                     # at 100% this many times the counts above (80% is three times)
 
 
 def amount_of(value) -> int:
     try:
         return max(AMOUNT[0], min(AMOUNT[1], int(value)))
     except (TypeError, ValueError):
-        return 100
+        return USUAL
+
+
+def saved_amount(data: dict) -> int:
+    """The setting; 0.29.0 kept it on another scale (100 was the usual, 300 the most)."""
+    if "festive_level" in data:
+        return amount_of(data["festive_level"])
+    old = data.get("festive_amount")
+    return amount_of(round(old / FULL)) if isinstance(old, (int, float)) else USUAL
 
 
 def chosen(choice: str, today: datetime.date | None = None):
@@ -44,7 +54,7 @@ def chosen(choice: str, today: datetime.date | None = None):
 
 
 class Festive(QWidget):
-    def __init__(self, host: QWidget, choice: str = AUTO, amount: int = 100):
+    def __init__(self, host: QWidget, choice: str = AUTO, amount: int = USUAL):
         super().__init__(host)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
@@ -115,7 +125,7 @@ class Festive(QWidget):
         r = self.random
         x, y = r.uniform(.1, .9) * self.width(), r.uniform(.12, .5) * self.height()
         colour = r.choice(self.holiday.colours)
-        sparks = max(8, round(32 * self.amount / 100))
+        sparks = max(8, round(32 * FULL * self.amount / 100))
         for k in range(sparks):
             a, speed = k * math.tau / sparks, r.uniform(2.6, 6.0)
             self.items.append({"x": x, "y": y, "vx": math.cos(a) * speed, "vy": math.sin(a) * speed, "size": 7.0,
@@ -133,7 +143,7 @@ class Festive(QWidget):
     def wanted(self) -> int:
         h = self.holiday
         usual = FLAKES if h.shapes == ("flake",) else COUNT[h.motion]
-        return max(1, round(usual * self.amount / 100)) if usual else 0
+        return max(1, round(usual * FULL * self.amount / 100)) if usual else 0
 
     def set_amount(self, percent: int):
         self.amount = amount_of(percent)

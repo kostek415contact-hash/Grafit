@@ -7,7 +7,7 @@ from PyQt6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QListWidget, QLineEdit, QPushButton, QSplitter, QStackedWidget,
     QTextBrowser, QVBoxLayout, QWidget)
 
-from ..festive import Festive
+from ..festive import Festive, saved_amount
 from ..pictures import PictureStrip
 from ... import __version__
 from ..modelpanel import ModelPanel
@@ -30,7 +30,7 @@ class Layout(Component):
         root = QWidget()
         self.app.setCentralWidget(root)
         off = self.app.cfg.data.get("festive") == "off"           # a preview saved by 0.27.0 counts as automatic
-        self.festive = Festive(root, "off" if off else "auto", self.app.cfg.data.get("festive_amount", 100))
+        self.festive = Festive(root, "off" if off else "auto", saved_amount(self.app.cfg.data))
         self.model_panel = ModelPanel(self.app)
         outer = QVBoxLayout(root)
         outer.setContentsMargins(0, 0, 0, 0)

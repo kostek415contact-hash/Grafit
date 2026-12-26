@@ -15,8 +15,8 @@ _made = {}                                  # (project root, html) -> (when, htm
 
 
 def _by_name(project: Project, name: str) -> str:
-    when, found = _names.get(str(project.root), (0, {}))
-    if time.monotonic() - when > KEEP:
+    when, found = _names.get(str(project.root), (None, {}))
+    if when is None or time.monotonic() - when > KEEP:      # the clock starts near 0 when the computer does
         found = {}
         for rel in attach.list_files(project, 20000):
             short = rel.rsplit("/", 1)[-1]
@@ -52,9 +52,9 @@ def linkify(project: Project, markup: str) -> str:
     if not project:
         return markup
     key = (str(project.root), markup)
-    when, done = _made.get(key, (0, ""))
-    if time.monotonic() - when <= KEEP:
-        return done
+    kept = _made.get(key)
+    if kept and time.monotonic() - kept[0] <= KEEP:
+        return kept[1]
     out, skip = [], 0
     for part in TAG.split(markup):
         if part.startswith("<"):

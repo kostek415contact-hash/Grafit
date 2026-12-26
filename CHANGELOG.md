@@ -1,5 +1,9 @@
 # Zmiany w Grafit
 
+## 0.30.0
+- Poprawione: tuż po włączeniu komputera tekst wiadomości w czacie mógł być pusty
+- **Ilość cząsteczek** ma nową skalę: 5–100%. Dawne 300% to teraz 80%, a 100% daje jeszcze więcej; domyślnie 25% (tyle co dotąd)
+
 ## 0.29.0
 - **Ilość cząsteczek** w Ustawieniach → Wygląd: od 25% do 300%
 - Edytor: szkic nie ginie, gdy plik usunięto albo zmieniono; zapis zmienionego pliku najpierw pyta

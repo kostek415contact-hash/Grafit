@@ -234,3 +234,12 @@ def test_switches_grow_with_the_letters(env):
 def test_the_list_of_changes_shows_bold_not_stars():
     assert news.marked("**Pliki** `a<b`") == "<b>Pliki</b> <code>a&lt;b</code>"
     assert news.plain("**Pliki** i `x`") == "Pliki i x"
+
+
+def test_the_chat_keeps_its_text_right_after_the_computer_starts(env, monkeypatch):
+    win, proj, H = env
+    filelinks._made.clear()
+    filelinks._names.clear()
+    monkeypatch.setattr(filelinks.time, "monotonic", lambda: 3.0)
+    assert filelinks.linkify(win.projects.project, "<p>zwykły tekst</p>") == "<p>zwykły tekst</p>"
+    assert 'href="file:' in filelinks.linkify(win.projects.project, "<p>Player.cs</p>")

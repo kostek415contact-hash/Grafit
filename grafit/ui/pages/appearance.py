@@ -78,7 +78,7 @@ class AppearancePanel(QWidget):
         self.cfg, self.preview = cfg, preview
         self.before = dict(cfg.data.get("theme") or {}), dict(cfg.data.get("chat") or {})
         self.decorations_before = festive.OFF if cfg.data.get("festive") == festive.OFF else festive.AUTO
-        self.amount_before = festive.amount_of(cfg.data.get("festive_amount", 100))
+        self.amount_before = festive.saved_amount(cfg.data)
         chat = cfg.data.get("chat") or {}
         now = theme.palette(cfg.data.get("theme"))
         f = Form(self)
@@ -111,7 +111,7 @@ class AppearancePanel(QWidget):
         self.amount = QSlider(Qt.Orientation.Horizontal)
         self.amount.setRange(*festive.AMOUNT)
         self.amount.setSingleStep(5)
-        self.amount.setPageStep(25)
+        self.amount.setPageStep(20)
         self.amount.setValue(self.amount_before)
         self.amount.setEnabled(self.decorations_before != festive.OFF)
         self.amount.valueChanged.connect(self._decorate)
@@ -159,7 +159,7 @@ class AppearancePanel(QWidget):
 
     def _decorate(self, *_):
         self.cfg.data["festive"] = self.decorations.currentData()
-        self.cfg.data["festive_amount"] = self.amount.value()
+        self.cfg.data["festive_level"] = self.amount.value()
         self.amount_label.setText("%d%%" % self.amount.value())
         self.amount.setEnabled(self.cfg.data["festive"] != festive.OFF)
         window = getattr(self.preview, "__self__", None)          # the window part that repaints the theme
@@ -167,7 +167,7 @@ class AppearancePanel(QWidget):
         if layer:
             if self.cfg.data["festive"] != layer.choice:
                 layer.set_choice(self.cfg.data["festive"])
-            layer.set_amount(self.cfg.data["festive_amount"])
+            layer.set_amount(self.cfg.data["festive_level"])
 
     def _language(self, _i):
         self.cfg.data["language"] = self.language.currentData()

@@ -1,5 +1,9 @@
 # Grafit changes
 
+## 0.30.0
+- Fixed: right after the computer started, the text of chat messages could be empty
+- **Amount of particles** has a new scale: 5–100%. The former 300% is now 80%, and 100% gives even more; 25% at first (as much as before)
+
 ## 0.29.0
 - **Amount of particles** in Settings → Appearance: 25% to 300%
 - Editor: a draft is kept when the file was deleted or changed; saving over a changed file asks first
