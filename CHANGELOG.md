@@ -1,5 +1,13 @@
 # Zmiany w Grafit
 
+## 1.0.0
+Pierwsze pełne wydanie Grafit.
+
+- **Kodowanie z lokalnym modelem:** czat, narzędzia do plików, zatwierdzanie zmian, punkty przywracania, testy po zmianie
+- **Modele:** pobieranie, ustawienia i profile dla każdego modelu, hibernacja, monitor
+- **Prop 3D, UI, obrazy**, pluginy, internet za zgodą, automatyczne testy programu
+- **PCB to wersja niedopracowana: mogą być błędy** w połączeniach, rozmieszczeniu i ścieżkach. Przed zamówieniem sprawdź płytkę w KiCad
+
 ## 0.32.10
 - **Ustawienia:** „Limit myślenia” jest przy kontekście w ustawieniach modelu (osobno dla każdego profilu)
 - **Powiadomienie** „Odpowiedź gotowa” pojawia się dopiero, gdy skończą się też płytka, sprawdzenia i poprawki

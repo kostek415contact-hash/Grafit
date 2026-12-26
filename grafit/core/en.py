@@ -2899,4 +2899,6 @@ EN = {
     'Opis sprzed sprawdzenia': 'Description from before the check',
     '⧉ kopiuj odpowiedź': '⧉ copy the answer',
     'Prośba o podsumowanie': 'Asked for a summary',
+    '⚠ **PCB to wersja niedopracowana: mogą być błędy.** Przed zamówieniem sprawdź płytkę w KiCad.\n\n': '⚠ **PCB is an unfinished part: there may be errors.** Check the board in KiCad before ordering.\n\n',
+    'PCB (niedopracowane)': 'PCB (unfinished)',
 }

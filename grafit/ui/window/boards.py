@@ -39,7 +39,8 @@ class Boards(Component):
                 self.app.offers._add_note(tr("**Projekt PCB nadal ma błędy:**\n")
                                           + "\n".join("- " + e for e in errors[:15]))
             return
-        note = tr("**Netlista gotowa:** `%s`") % files[0]
+        note = tr("⚠ **PCB to wersja niedopracowana: mogą być błędy.** Przed zamówieniem sprawdź płytkę w KiCad.\n\n")
+        note += tr("**Netlista gotowa:** `%s`") % files[0]
         note += "\n" + ", ".join(f.name for f in files)
         if warnings:
             note += tr("\n**Ostrzeżenia:**\n") + "\n".join("- " + w for w in warnings[:15])

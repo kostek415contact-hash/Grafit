@@ -38,7 +38,7 @@ Zrobiona z myślą o małej ilości VRAM i RAM.
 | **Projekt** | czytanie, szukanie i zmiany w plikach; podgląd i cofanie każdej zmiany; punkty przywracania; testy i build za zgodą; edytor plików z **Popraw to**, klikalne nazwy plików |
 | **Ochrona** | sceny, prefaby, `.meta`, `.asset` i `ProjectSettings` z Unity są dla modelu zawsze zablokowane |
 | **Dokumenty projektu** | `CLAUDE.md`, `ROADMAP.md`, `GAME_DESIGN.md` trafiają do promptu; `API_SUMMARY.md` aktualizuje się sam |
-| **PCB** | netlista KiCad, **schemat**, BOM i szkic płytki ze ścieżkami; gotowe bloki (USB-C, USB–UART, auto-reset, zasilanie 3,3 V, LED, przycisk) |
+| **PCB** *(niedopracowane, mogą być błędy)* | netlista KiCad, **schemat**, BOM i szkic płytki ze ścieżkami; gotowe bloki (USB-C, USB–UART, auto-reset, zasilanie 3,3 V, LED, przycisk) |
 | **Podgląd** | płytki, schematy, obrazy i obracane modele 3D w tym samym oknie; gerbery i lista części do zamówienia |
 | **Bez Ciebie** | kolejka zadań, którą model robi, gdy Cię nie ma; automatyczne testy programu |
 | **3D, UI, obrazy** | propy z Blendera w FBX, makiety HTML z podglądem, obrazy przez ComfyUI |
@@ -94,7 +94,7 @@ Jeśli wcześniej używałeś `install.sh`, a teraz instalujesz RPM, usuń lokal
 
 ## Warto wiedzieć
 
-- **Wynik trybu PCB to szkic.** Kontrole wyłapują wiele błędów w połączeniach, ale nie wszystkie. Przed zamówieniem sprawdź każdy pin z notą katalogową i uruchom ERC oraz DRC. Nic tu nie sprawdza bezpieczeństwa elektrycznego.
+- **Tryb PCB jest niedopracowany i mogą w nim być błędy.** Jego wynik to szkic. Kontrole wyłapują wiele błędów w połączeniach, ale nie wszystkie. Przed zamówieniem sprawdź każdy pin z notą katalogową i uruchom ERC oraz DRC. Nic tu nie sprawdza bezpieczeństwa elektrycznego.
 - **Testy uruchamiają Twój kod**, także zmieniony przez model. Najpierw przeczytaj różnice.
 - **Małe modele się mylą.** Po to są punkty przywracania i *Cofnij całe zadanie*.
 

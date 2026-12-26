@@ -38,7 +38,7 @@ made for modest VRAM and RAM.
 | **Project** | Read, search and edit tools; review and undo every change; restore points; tests and builds after your consent; a built-in file editor with **Fix this**, clickable file names |
 | **Safety** | Unity scenes, prefabs, `.meta`, `.asset` and `ProjectSettings` are never writable by the model |
 | **Docs of your project** | `CLAUDE.md`, `ROADMAP.md`, `GAME_DESIGN.md` go into the prompt; `API_SUMMARY.md` updates itself |
-| **PCB** | KiCad netlist, **schematic**, BOM and a draft routed board; ready-made blocks (USB-C, USB to serial, auto reset, 3.3 V supply, LED, button) |
+| **PCB** *(unfinished, may contain errors)* | KiCad netlist, **schematic**, BOM and a draft routed board; ready-made blocks (USB-C, USB to serial, auto reset, 3.3 V supply, LED, button) |
 | **Preview** | boards, schematics, pictures and rotatable 3D models in the same window; Gerbers and a parts order list |
 | **Unattended** | a task queue the model works through while you are away; automatic self-tests |
 | **3D, UI, pictures** | Blender props exported to FBX, HTML mockups with preview, pictures through ComfyUI |
@@ -92,7 +92,7 @@ Optional:
 
 ## Good to know
 
-- **PCB output is a draft.** Checks catch many wiring mistakes, not all of them. Verify every pin against the datasheet and run ERC and DRC before ordering. Nothing here checks electrical safety.
+- **PCB is unfinished and may contain errors.** Its output is a draft. Checks catch many wiring mistakes, not all of them. Verify every pin against the datasheet and run ERC and DRC before ordering. Nothing here checks electrical safety.
 - **Tests run your code**, including code the model changed. Read the diffs first.
 - **Small models make mistakes.** Restore points and *Undo the whole task* are there for that.
 

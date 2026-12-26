@@ -188,7 +188,7 @@ Z KiCad 8+ Grafit najpierw uruchamia DRC i ostrzega o błędach. Lista zakupów 
 | `led` | dioda LED z rezystorem | IN, GND |
 | `button_reset` | przycisk z podciągnięciem i kondensatorem | SIG, 3V3, GND |
 
-**Ważne przy PCB:** sprawdzanie wyłapuje tylko oczywiste błędy (np. sieć `IO5` na pinie `IO16`, zamienione D+ i D−, odwróconą diodę LED). Nie mówi, czy układ działa. Przed zamówieniem sprawdź schemat z kartami katalogowymi i uruchom DRC. Przy 230 V ścieżki prowadzisz sam.
+**Ważne przy PCB:** to wersja niedopracowana i mogą być błędy. sprawdzanie wyłapuje tylko oczywiste błędy (np. sieć `IO5` na pinie `IO16`, zamienione D+ i D−, odwróconą diodę LED). Nie mówi, czy układ działa. Przed zamówieniem sprawdź schemat z kartami katalogowymi i uruchom DRC. Przy 230 V ścieżki prowadzisz sam.
 
 Przycisk **Sprawdź w KiCad** uruchamia ERC i DRC (KiCad 8+), gdy w projekcie są pliki KiCad, także te wygenerowane.
 

@@ -187,7 +187,7 @@ With KiCad 8+ Grafit runs DRC first and warns about errors. The shopping list ha
 | `led` | LED with its resistor | IN, GND |
 | `button_reset` | button with pull-up and capacitor | SIG, 3V3, GND |
 
-**Important for PCB:** the check catches only clear mistakes (a net `IO5` on pin `IO16`, swapped D+ and D−, a backwards LED). It does not say the circuit works. Before ordering, compare the schematic with the datasheets and run DRC. With 230 V you route the tracks yourself.
+**Important for PCB:** this part is unfinished and may contain errors. the check catches only clear mistakes (a net `IO5` on pin `IO16`, swapped D+ and D−, a backwards LED). It does not say the circuit works. Before ordering, compare the schematic with the datasheets and run DRC. With 230 V you route the tracks yourself.
 
 **Check in KiCad** runs ERC and DRC (KiCad 8+) when the project has KiCad files, the generated ones included.
 

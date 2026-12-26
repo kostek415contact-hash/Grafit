@@ -124,7 +124,7 @@ class Layout(Component):
         self.kind_box = PillCombo(tr("Praca: "))
         self.kind_box.setToolTip(tr("Rodzaj pracy. „Auto” rozpoznaje z Twojej wiadomości: kod, prop 3D, interfejs (UI) albo płytka PCB."))
         for text, value in ((tr("Auto"), -1), (tr("Kod"), workkind.CODE), (tr("Prop 3D"), workkind.PROP),
-                            ("UI", workkind.UI), ("PCB", workkind.PCB)):
+                            ("UI", workkind.UI), (tr("PCB (niedopracowane)"), workkind.PCB)):
             self.kind_box.addItem(text, value)
         row.addWidget(self.kind_box)
         self.kind_box.currentIndexChanged.connect(lambda _: self.app.view._update_buttons())

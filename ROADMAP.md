@@ -61,7 +61,9 @@
 - [x] 0.19.0: karta „Nowa wersja / Co nowego”, tryb planu, punkty przywracania, indeks kodu, terminal,
       dyktowanie, interfejs po angielsku, dokumentacja w `docs/`
 - [x] 0.19.1: strona Testy (53 testy z promptami), sprawdzanie programów, raport błędu
-- [ ] Duży test na prawdziwym modelu i poprawki z raportu
+- [x] Duży test na prawdziwym modelu i poprawki z raportu
+- [x] 1.0.0: pierwsze pełne wydanie
+- [ ] PCB: rozmieszczenie (kondensatory przy układach), ścieżki, czyste ERC i DRC
 - [x] 0.26.0: animacje na wszystkie święta w roku
 - [x] 0.27.0: pytania od modelu, PDF, edytor plików, porządek w pasku, jedno okno, więcej świąt
 - [x] 0.31.0: suwak cząsteczek do 300%

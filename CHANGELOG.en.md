@@ -1,5 +1,13 @@
 # Grafit changes
 
+## 1.0.0
+The first full release of Grafit.
+
+- **Coding with a local model:** chat, file tools, approving changes, restore points, tests after a change
+- **Models:** downloads, settings and profiles for each model, hibernation, monitor
+- **3D props, UI, images**, plugins, internet with your consent, automatic tests of the app
+- **PCB is unfinished: there may be errors** in the connections, placement and tracks. Check the board in KiCad before ordering
+
 ## 0.32.10
 - **Settings:** "Thinking limit" is next to the context in the model settings (per profile)
 - **Notification:** "The answer is ready" comes only after the board, the checks and their fixes are done too
