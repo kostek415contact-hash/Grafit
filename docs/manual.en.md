@@ -224,7 +224,7 @@ Nearly the whole list in `docs/testy.md` runs by itself. Left for you: dictation
 
 They work in a separate folder, `~/Grafit-test-auto`, made anew each time. Changes are applied automatically and some tests run code the model wrote. The stop button ends everything.
 
-Files made by the automatic tests with a model stay in `Grafit-test-auto-wyniki` in your home folder: see them in **Preview → Test results**; the zip next to them can be sent to someone.
+Files made by the automatic tests with a model stay in `Grafit-test-auto-wyniki` in your home folder: see them in **Preview → Test results**; the zip next to them can be sent to someone. The next run removes these files and the previous run's chats, so send or copy the zip before it.
 
 ## Images
 - **Create:** describe the picture in English and click **Generate**. The language model is put to sleep meanwhile.

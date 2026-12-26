@@ -227,7 +227,7 @@ Prawie cała lista z `docs/testy.md` działa sama. Ręcznie zostają: dyktowanie
 
 Testy działają w osobnym folderze `~/Grafit-test-auto`, tworzonym od nowa. Zmiany są automatyczne, a część testów uruchamia kod napisany przez model. Przycisk stop przerywa całość. Raport zaczyna się od błędów. Wygląd i jakość tekstów oceniasz sam.
 
-Pliki, które zrobiły testy automatyczne z modelem, zostają w folderze `Grafit-test-auto-wyniki` w katalogu domowym: obejrzysz je w **Podgląd → Wyniki testów**, a zip obok można komuś wysłać.
+Pliki, które zrobiły testy automatyczne z modelem, zostają w folderze `Grafit-test-auto-wyniki` w katalogu domowym: obejrzysz je w **Podgląd → Wyniki testów**, a zip obok można komuś wysłać. Następny przebieg testów usuwa te pliki i czaty z poprzedniego, więc zip wyślij albo skopiuj przed nim.
 
 ## Obrazy
 - **Tworzenie:** opis po angielsku i **Generuj**. Model językowy jest na ten czas usypiany.

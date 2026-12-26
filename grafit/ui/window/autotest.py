@@ -54,7 +54,8 @@ class AutoTest(Component):
         self.ui.ask.ask(
             tr("Testy automatyczne. Wszystkie mogą trwać nawet kilka godzin. Model sam zmienia pliki w osobnym "
                "folderze %s, a niektóre testy uruchamiają napisany przez niego kod. Przycisk ■ przerywa całość.")
-            % autotest.folder(),
+            % autotest.folder()
+            + " " + tr("Czaty i pliki z poprzedniego przebiegu testów zostaną usunięte."),
             [(tr("Wszystkie"), go("all")), (tr("Bez modelu"), go("quick")), (tr("Tylko PCB"), go("pcb")),
              (tr("Nie"), lambda _: None)], tr("Także testy z internetem"))
 
@@ -64,11 +65,12 @@ class AutoTest(Component):
             self.ui.lbl_stats.setText(why)
             return
         try:
-            autotest.prepare(root)
+            project = autotest.prepare(root)
         except OSError as e:
             self.ui.lbl_stats.setText(tr("Nie utworzono projektu testowego: %s") % e)
             return
         self.root, self.internet, self.no_model = root, internet, ""
+        self._forget_last_run(Path(project))
         self.titles = {c.ident: c.title for c in testplan.load()}
         self.saved = self.app.driver.remember()
         self.queue = [c for c in autotests.load() if c.group in GROUPS[group] and (not only or c.ident in only)]
@@ -77,6 +79,16 @@ class AutoTest(Component):
         self.results = []
         self.run = results.new_run(Path(root or autotest.folder()))
         self._next()
+
+    def _forget_last_run(self, project: Path):
+        """A run starts clean: the chats in the test project and the kept files of earlier runs go."""
+        self.app.chats.new_session()             # saves the open chat first, so it cannot come back afterwards
+        old = str(project.resolve())
+        for meta in self.app.store.list_meta():
+            if meta.get("project") == old:
+                self.app.store.delete(meta["id"])
+        results.clear(Path(self.root or autotest.folder()))
+        self.app.chats._refresh_sessions()
 
     def _next(self):
         if not self.queue:

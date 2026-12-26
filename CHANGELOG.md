@@ -1,5 +1,8 @@
 # Zmiany w Grafit
 
+## 0.32.3
+- Poprawione: nowy przebieg testów automatycznych startuje na czysto. Czaty i zachowane pliki z poprzedniego są usuwane
+
 ## 0.32.2
 - **Wyniki testów:** pliki z każdego testu są zachowywane (dotąd kasował je następny). Widać je w **Podgląd → Wyniki testów**, a obok powstaje zip do wysłania
 - Poprawione: prośba o mebel lub przedmiot (np. stolik, półkę, krzesełko) włącza tryb Prop 3D

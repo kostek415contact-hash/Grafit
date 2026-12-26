@@ -1,5 +1,8 @@
 # Grafit changes
 
+## 0.32.3
+- Fixed: a new run of the automatic tests starts clean. Chats and kept files of the previous one are removed
+
 ## 0.32.2
 - **Test results:** each test's files are kept (the next test used to erase them). See **Preview → Test results**; a zip to send is made next to them
 - Fixed: asking for furniture or an object (a small table, a shelf, a stool) switches to 3D prop mode

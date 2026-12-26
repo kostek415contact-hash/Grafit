@@ -49,3 +49,28 @@ def test_preview_shows_the_results_without_opening_them_as_a_project(env, tmp_pa
     assert page.wish.isHidden() and win.projects.project is before
     page.show_tests(False)
     assert page.project is before and not page.wish.isHidden()
+
+
+def test_a_new_run_starts_without_the_last_ones_chats_and_files(env, tmp_path):
+    from grafit.chat.sessions import Session
+    win, proj, H = env
+    folder = tmp_path / "Grafit-test-auto"
+    project = folder / "projekt"
+    made(project, "micro")
+    run = results.new_run(folder)
+    results.keep(project, run, "T54")
+    results.pack(run)
+    (results.home(folder) / "moje").mkdir()                  # not made by a run: stays
+    ids = {}
+    for name, where in (("old test", str(project.resolve())), ("mine", str(tmp_path / "gra"))):
+        chat = Session.new(where)
+        chat.data["title"] = name
+        chat.data["messages"] = [{"role": "user", "content": name}]
+        win.store.save(chat)
+        ids[name] = chat.id
+    win.autotest.root = folder
+    win.autotest._forget_last_run(project)
+    left = {m["id"] for m in win.store.list_meta()}
+    assert ids["old test"] not in left and ids["mine"] in left
+    assert not run.exists() and not run.with_suffix(".zip").exists()
+    assert (results.home(folder) / "moje").is_dir()

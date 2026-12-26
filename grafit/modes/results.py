@@ -27,6 +27,17 @@ def latest(test_folder: Path) -> Path | None:
     return runs[-1] if runs else None
 
 
+def clear(test_folder: Path) -> None:
+    """Remove the kept files of earlier runs and their zips. Only folders that keep() marked."""
+    try:
+        runs = [p for p in home(test_folder).iterdir() if (p / MARK).is_file() and not p.is_symlink()]
+    except OSError:
+        return
+    for run in runs:
+        shutil.rmtree(run, ignore_errors=True)
+        run.with_suffix(".zip").unlink(missing_ok=True)
+
+
 def keep(project: Path, run: Path, ident: str) -> bool:
     """Copy the test's project into the run when it made something (also a design that gave no board)."""
     made = bool(catalog.items(project)) or any(

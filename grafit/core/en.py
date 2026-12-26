@@ -2895,4 +2895,5 @@ EN = {
     '**Pliki testów:** **Podgląd** → **Wyniki testów**\nDo wysłania (projekty, płytki, obrazki): `%s`': '**Test files:** **Preview** → **Test results**\nTo send (designs, boards, pictures): `%s`',
     'Nie zachowano plików testu: %s': "The test's files were not kept: %s",
     'Pliki testów: `%s` (nie spakowano: %s)': 'Test files: `%s` (not packed: %s)',
+    'Czaty i pliki z poprzedniego przebiegu testów zostaną usunięte.': 'Chats and files from the previous test run will be removed.',
 }
