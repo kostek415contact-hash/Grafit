@@ -230,6 +230,19 @@ class Chats(Component):
         self.ui.input.clear()
         self._new_answer()
         self.app.plugins._prompt_hooks(text, lambda: self.app.answers.compact(then="chat") if compact_first else self.app.answers._begin("chat"))
+    def ask_readonly(self, shown: str, full: str):
+        """A new chat with a ready question; nothing in the project may be changed while it is answered."""
+        if self.app.switches.busy or self.app.driver.running:
+            self.ui.lbl_stats.setText(tr("Poczekaj, aż model skończy pracę."))
+            return
+        self.app.pages.close_page()
+        self.new_session()
+        self.session.add_user(shown, full, [], [])
+        self.app.view._update_buttons()
+        self._new_answer()
+        self.planning = True                 # read only, as in plan mode
+        self.app.answers._begin("chat")
+
     def save_now_titled(self):
         """Keep the chat and show its name in the list at once."""
         self._save_now()

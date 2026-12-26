@@ -50,7 +50,7 @@ class Agent(Component):
         result.call_id = call["id"]
         self.app.changes._add_edit(result)
         self.awaiting = (call, result)
-        if self.app.switches.auto_edits or result.auto:
+        if (self.app.switches.auto_edits and not result.ask) or result.auto:
             self.app.changes._decide(True)
         else:
             self.ui.lbl_stats.setText(tr("Czeka na Twoją decyzję: zmiana w prawym panelu."))

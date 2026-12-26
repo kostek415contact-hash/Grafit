@@ -120,6 +120,7 @@ class Config:
             "compact_mode": "auto",
             "compact_at": 80,
             "blender": "",
+            "freerouting": "",
             "comfy_dir": "",
             "image": {},
             "web": {"mode": "off", "allowed": [], "searx": ""},

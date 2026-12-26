@@ -15,9 +15,9 @@ from .. import plusmenu, sidepanel
 from ..pages.files_page import FilesPage
 from ...workspace.project import ToolError
 from ..hubparts import background
-from ...system import voice
+from ...system import screenshot, voice
 from ...core.i18n import tr
-from PyQt6.QtCore import QPoint, QTimer
+from PyQt6.QtCore import QPoint, QProcess, QTimer
 from .component import Component
 
 
@@ -26,6 +26,7 @@ class Composer(Component):
         super().__init__(app)
         self.voice_download = None   # the speech model being fetched (see voice_page)
         self.file_cache = None       # project files for @ completion
+        self.shooting = None         # the screenshot program while it runs
         self.file_folder = None      # where the last file from the computer came from
         self.recording, self.transcribing = None, False
         self.record_timer = QTimer(self.app, singleShot=True)
@@ -48,6 +49,36 @@ class Composer(Component):
         menu = plusmenu.build(self.app)
         menu.aboutToHide.connect(menu.deleteLater)
         menu.popup(self.ui.btn_add.mapToGlobal(QPoint(0, -menu.sizeHint().height() - 4)))
+
+    def screenshot(self, mode: str):
+        """A picture of the screen goes into the message. Grafit steps out of the way first."""
+        if not self.app.projects.project:
+            self.app.projects.open_project_dialog()
+            return
+        if self.shooting:
+            return
+        target = self._attach_dir() / ("zrzut-%d.png" % int(time.time() * 1000))
+        command = screenshot.command(mode, str(target))
+        if not command:
+            self.ui.lbl_stats.setText(tr("Nie ma programu do zrzutów ekranu (sudo dnf install spectacle)."))
+            return
+        process = self.shooting = QProcess(self)
+
+        def done(*_):
+            if self.shooting is not process:
+                return
+            self.shooting = None
+            process.deleteLater()
+            self.app.showNormal()
+            self.app.activateWindow()
+            if target.is_file() and target.stat().st_size:
+                self._add_picture(self.app.projects.project.rel(target))
+            else:
+                self.ui.lbl_stats.setText(tr("Zrzut ekranu nie powstał."))
+        process.finished.connect(done)
+        process.errorOccurred.connect(done)
+        self.app.showMinimized()
+        QTimer.singleShot(400, lambda: self.shooting is process and process.start(command[0], command[1:]))
 
     def open_files(self):
         """Pick files from the computer, on a page of this window."""

@@ -262,6 +262,11 @@ class ToolsPanel(QWidget):
         self.comfy = QLineEdit(cfg.data.get("comfy_dir", ""))
         v.addRow(tr("Folder ComfyUI"), PathField(self.comfy, directories=True), tr("Puste pole: ~/ComfyUI."))
         self.comfy.textChanged.connect(self._save)
+        self.freerouting = QLineEdit(cfg.data.get("freerouting", ""))
+        v.addRow("Freerouting", PathField(self.freerouting, suffix=".jar"),
+                 tr("Plik freerouting.jar z github.com/freerouting/freerouting (potrzebna Java). Lepiej prowadzi "
+                    "ścieżki na płytkach. Puste pole: ścieżki robi Grafit."))
+        self.freerouting.textChanged.connect(self._save)
         self._show()
 
     def _show(self):
@@ -271,6 +276,7 @@ class ToolsPanel(QWidget):
     def _save(self, *_):
         self.cfg.data["blender"] = self.blender.text().strip()
         self.cfg.data["comfy_dir"] = self.comfy.text().strip()
+        self.cfg.data["freerouting"] = self.freerouting.text().strip()
         self.cfg.save()
         self._show()
 

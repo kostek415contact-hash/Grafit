@@ -94,7 +94,11 @@ class MeshView(QWidget):
             p.setPen(QPen(QColor("#7fb2ff") if self.wire else colour, 0.6))
             p.drawPolygon(polygon)
         p.setPen(QColor("#9a9a9a"))
-        p.drawText(10, self.height() - 10, tr("%.2f × %.2f × %.2f m · %d trójkątów") % (*self.size_m, self.faces))
+        if max(self.size_m) < 0.5:                  # a board or a small part reads better in millimetres
+            text = tr("%.0f × %.0f × %.0f mm · %d trójkątów") % (*(1000 * v for v in self.size_m), self.faces)
+        else:
+            text = tr("%.2f × %.2f × %.2f m · %d trójkątów") % (*self.size_m, self.faces)
+        p.drawText(10, self.height() - 10, text)
 
     def wheelEvent(self, e):
         self.zoom_by(1.2 ** (e.angleDelta().y() / 120))

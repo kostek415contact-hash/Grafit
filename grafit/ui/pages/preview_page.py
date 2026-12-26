@@ -6,6 +6,7 @@ from PyQt6.QtWidgets import (QDialog, QHBoxLayout, QLineEdit, QListWidget, QList
 
 from ...core.i18n import tr
 from ...modes import catalog, props
+from ...modes.pcb import design as pcb
 from ...modes.pcb import production
 from ...workspace.project import ToolError
 from ..hubparts import background, button, label
@@ -51,7 +52,10 @@ class PreviewPage(QDialog):
                              tr("Blender przerobi FBX na prostą siatkę do obracania"))
         self.btn_make = button(tr("Pliki produkcyjne"), lambda _=False: self.make_production(), "primary",
                                tr("Gerbery i wiercenia w zipie, pozycje części i lista zakupów"))
-        for w in (self.btn_out, self.btn_in, self.btn_fit, self.btn_wire, self.btn_3d, self.btn_make):
+        self.btn_board3d = button(tr("Płytka w 3D"), lambda _=False: self.board_3d(), "chip",
+                                  tr("Obracany widok płytki z elementami (wysokości są przybliżone)"))
+        for w in (self.btn_out, self.btn_in, self.btn_fit, self.btn_wire, self.btn_3d, self.btn_board3d,
+                  self.btn_make):
             bar.addWidget(w)
         bar.addStretch(1)
         self.btn_open = button(tr("Otwórz plik"), lambda _=False: self.open_file(), "chip")
@@ -127,6 +131,7 @@ class PreviewPage(QDialog):
         self.btn_3d.setVisible(bool(item and item.kind == catalog.MODEL and not three
                                     and item.file.suffix.lower() == ".fbx"))
         self.btn_make.setVisible(bool(item and item.board))
+        self.btn_board3d.setVisible(bool(item and item.kind == catalog.BOARD and item.board))
         for b in (self.btn_out, self.btn_in, self.btn_fit, self.btn_open, self.btn_folder):
             b.setEnabled(bool(item))
         self.wish.setEnabled(bool(item))
@@ -196,6 +201,32 @@ class PreviewPage(QDialog):
         process.finished.connect(done)
         process.errorOccurred.connect(lambda e: e == QProcess.ProcessError.FailedToStart and done(127))
         process.start("bash", ["-c", props.convert_command(blender, item.file, obj, props.sandbox_works())])
+
+    # ---------- the board as a solid
+    def board_3d(self):
+        item = self.current()
+        if not item or not item.board or not item.board.is_file():
+            return
+        obj = self.project.root / ".grafit" / "previews" / (item.board.stem + "-3d.obj")
+        try:
+            self.project.ensure_kod()
+            obj.parent.mkdir(parents=True, exist_ok=True)
+            self.project.resolve(str(obj))
+            self.project.resolve(str(obj.with_suffix(".mtl")))
+        except (ToolError, OSError) as e:
+            self.status.setText(str(e))
+            return
+        self.btn_board3d.setEnabled(False)
+        self.status.setText(tr("KiCad przygotowuje model 3D płytki…"))
+
+        def done(why, error):
+            self.btn_board3d.setEnabled(True)
+            if why or error:
+                self.status.setText(tr("Nie powstał model 3D: %s") % (why or error))
+                return
+            self.kind = catalog.MODEL
+            self.refresh(str(obj))
+        background(self, done, pcb.model, item.board, obj)
 
     # ---------- files for ordering the board
     def make_production(self):

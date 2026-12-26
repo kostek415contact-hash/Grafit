@@ -5,9 +5,7 @@
 - [ ] Dopracowanie wyglądu według uwag ze zrzutów
 
 ## Następne
-- [ ] Lepsze prowadzenie ścieżek PCB (np. Freerouting) i widok płytki w 3D
-- [ ] Schemat z narysowanymi przewodami zamiast samych etykiet
-- [ ] Repozytorium COPR, żeby aktualizować przez `dnf`
+- [ ] Założyć projekt COPR i sprawdzić aktualizację przez `dnf`
 
 
 ### Po Etapie 7 – później
@@ -63,4 +61,5 @@
       dyktowanie, interfejs po angielsku, dokumentacja w `docs/`
 - [x] 0.19.1: strona Testy (53 testy z promptami), sprawdzanie programów, raport błędu
 - [ ] Duży test na prawdziwym modelu i poprawki z raportu
+- [x] 0.24.0: Freerouting i płytka w 3D, przewody na schemacie, pliki dla COPR, zrzut ekranu, kolejka o godzinie, porównanie modeli, pamięć projektu, przegląd zmian przed commitem
 - [x] 0.23.0: widok Podgląd, obracane modele 3D, pliki produkcyjne PCB, kolejka zadań, pełne testy automatyczne

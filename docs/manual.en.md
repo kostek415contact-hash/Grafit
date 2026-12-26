@@ -43,6 +43,16 @@ The interface language is set in **Settings → Appearance** and applies after a
 
 **From the RPM** (GitHub Releases): `sudo dnf install ./grafit-<version>-1.noarch.rpm`
 
+**From a COPR repository** (updates come with the system): `sudo dnf copr enable <your-login>/grafit && sudo dnf install grafit`, later `sudo dnf upgrade`. The COPR project has to be made once first (below).
+
+### Making the COPR project (once, for the author)
+1. Log in at copr.fedorainfracloud.org with a Fedora account and create the project `grafit`, ticking the Fedora versions you use.
+2. **Packages → New package → SCM**: Clone URL `https://github.com/kostek415contact-hash/Grafit.git`, build method **make srpm**, tick auto-rebuild.
+3. **Settings → Integrations**: copy the webhook URL. On GitHub: **Settings → Webhooks → Add webhook**, paste it, content type `application/json`.
+4. Start the first build with **Rebuild**.
+
+`dnf` sees a new version only when the version number changes.
+
 **From source** (no root): run `sh install.sh` in the project folder.
 
 ## First steps
@@ -91,7 +101,8 @@ The **gear** next to a model opens its settings. Each model has its own **profil
 **Deleting:** Model hub → On this computer → bin icon → **Delete**. The file is removed from disk for good.
 
 ## Chat
-- **+** opens a menu: a file from the computer (**Ctrl+U**), a project file, made files, theme, plugins and internet.
+- **+** opens a menu: a file from the computer (**Ctrl+U**), a project file, made files, a screenshot (region or whole screen), comparing two models, theme, plugins and internet.
+- **Screenshot** uses Spectacle: Grafit steps aside, you select, the picture goes into the message (the model needs vision).
 - **@** adds a project file, **/** lists commands.
 - **⧉ copy** above a code block puts the code on the clipboard.
 - Drop or paste (Ctrl+V) files and pictures. Pictures need a model with vision.
@@ -124,6 +135,8 @@ Add your own blocks in `.grafit/rules.json` inside the project:
 
 A list in the file **replaces** the default one, so keep the earlier entries you need. The hard blocks above cannot be turned off.
 
+**Project memory:** when the model finds out something lasting (a command, a rule, a pitfall), it may add it to `CLAUDE.md` under "Ustalenia". This always waits for your approval, also in auto mode. The task queue and the comparison refuse such entries.
+
 ## Project
 - The model reads and changes files only in the chosen folder.
 - `CLAUDE.md` (or `PROJECT.md`, `AGENTS.md`), `ROADMAP.md` and `GAME_DESIGN.md` are added to the model's instructions. `API_SUMMARY.md` updates itself.
@@ -148,7 +161,7 @@ With KiCad 8+ Grafit runs DRC first and warns about errors. The shopping list ha
 
 **ERC and DRC** (KiCad 8+) run by themselves after a board is made. Schematic errors (ERC) go back to the model, at most 3 times. Board errors (DRC) are shown in the chat: Grafit lays the tracks, so the model cannot fix them.
 
-**Schematic:** parts are joined by labels with the net names. Once you save it in KiCad, Grafit no longer overwrites it.
+**Schematic:** small signal nets (up to 6 pins) are drawn as wires. Supplies, big nets and anything that cannot be drawn cleanly are joined by labels with the net names. Once you save it in KiCad, Grafit no longer overwrites it.
 
 **Ready-made blocks**, which the model adds instead of designing them again:
 
@@ -165,12 +178,15 @@ With KiCad 8+ Grafit runs DRC first and warns about errors. The shopping list ha
 
 **Check in KiCad** runs ERC and DRC (KiCad 8+) when the project has KiCad files, the generated ones included.
 
+**Better tracks (Freerouting):** get `freerouting.jar` from github.com/freerouting/freerouting, install Java and pick the file in **Settings → Tools**. Grafit then routes the board again with it and keeps the result only when everything is connected. Tried with 1.9.0 and 2.0.1 and KiCad 7. Version 1.9 shows its window for a moment.
+
 ## Preview
 **Preview** in the left bar is a large view inside the same window: boards, schematics, 3D models and pictures of the project.
 
 - **Boards and pictures:** wheel zooms, drag moves, double click shows everything.
 - **3D models** (OBJ, STL): drag rotates, right button moves, wheel zooms. **Wireframe** shows triangles. A simple view without textures or scene lights.
 - **FBX:** new props get a rotatable mesh at once. For older ones press **Prepare 3D model** (needs Blender).
+- **Board in 3D** (with a board selected): laminate, copper, holes and the parts as blocks. Heights are approximate.
 - At the bottom you can type what to fix; **To chat** puts it with the file name into the message box.
 
 ## Task queue
@@ -181,6 +197,13 @@ With KiCad 8+ Grafit runs DRC first and warns about errors. The shopping list ha
 - The project's tests and Blender run only if you tick the box, because they run code the model wrote.
 - The computer does not go to sleep meanwhile. The model can be put to sleep at the end. A task gets at most 30 minutes.
 - At the end there is a report. "Done" means the model finished, not that the result is good.
+
+**At a chosen hour:** set the time and press **Run at this time**. Grafit has to stay open and the computer on (Grafit keeps it from sleeping). The selected model loads by itself.
+
+## Comparing models
+**+ → Compare two models…**: pick two models and describe a task. Each model works, one after the other, on its own copy of the project, so your files do not change. The chat then shows time, tokens, tok/s, changed files, the answers and the copy folders. You judge the quality.
+
+The copy leaves out `.git`, `Library`, `build`, `node_modules` and the like; the limit is 500 MB. The last 5 comparisons are kept. The internet and running code are off.
 
 ## Automatic tests
 **Settings → Tests → Test automatically**, then **All**, **Without the model** or **PCB only**. Internet tests are switched on separately. With a model it may take several hours.
@@ -196,7 +219,7 @@ They work in a separate folder, `~/Grafit-test-auto`, made anew each time. Chang
 ComfyUI is required (`~/ComfyUI` by default, change in **Settings → Tools**).
 
 ## Git, Terminal, Unity
-**Git:** select files and click **Save changes** (commit). **Push** and **Pull** appear when the project has a remote. Branches can be created, merged and deleted. **Discard file changes** keeps a copy in `.grafit/backups/git`. Nothing happens without your click.
+**Git:** select files and click **Save changes** (commit). **Push** and **Pull** appear when the project has a remote. Branches can be created, merged and deleted. **Review by the model** before a commit: the model reads the checked changes in a new chat and points out mistakes, changing nothing. **Discard file changes** keeps a copy in `.grafit/backups/git`. Nothing happens without your click.
 
 **Terminal:** your commands in the project folder. The model has no access to it. **Give the output to the model** puts it in the chat box. Programs that ask questions (such as `sudo`) do not work there.
 

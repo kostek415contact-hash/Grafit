@@ -25,6 +25,8 @@ def describe_call(name: str, args: dict) -> str:
         return tr("lista zadań")
     if name == "run_agent":
         return tr("pomocnik %s") % args.get("name", "")
+    if name == "remember":
+        return tr("zapisuję w pamięci projektu")
     if name == "kicad_pins":
         return tr("piny z KiCad: %s") % args.get("part", "")
     if name == "kicad_check":
@@ -70,6 +72,12 @@ SCHEMAS = [
         "parameters": {"type": "object", "properties": {
             "add": {"type": "array", "items": {"type": "string"}},
             "done": {"type": "array", "items": {"type": "string"}, "description": "Exact task titles"}}}}},
+    {"type": "function", "function": {
+        "name": "remember",
+        "description": "Save one lasting fact or decision about this project for future chats (not task progress). "
+                       "The user approves it.",
+        "parameters": {"type": "object", "properties": {
+            "fact": {"type": "string", "description": "One short sentence"}}, "required": ["fact"]}}},
     {"type": "function", "function": {
         "name": "find_code",
         "description": "Find the places in the project most related to some words (class, method, topic). "

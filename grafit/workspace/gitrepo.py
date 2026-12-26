@@ -83,6 +83,19 @@ def diff(root, rel: str) -> str:
     return text[:MAX_DIFF]
 
 
+def review_text(root, paths: list, limit: int = 14000) -> str:
+    """The differences of the chosen files, cut to what a small model can read."""
+    parts, left = [], limit
+    for i, rel in enumerate(paths):
+        text = diff(root, rel)
+        share = max(left // (len(paths) - i), 0)
+        if len(text) > share:
+            text = text[:share] + "\n[... cut, read the file %s for the rest]" % rel
+        left -= min(len(text), share)
+        parts.append(text)
+    return "\n".join(parts)
+
+
 def auto_message(paths: list) -> str:
     """A plain description for when you do not want to write one."""
     names = [p.rsplit("/", 1)[-1] for p in paths]

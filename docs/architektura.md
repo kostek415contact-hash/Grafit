@@ -99,6 +99,9 @@ Czat rysuje `render`: `ChatView.parts()` dzieli rozmowę na starsze wymiany i os
 - `pcb/design.py` – sprawdzanie projektu, netlista, BOM
 - `pcb/blocks.py` – gotowe bloki (dane w `blocks.json`)
 - `pcb/schematic.py` – rysuje `.kicad_sch`
+- `pcb/wires.py` – przewody na schemacie (siatka, omijanie części)
+- `pcb/boardmesh.py` – płytka jako model 3D (Python KiCad)
+- `pcb/freeroute.py` – ponowne prowadzenie ścieżek przez Freerouting (Python KiCad)
 - `pcb/board.py` – buduje płytkę w Pythonie KiCad
 - `pcb/boardlib/` – rozmieszczenie (`placing`), ścieżki (`router`), geometria, wymiary (`rules`)
 - `pcb/drawings.py` – obrazy SVG płytki i schematu, ERC i DRC po zrobieniu płytki
@@ -143,6 +146,8 @@ Czat rysuje `render`: `ChatView.parts()` dzieli rozmowę na starsze wymiany i os
 - `testproject.py` – projekt testowy
 - `autotest.py` – zadania testów automatycznych, sprawdzenia i raport
 - `taskqueue.py` – kolejka zadań na dysku i jej raport
+- `screenshot.py` – zrzut ekranu programem pulpitu
+- `compare.py` – kopie projektu i raport porównania modeli
 
 ### `ui/` – wszystko, co widać
 - `main_window.py` – start i zamknięcie okna, tworzy części z `window/`
@@ -198,6 +203,7 @@ Czat rysuje `render`: `ChatView.parts()` dzieli rozmowę na starsze wymiany i os
 - `files_page.py` – wybór plików z komputera w oknie programu
 - `preview_page.py` – widok „Podgląd”
 - `queue_page.py` – strona kolejki zadań
+- `compare_page.py` – strona porównania modeli
 - `voice_page.py` – strona dyktowania
 - `update_panel.py` – aktualizacje w ustawieniach
 
@@ -219,6 +225,7 @@ Czat rysuje `render`: `ChatView.parts()` dzieli rozmowę na starsze wymiany i os
 - `autotest.py` – przebieg testów automatycznych
 - `driver.py` – wykonuje scenariusz bez człowieka (testy i kolejka)
 - `tasks.py` – przebieg kolejki zadań
+- `compare.py` – przebieg porównania modeli
 - `component.py` – podstawa każdej części
 - `pages.py` – strony ustawień, pobierania, pomocy
 - `images.py` – tworzenie obrazów

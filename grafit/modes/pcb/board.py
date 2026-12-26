@@ -31,6 +31,7 @@ def build(job: dict, target: str) -> dict:
         fp = pcbnew.FootprintLoad(str(folder), name) if folder else None
         if fp is None:
             raise ValueError("footprint not found: " + c["footprint"])
+        fp.SetFPID(pcbnew.LIB_ID(lib, name))            # KiCad and the 3D view know which part it is
         fp.SetReference(ref)
         fp.SetValue(c["value"])
         fp.Value().SetVisible(False)                      # values would cover each other; they are in bom.csv

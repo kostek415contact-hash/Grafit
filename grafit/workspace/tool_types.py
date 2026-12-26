@@ -30,6 +30,7 @@ class PendingEdit:
     call_id: str = field(default="")
     task: int = 0                  # which user request produced it (undo of a whole task)
     auto: bool = False             # applied without asking (task checkboxes only)
+    ask: bool = False              # waits for you even in automatic mode (notes about the project)
 
 
 def _sha(b: bytes) -> str:

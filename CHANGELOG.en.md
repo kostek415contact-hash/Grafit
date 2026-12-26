@@ -1,5 +1,14 @@
 # Grafit changes
 
+## 0.24.0
+- PCB: tracks can be laid by **Freerouting** (Settings → Tools); **Board in 3D** in the Preview view
+- PCB: the schematic has drawn wires, with labels where that reads better
+- Files for a **COPR** repository (`.copr/Makefile`), to update with `dnf`
+- **+** menu: **Screenshot** and **Compare two models**
+- The **task queue** can start at a chosen hour
+- The model may add a finding to `CLAUDE.md`, always with your approval
+- Git page: **Review by the model** before a commit
+
 ## 0.23.1
 - New menu under **+**: a file from the computer (Ctrl+U), a project file, made files, theme, plugins and internet
 - Choosing files from the computer is a page inside the window, no system dialog

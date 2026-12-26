@@ -20,6 +20,7 @@ changes.py     Reviewing the file changes: apply, reject, undo, the task list.
 autotest.py    Running the automatic tests with the model.
 driver.py      Working with nobody at the computer: runs a script, answers what would wait for a click.
 tasks.py       The task queue: one new chat per task.
+compare.py     One task on two models, each on a copy of the project.
 boards.py      PCB designs: files, draft board, pictures, ERC and DRC.
 actions.py     Things offered after an answer: tests, 3D props, PCB, UI preview.
 view.py        Drawing the chat, its links, status line, buttons and theme.
@@ -47,3 +48,4 @@ from .view import View
 from .autotest import AutoTest
 from .driver import Driver
 from .tasks import TaskRunner
+from .compare import Compare

@@ -16,6 +16,10 @@ from ..core.i18n import tr
 from . import tool_schemas, tool_types
 
 
+MEMORY_FILES = ("CLAUDE.md", "AGENTS.md")     # the files docs.context() puts into the prompt
+MEMORY_HEAD = "## Ustalenia"
+
+
 class ToolBox:
     def __init__(self, project: Project):
         self.project = project
@@ -217,6 +221,26 @@ class ToolBox:
         if len(out) > tool_types.MAX_OUT:
             out = out[-tool_types.MAX_OUT:]
         return tool_types.ToolResult(out, tr("%d wierszy logu") % len(lines))
+
+    def _t_remember(self, a):
+        fact = " ".join(tool_types._str(a, "fact").split())[:300]
+        if not fact:
+            raise ToolError("The fact is empty.")
+        rel = next((n for n in MEMORY_FILES if (self.project.root / n).is_file()), MEMORY_FILES[0])
+        p = self.project.resolve(rel)
+        self.project.check_write(rel)
+        raw = p.read_bytes() if p.is_file() else None
+        text = raw.decode("utf-8") if raw is not None else ""
+        if "- %s\n" % fact in text + "\n":
+            return tool_types.ToolResult("Already noted.", tr("już zapisane"))
+        head = MEMORY_HEAD
+        if head in text:
+            before, after = text.split(head, 1)
+            new = "%s%s\n- %s\n%s" % (before, head, fact, after.lstrip("\n"))
+        else:
+            new = "%s\n\n%s\n- %s\n" % (text.rstrip(), head, fact) if text.strip() else "%s\n- %s\n" % (head, fact)
+        return tool_types.PendingEdit(rel, p, "create" if raw is None else "edit", raw, new.encode("utf-8"),
+                                      self._diff(rel, text, new), ask=True)
 
     # ---- proposals
     def _diff(self, rel, old: str, new: str) -> str:

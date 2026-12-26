@@ -42,6 +42,16 @@ Grafit to aplikacja do pracy z kodem i lokalnym modelem AI. Sam uruchamia `llama
 
 **Z paczki RPM** (z zakładki Releases na GitHubie): `sudo dnf install ./grafit-<wersja>-1.noarch.rpm`
 
+**Z repozytorium COPR** (aktualizacje razem z systemem): `sudo dnf copr enable <Twój-login>/grafit && sudo dnf install grafit`, później `sudo dnf upgrade`. Najpierw trzeba raz założyć projekt COPR (opis niżej).
+
+### Założenie projektu COPR (raz, dla autora)
+1. Zaloguj się na copr.fedorainfracloud.org kontem Fedory i utwórz projekt `grafit`, zaznaczając wersje Fedory, których używasz.
+2. **Packages → New package → SCM**: Clone URL `https://github.com/kostek415contact-hash/Grafit.git`, sposób budowania **make srpm**, zaznacz automatyczne przebudowywanie.
+3. **Settings → Integrations**: skopiuj adres webhooka. Na GitHubie: **Settings → Webhooks → Add webhook**, wklej go, typ `application/json`.
+4. Pierwsze budowanie uruchom przyciskiem **Rebuild**.
+
+Nową wersję `dnf` widzi dopiero po zmianie numeru wersji.
+
 **Ze źródeł** (bez roota): `sh install.sh` w folderze projektu.
 
 ## Pierwsze kroki
@@ -92,7 +102,8 @@ Najważniejsze pola:
 **Usuwanie:** Centrum modeli → Na tym komputerze → kosz → **Usuń**. Plik znika z dysku na stałe.
 
 ## Czat
-- **+** otwiera menu: plik z komputera (**Ctrl+U**), plik z projektu, stworzone pliki, motyw, pluginy i internet.
+- **+** otwiera menu: plik z komputera (**Ctrl+U**), plik z projektu, stworzone pliki, zrzut ekranu (obszar albo cały), porównanie dwóch modeli, motyw, pluginy i internet.
+- **Zrzut ekranu** robi Spectacle: Grafit chowa okno, Ty zaznaczasz, obraz trafia do wiadomości (model musi mieć wizję).
 - **@** dodaje plik z projektu, **/** pokazuje komendy.
 - **⧉ kopiuj** nad blokiem kodu wkłada kod do schowka.
 - Pliki i obrazy można przeciągnąć albo wkleić (Ctrl+V). Do obrazów model musi mieć wizję.
@@ -125,6 +136,8 @@ Własne blokady dodasz w `.grafit/rules.json` w projekcie:
 
 Lista w pliku **zastępuje** domyślną, więc zostaw w niej potrzebne wcześniejsze wpisy. Twardych blokad powyżej nie da się wyłączyć.
 
+**Pamięć projektu:** gdy model ustali coś ważnego (polecenie, zasadę, pułapkę), może dopisać to do `CLAUDE.md` w sekcji „Ustalenia”. Zawsze czeka to na Twoją zgodę, także w trybie auto. W kolejce zadań i porównaniu takie wpisy są odrzucane.
+
 ## Projekt
 - Model czyta i zmienia tylko pliki w wybranym folderze.
 - `CLAUDE.md` (albo `PROJECT.md`, `AGENTS.md`), `ROADMAP.md` i `GAME_DESIGN.md` trafiają do poleceń dla modelu. `API_SUMMARY.md` aktualizuje się sam.
@@ -149,7 +162,7 @@ Z KiCad 8+ Grafit najpierw uruchamia DRC i ostrzega o błędach. Lista zakupów 
 
 **ERC i DRC** (KiCad 8+) uruchamiają się same po zrobieniu płytki. Błędy schematu (ERC) wracają do modelu, najwyżej 3 razy. Błędy płytki (DRC) dostajesz w czacie: układ ścieżek robi Grafit, więc model ich nie poprawi.
 
-**Schemat:** części łączą etykiety z nazwami sieci. Gdy zapiszesz go w KiCad, Grafit już go nie nadpisze.
+**Schemat:** małe sieci sygnałowe (do 6 pinów) są narysowane przewodami. Zasilanie, duże sieci i połączenia, których nie da się czysto poprowadzić, łączą etykiety z nazwami sieci. Gdy zapiszesz go w KiCad, Grafit już go nie nadpisze.
 
 **Gotowe bloki**, które model dodaje zamiast projektować je od nowa:
 
@@ -166,12 +179,15 @@ Z KiCad 8+ Grafit najpierw uruchamia DRC i ostrzega o błędach. Lista zakupów 
 
 Przycisk **Sprawdź w KiCad** uruchamia ERC i DRC (KiCad 8+), gdy w projekcie są pliki KiCad, także te wygenerowane.
 
+**Lepsze ścieżki (Freerouting):** pobierz `freerouting.jar` z github.com/freerouting/freerouting, zainstaluj Javę i wskaż plik w **Ustawienia → Narzędzia**. Grafit prowadzi wtedy płytkę jeszcze raz tym programem i bierze jego wynik tylko, gdy połączył wszystko. Sprawdzone z wersjami 1.9.0 i 2.0.1 oraz KiCad 7. Wersja 1.9 pokazuje na chwilę swoje okno.
+
 ## Podgląd
 **Podgląd** w pasku po lewej to duży widok w tym samym oknie: płytki, schematy, modele 3D i obrazy z projektu. Filtr u góry wybiera rodzaj.
 
 - **Płytki i obrazy:** kółko powiększa, przeciąganie przesuwa, dwuklik pokazuje całość.
 - **Modele 3D** (OBJ, STL): przeciąganie obraca, prawy przycisk przesuwa, kółko powiększa. **Siatka** pokazuje trójkąty. To prosty widok bez tekstur i świateł ze sceny.
 - **FBX:** nowe propy dostają model do obracania od razu. Starsze przerobisz przyciskiem **Przygotuj model 3D** (potrzebny Blender).
+- **Płytka w 3D** (przy płytce): laminat, miedź, otwory i elementy jako bryły. Wysokości są przybliżone.
 - Na dole napiszesz, co poprawić; **Do czatu** wstawia to z nazwą pliku do pola czatu.
 
 Mała wersja podglądu zostaje w panelu z prawej; **⤢** otwiera duży widok.
@@ -184,6 +200,13 @@ Mała wersja podglądu zostaje w panelu z prawej; **⤢** otwiera duży widok.
 - Testy projektu i Blender działają tylko po zaznaczeniu pola, bo uruchamiają kod napisany przez model.
 - Komputer nie zasypia w trakcie. Można na koniec uśpić model. Na jedno zadanie jest najwyżej 30 minut.
 - Na końcu dostajesz raport: co zrobione, co nie i jakie pliki się zmieniły. „Zrobione” znaczy, że model skończył, a nie że wynik jest dobry.
+
+**O wybranej godzinie:** ustaw godzinę i kliknij **Uruchom o tej godzinie**. Grafit musi być otwarty, a komputer włączony (Grafit nie pozwala mu zasnąć). Model wczyta się sam, jeśli był wybrany.
+
+## Porównanie modeli
+**+ → Porównaj dwa modele…**: wybierz dwa modele i opisz zadanie. Każdy model pracuje po kolei na osobnej kopii projektu, więc Twoje pliki się nie zmieniają. Na końcu w czacie są czas, tokeny, tok/s, zmienione pliki, odpowiedzi i foldery kopii. Jakość oceniasz sam.
+
+Kopia pomija m.in. `.git`, `Library`, `build` i `node_modules`; limit to 500 MB. Trzymane jest 5 ostatnich porównań. Internet i uruchamianie kodu są wyłączone.
 
 ## Testy automatyczne
 **Ustawienia → Testy → Testuj automatycznie**, potem **Wszystkie**, **Bez modelu** albo **Tylko PCB**. Testy z internetem włączasz osobno. Całość z modelem może trwać kilka godzin.
@@ -199,7 +222,7 @@ Testy działają w osobnym folderze `~/Grafit-test-auto`, tworzonym od nowa. Zmi
 Potrzebne jest ComfyUI (domyślnie `~/ComfyUI`, zmiana w **Ustawienia → Narzędzia**).
 
 ## Git, Terminal, Unity
-**Git:** zaznacz pliki i kliknij **Zapisz zmiany** (commit). **Wyślij** i **Pobierz** są widoczne, gdy projekt ma serwer. W **Gałęzie i opcje** tworzysz, scalasz i usuwasz gałęzie. **Cofnij zmiany w pliku** zostawia kopię w `.grafit/backups/git`. Wszystko tylko po Twoim kliknięciu.
+**Git:** zaznacz pliki i kliknij **Zapisz zmiany** (commit). **Wyślij** i **Pobierz** są widoczne, gdy projekt ma serwer. W **Gałęzie i opcje** tworzysz, scalasz i usuwasz gałęzie. **Przegląd przez model** przed commitem: model czyta zaznaczone zmiany w nowym czacie i wskazuje błędy, niczego nie zmieniając. **Cofnij zmiany w pliku** zostawia kopię w `.grafit/backups/git`. Wszystko tylko po Twoim kliknięciu.
 
 **Terminal:** Twoje polecenia w folderze projektu. Model nie ma do niego dostępu. **Przekaż wynik modelowi** wstawia wynik do czatu. Programy, które o coś pytają (np. `sudo`), tu nie zadziałają.
 

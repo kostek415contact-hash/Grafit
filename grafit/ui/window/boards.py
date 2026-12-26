@@ -57,7 +57,8 @@ class Boards(Component):
         except (ToolError, OSError) as e:
             self.ui.lbl_stats.setText("PCB: %s" % e)
             return
-        self._when_back(lambda: pcb.board(source, target),
+        jar = self.app.cfg.data.get("freerouting", "")
+        self._when_back(lambda: pcb.board(source, target, freerouting=jar),
                         lambda found, error: self.board_ready(rel, target, found or {"error": error}))
 
     def _when_back(self, work, then):
@@ -107,6 +108,10 @@ class Boards(Component):
                 ", ".join(found["unrouted"][:20])
         else:
             note += tr("\nWszystkie połączenia poprowadzone (dwie warstwy).")
+        if found.get("router") == "freerouting":
+            note += tr("\nŚcieżki poprowadził Freerouting.")
+        elif found.get("freerouting_error"):
+            note += tr("\nFreerouting się nie udał (%s), zostały ścieżki Grafita.") % found["freerouting_error"]
         if found.get("thin"):
             note += tr("\nTe ścieżki do złączy śrubowych są miejscami wąskie, sprawdź, czy wytrzymają prąd: %s") % \
                 ", ".join(found["thin"][:20])

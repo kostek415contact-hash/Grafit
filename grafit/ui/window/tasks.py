@@ -3,7 +3,7 @@ import shutil
 import time
 from pathlib import Path
 
-from PyQt6.QtCore import QProcess
+from PyQt6.QtCore import QDateTime, QProcess, QTime, QTimer
 
 from ...core.i18n import tr
 from ...llm import server as srv
@@ -24,6 +24,9 @@ class TaskRunner(Component):
         self.options = {}
         self.started = 0.0
         self.edits_before = 0
+        self.alarm = QTimer(app, singleShot=True)
+        self.alarm.timeout.connect(self._rang)
+        self.planned = ""            # the hour the queue waits for, "" when it does not
         self.awake = None            # the program that keeps the computer from sleeping
         self.limit = LIMIT
 
@@ -46,6 +49,7 @@ class TaskRunner(Component):
         if why:
             self.ui.lbl_stats.setText(why)
             return
+        self.cancel()
         self.app.pages.close_page()
         for r in taskqueue.load():
             if r["state"] in (taskqueue.RUNNING, taskqueue.FAILED):
@@ -55,6 +59,39 @@ class TaskRunner(Component):
         self.done = []
         self._stay_awake()
         self._next()
+
+    def schedule(self, hour: int, minute: int, run_code: bool = False, sleep_after: bool = False):
+        """Start at the given hour (today, or tomorrow when that has passed). Grafit has to stay open."""
+        why = self.blocker()
+        if why:
+            self.ui.lbl_stats.setText(why)
+            return
+        now = QDateTime.currentDateTime()
+        when = QDateTime(now.date(), QTime(hour, minute))
+        if when <= now:
+            when = when.addDays(1)
+        self.cancel()
+        self.options = {"run_code": run_code, "sleep_after": sleep_after}
+        self.planned = "%02d:%02d" % (hour, minute)
+        self.alarm.start(int(now.msecsTo(when)))
+        self._stay_awake()
+        self.ui.lbl_stats.setText(tr("Kolejka wystartuje o %s. Nie zamykaj Grafita.") % self.planned)
+
+    def cancel(self):
+        if self.planned:
+            self.alarm.stop()
+            self.planned = ""
+            self._allow_sleep()
+
+    def _rang(self):
+        options, self.planned = dict(self.options), ""
+        self._allow_sleep()
+        why = self.blocker()
+        if why:
+            self.app.offers._add_note(tr("Kolejka nie wystartowała: %s") % why)
+            self.app.offers._notify(tr("Kolejka nie wystartowała: %s") % why)
+            return
+        self.start(**options)
 
     def _next(self):
         row = next((r for r in taskqueue.load() if r["state"] == taskqueue.WAITING), None)

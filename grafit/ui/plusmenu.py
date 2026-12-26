@@ -6,6 +6,7 @@ from . import theme
 from .icons import icon
 from ..core.i18n import tr
 from ..extensions import plugins
+from ..system import screenshot
 
 MAX_ITEMS = 25          # of commands or skills; the rest is on the plugins page
 
@@ -41,6 +42,9 @@ def build(app) -> QMenu:
     """Made anew on every click, so plugins, themes and switches are as they are now."""
     menu = _menu(app)
     _add(menu, "upload", tr("Dodaj plik z komputera"), app.composer.open_files, "Ctrl+U")
+    shot = _submenu(menu, "image", tr("Zrzut ekranu"))
+    shot.addAction(tr("Zaznacz obszar"), lambda: app.composer.screenshot(screenshot.REGION))
+    shot.addAction(tr("Cały ekran"), lambda: app.composer.screenshot(screenshot.SCREEN))
     _add(menu, "at", tr("Dodaj plik z projektu"), app.composer.add_file, "@")
     _add(menu, "eye", tr("Pliki stworzone w projekcie"), app.pages.open_preview)
     menu.addSeparator()
@@ -69,6 +73,7 @@ def build(app) -> QMenu:
     extra.addAction(tr("Zarządzaj pluginami…"), app.pages.open_plugins)
     menu.addSeparator()
 
+    _add(menu, "chart", tr("Porównaj dwa modele…"), app.pages.open_compare)
     search = _add(menu, "search", tr("Szukaj w internecie"), app.composer.toggle_search)
     search.setCheckable(True)
     search.setChecked(app.cfg.data["web"].get("mode", "off") != "off")

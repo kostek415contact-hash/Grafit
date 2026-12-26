@@ -15,7 +15,7 @@ from ..core.i18n import tr
 from .window import (
     Layout, Switches, Serving, Pages, Imaging, Models, Composer, Chats, Projects, Answers, Agent, Plugins,
     Outside, Changes, Offers, Boards, AutoTest, View,
-    Driver, TaskRunner)
+    Driver, TaskRunner, Compare)
 
 
 class MainWindow(QMainWindow):
@@ -49,6 +49,7 @@ class MainWindow(QMainWindow):
         self.driver = Driver(self)
         self.autotest = AutoTest(self)
         self.taskrunner = TaskRunner(self)
+        self.comparer = Compare(self)
         self.downloads.watchers.append(self.pages._downloads_badge)
         self.server.state_changed.connect(self.serving.on_state)
         theme.use(cfg.data.get("theme"))

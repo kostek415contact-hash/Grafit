@@ -1,5 +1,14 @@
 # Zmiany w Grafit
 
+## 0.24.0
+- PCB: ścieżki może prowadzić **Freerouting** (Ustawienia → Narzędzia); widok **Płytka w 3D** w Podglądzie
+- PCB: schemat ma narysowane przewody, a etykiety zostają tam, gdzie tak czytelniej
+- Pliki dla repozytorium **COPR** (`.copr/Makefile`), żeby aktualizować przez `dnf`
+- Menu **+**: **Zrzut ekranu** i **Porównaj dwa modele**
+- **Kolejka zadań** może wystartować o wybranej godzinie
+- Model może dopisać ustalenie do `CLAUDE.md`, zawsze za Twoją zgodą
+- Strona Git: **Przegląd przez model** przed commitem
+
 ## 0.23.1
 - Nowe menu pod **+**: plik z komputera (Ctrl+U), plik z projektu, stworzone pliki, motyw, pluginy i internet
 - Wybór plików z komputera jest stroną w oknie programu, bez okienka systemowego

@@ -1,15 +1,18 @@
 """A KiCad schematic (.kicad_sch) of a checked design, to look at and to run ERC on.
 
-Parts are laid out in rows and joined by global labels with the net names, so nothing has to be routed.
+Parts are laid out in rows. Small signal nets are drawn as wires (wires.py); supplies, big nets and whatever
+cannot be drawn cleanly are joined by global labels with the net names.
 The symbol comes from the KiCad libraries when one fits the part and has every wired pin; otherwise a plain
 box with the footprint's pad numbers is drawn. KiCad's netlist of the file equals the design's netlist."""
 import re
 import uuid
 
 from . import symbols as kicad_symbols
+from . import wires
+from .boardlib import placing, rules
 
 GRID = 1.27
-PAGE_WIDTH = 380.0
+PAGE_WIDTH = 230.0
 GENERATOR = "grafit"
 PASSIVES = {"Resistor_": "R", "Capacitor_": "C", "LED_": "LED", "Diode_": "D", "Inductor_": "L"}
 
@@ -160,6 +163,67 @@ def _instance(project, lib_id, ref, value, footprint, x, y, top, unit) -> str:
         (_q(project), _id(project), _q(ref), unit)])
 
 
+def _cell(x: float, y: float) -> tuple:
+    return round(x / GRID), round(y / GRID)
+
+
+def _cover(sheet, cx: float, cy: float, pins) -> None:
+    """Keep wires out of the part's body and of the name and value above it."""
+    inner = []
+    for px, py, angle in pins:
+        x, y = _cell(_snap(cx + px), _snap(cy - py))
+        out = wires.OUT.get(angle, (-1, 0))
+        inner.append((x - 2 * out[0], y - 2 * out[1]))          # where the pin line meets the body
+    if not inner:
+        return
+    centre = _cell(cx, cy)
+    xs, ys = [p[0] for p in inner] + [centre[0]], [p[1] for p in inner] + [centre[1]]
+    sheet.box(min(xs) - 1, min(ys) - 1, max(xs) + 1, max(ys) + 1)
+
+
+def _join(sheet, design: dict, pins: list, name: str) -> list:
+    """Wires for the small signal nets, a label for every pin that stayed without one."""
+    by_net = {}
+    for pin in pins:
+        by_net.setdefault(pin[2], []).append(pin)
+    wired_nets = {n: p for n, p in by_net.items() if 2 <= len(p) <= wires.MAX_PINS and not rules.POWER.match(n)}
+    # labels of the other nets stand in front of their pins: keep wires off their text
+    for net, found in by_net.items():
+        if net not in wired_nets:
+            for x, y, _net, angle, _key in found:
+                (cx, cy), (ox, oy) = _cell(x, y), wires.OUT.get(angle, (-1, 0))
+                sheet.body.update((cx + ox * i, cy + oy * i) for i in range(1, len(net) + 3))
+    items, named = [], []
+    for net, found in sorted(by_net.items(), key=lambda kv: (len(kv[1]), kv[0])):
+        joined = []
+        if net in wired_nets:
+            at = {_cell(x, y): wires.OUT.get(angle, (-1, 0)) for x, y, _n, angle, _k in found}
+            joined, paths = sheet.connect(net, list(at.items()))
+            dots = sheet.junctions(net)
+            drawn = [seg for path in paths for seg in wires.segments(path, set(dots))]
+            for i, (a, b) in enumerate(drawn):
+                items.append("  (wire (pts (xy %s %s) (xy %s %s)) (stroke (width 0) (type default)) (uuid %s))"
+                             % (*(round(v * GRID, 2) for v in a + b), _id(name, net, "w", i)))
+            for i, cell in enumerate(dots):
+                items.append("  (junction (at %s %s) (diameter 0) (color 0 0 0 0) (uuid %s))"
+                             % (round(cell[0] * GRID, 2), round(cell[1] * GRID, 2), _id(name, net, "j", i)))
+            if paths:
+                named.append((net, paths, joined, found))
+        items += [_label(net, x, y, angle, key) for x, y, _n, angle, key in found if _cell(x, y) not in joined]
+    # the names go on last, when it is known where other wires run
+    for net, paths, joined, found in named:
+        spot = sheet.label_spot(net, paths)
+        if spot:                                    # the wire still says which net it is
+            cell, flat = spot
+            sheet.pins[cell] = net
+            items.append(_label(net, round(cell[0] * GRID, 2), round(cell[1] * GRID, 2), 270 if flat else 180,
+                                "%s/%s/wire" % (name, net)))
+        else:                                       # nowhere clean: name it at one of its own pins
+            x, y, _n, angle, key = next(p for p in found if _cell(p[0], p[1]) in joined)
+            items.append(_label(net, x, y, angle, key))
+    return items
+
+
 def schematic(design: dict, name: str, dirs: list | None = None, no_connect=()) -> str:
     """The text of the .kicad_sch file of a design that passed check()."""
     dirs = kicad_symbols.symbol_dirs() if dirs is None else dirs
@@ -171,7 +235,11 @@ def schematic(design: dict, name: str, dirs: list | None = None, no_connect=()) 
     natural = lambda ref: [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", ref)]
     groups = {ref: comp.get("group", "") for ref, comp in design["components"].items()}
     # parts of one ready-made block stay together, on a row of their own
-    for ref in sorted(design["components"], key=lambda r: (groups[r], natural(r))):
+    # and parts that are wired to each other stand next to each other, so the wires stay short
+    by_name = sorted(design["components"], key=natural)
+    close = {ref: i for i, ref in enumerate(placing.order(by_name, {n: [tuple(x) for x in v]
+                                                                    for n, v in design["nets"].items()}))}
+    for ref in sorted(design["components"], key=lambda r: (groups[r], close.get(r, len(close)), natural(r))):
         comp = design["components"][ref]
         symbol = _choose(comp, {p for r, p in nets if r == ref}, lib)
         used_symbols[symbol.lib_id] = symbol.text
@@ -198,6 +266,8 @@ def schematic(design: dict, name: str, dirs: list | None = None, no_connect=()) 
             nets[ref, "1"] = net
             parts.append((ref, "PWR_FLAG", "", flag.lib_id, 1, flag.units.get(0) or flag.units.get(1), None))
 
+    pins_drawn = []                 # (x, y, net, pin angle, key)
+    sheet = wires.Sheet()
     x = y = 25.4
     row_height = width = 0.0
     group = None
@@ -209,7 +279,7 @@ def schematic(design: dict, name: str, dirs: list | None = None, no_connect=()) 
         above = label if any(p[2] == 270 for p in pins.values()) else 0
         below = label if any(p[2] == 90 for p in pins.values()) else 0
         if x > 25.4 and (x + right - left > PAGE_WIDTH or (group is not None and groups.get(ref, "#") != group)):
-            x, y, row_height = 25.4, y + row_height + 7.62, 0.0
+            x, y, row_height = 25.4, y + row_height + 12.7, 0.0
         group = groups.get(ref, "#")
         cx, cy = _snap(x - left), _snap(y - top + above + 6.35)
         items.append(_instance(name, lib_id, ref, value, footprint, cx, cy, top - above, unit))
@@ -217,15 +287,18 @@ def schematic(design: dict, name: str, dirs: list | None = None, no_connect=()) 
         for pad, (px, py, angle) in sorted(pins.items()):
             sx, sy = _snap(cx + px), _snap(cy - py)
             net = nets.get((ref, pad))
+            sheet.pins[_cell(sx, sy)] = net or ""
             if net is not None and (sx, sy, net) not in done:       # stacked pins share one label
                 done.add((sx, sy, net))
-                items.append(_label(net, sx, sy, angle, "%s/%s/%s/%d" % (name, ref, pad, unit)))
+                pins_drawn.append((sx, sy, net, angle, "%s/%s/%s/%d" % (name, ref, pad, unit)))
             elif net is None and "%s.%s" % (ref, pad) in free:
                 items.append("  (no_connect (at %s %s) (uuid %s))" % (sx, sy, _id(name, ref, pad, unit, "nc")))
+        _cover(sheet, cx, cy, pins.values())
         x += right - left + 7.62
         width = max(width, x)
         row_height = max(row_height, bottom - top + above + below + 6.35)
 
+    items += _join(sheet, design, pins_drawn, name)
     paper = (_snap(max(width + 25.4, 210)), _snap(max(y + row_height + 40, 148)))
     return "\n".join([
         "(kicad_sch (version 20230121) (generator %s)" % GENERATOR,

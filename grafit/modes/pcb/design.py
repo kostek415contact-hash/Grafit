@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 
 from . import blocks, schematic
+from .boardlib import rules
 from . import symbols as kicad_symbols
 
 DESIGN_DIR = "Tools/PCB"
@@ -198,6 +199,8 @@ def connections_md(d: dict, warnings: list) -> str:
 
 
 BOARD_SCRIPT = Path(__file__).with_name("board.py")
+FREEROUTE_SCRIPT = Path(__file__).with_name("freeroute.py")
+MESH_SCRIPT = Path(__file__).with_name("boardmesh.py")
 
 
 def pcbnew_python() -> str:
@@ -212,7 +215,7 @@ def pcbnew_python() -> str:
     return ""
 
 
-def board(source: Path, target: Path, dirs: list | None = None) -> dict:
+def board(source: Path, target: Path, dirs: list | None = None, freerouting: str = "") -> dict:
     """Write a .kicad_pcb with placed parts and routed tracks. {"unrouted", "tracks", "size"} or {"error"}."""
     dirs = footprint_dirs() if dirs is None else dirs
     try:
@@ -233,10 +236,53 @@ def board(source: Path, target: Path, dirs: list | None = None) -> dict:
                               capture_output=True, text=True, timeout=240)
         if done.returncode:
             return {"error": (done.stderr.strip().splitlines() or ["exit %d" % done.returncode])[-1][:300]}
-        return dict(json.loads(done.stdout.strip().splitlines()[-1]), mains=not job["route"],
-                    relays=any(c["footprint"].startswith("Relay") for c in d["components"].values()))
+        found = dict(_last_json(done.stdout), mains=not job["route"],
+                     relays=any(c["footprint"].startswith("Relay") for c in d["components"].values()))
+        if freerouting and job["route"]:
+            _reroute(found, d, target, exe, freerouting)
+        return found
     except (OSError, subprocess.SubprocessError, ValueError, IndexError) as e:
         return {"error": str(e)[:300]}
+
+
+def _last_json(text: str) -> dict:
+    """The script's own line: KiCad may print its complaints around it."""
+    return json.loads([line for line in text.splitlines() if line.startswith("{")][-1])
+
+
+def _reroute(found: dict, d: dict, target: Path, exe: str, jar: str) -> None:
+    """Freerouting instead of our tracks, when it connects everything. Ours stay when it does not."""
+    java = shutil.which("java")
+    if not (java and Path(jar).is_file()):
+        found["freerouting_error"] = "no java" if not java else "no file"
+        return
+    wanted = {n: rules.POWER_WIDTH for n in d["nets"] if rules.POWER.match(n)}
+    terminals = {ref for ref, c in d["components"].items() if "TerminalBlock" in c["footprint"]}
+    wanted.update({n: rules.LOAD_WIDTH for n, nodes in d["nets"].items() if any(r in terminals for r, _ in nodes)})
+    try:
+        done = subprocess.run([exe, "-I", str(FREEROUTE_SCRIPT), str(target), str(jar), java, json.dumps(wanted)],
+                              capture_output=True, text=True, timeout=660)
+        result = _last_json(done.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError) as e:
+        result = {"error": str(e)[:200]}
+    if result.get("error"):
+        found["freerouting_error"] = result["error"]
+    else:
+        found.update(router="freerouting", tracks=result["tracks"], unrouted=[], thin=[])
+
+
+def model(board_file: Path, target: Path) -> str:
+    """Write a 3D model (.obj) of a board; "" when done, otherwise what went wrong."""
+    exe = pcbnew_python()
+    if not exe:
+        return "no pcbnew"
+    try:
+        done = subprocess.run([exe, "-I", str(MESH_SCRIPT), str(board_file), str(target)],
+                              capture_output=True, text=True, timeout=120)
+        _last_json(done.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError) as e:
+        return str(e)[:200]
+    return "" if Path(target).is_file() else (done.stderr.strip().splitlines() or ["no file"])[-1][:200]
 
 
 def build(source: Path, out_dir: Path, dirs: list | None = None) -> tuple:

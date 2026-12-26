@@ -9,6 +9,7 @@ from PyQt6.QtWidgets import QApplication, QHBoxLayout, QLabel, QPushButton, QVBo
 
 from ... import __version__
 from ...system import updater
+from ..pages.compare_page import ComparePage
 from ..pages.update_panel import UpdatePanel
 from ...llm import server as srv
 from ..pages.monitor import MonitorPage
@@ -129,6 +130,8 @@ class Pages(Component):
         self.show_page(tr("Podgląd"), PreviewPage(self.app, path if isinstance(path, str) else ""))
     def open_queue(self):
         self.show_page(tr("Kolejka zadań"), QueuePage(self.app))
+    def open_compare(self):
+        self.show_page(tr("Porównanie modeli"), ComparePage(self.app))
     def open_monitor(self):
         self.show_page("Monitor", MonitorPage(self.app))
     def open_diagnostics(self):

@@ -99,6 +99,9 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 - `pcb/design.py` – design check, netlist, BOM
 - `pcb/blocks.py` – ready-made blocks (data in `blocks.json`)
 - `pcb/schematic.py` – draws `.kicad_sch`
+- `pcb/wires.py` – wires on the schematic (grid, around the parts)
+- `pcb/boardmesh.py` – the board as a 3D model (KiCad Python)
+- `pcb/freeroute.py` – routing again with Freerouting (KiCad Python)
 - `pcb/board.py` – builds the board with KiCad's Python
 - `pcb/boardlib/` – placement (`placing`), tracks (`router`), geometry, sizes (`rules`)
 - `pcb/drawings.py` – SVG pictures of board and schematic, ERC and DRC after a board
@@ -143,6 +146,8 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 - `testproject.py` – throw-away test project
 - `autotest.py` – tasks of the automatic tests, their checks and the report
 - `taskqueue.py` – the task queue on disk and its report
+- `screenshot.py` – a screenshot with the desktop's tool
+- `compare.py` – project copies and the report of a model comparison
 
 ### `ui/` – everything you see
 - `main_window.py` – start and close of the window, creates the parts in `window/`
@@ -198,6 +203,7 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 - `files_page.py` – choosing files from the computer inside the window
 - `preview_page.py` – the Preview view
 - `queue_page.py` – the task queue page
+- `compare_page.py` – the model comparison page
 - `voice_page.py` – dictation page
 - `update_panel.py` – updates in the settings
 
@@ -219,6 +225,7 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 - `autotest.py` – running the automatic tests
 - `driver.py` – runs a script without a person (tests and queue)
 - `tasks.py` – running the task queue
+- `compare.py` – running a model comparison
 - `component.py` – the base of every part
 - `pages.py` – settings, downloads and help pages
 - `images.py` – picture generation
