@@ -36,7 +36,8 @@ PCB_PROMPT = (
     "Before wiring any IC, module, connector, transistor or relay, call kicad_pins with its name and use the pin "
     "numbers it returns; do not recall pinouts from memory or search the web for them. If the library has no such "
     "part, use the usual pinout, say in the description that it is unverified, and go on. Think briefly and never "
-    "weigh the same question twice.")
+    "weigh the same question twice. "
+    "For screw terminals use TerminalBlock footprints, not pin headers.")
 
 
 def footprint_dirs() -> list:
@@ -98,6 +99,10 @@ def check(design: dict, dirs: list | None = None, symbols: list | None = None) -
             if ref not in comps or not pin:
                 errors.append("Net %s: unknown node %r." % (name, node))
                 continue
+            pads_of = comps[ref]["pads"]
+            shield = {"S1": "SH", "SH": "S1"}.get(pin)          # one shield pad, two names between library versions
+            if pads_of is not None and pin not in pads_of and shield in pads_of:
+                pin = shield
             key = "%s.%s" % (ref, pin)
             if key in used and used[key] != name:
                 errors.append("Pin %s is in two nets (%s and %s): that shorts them." % (key, used[key], name))
@@ -117,6 +122,7 @@ def check(design: dict, dirs: list | None = None, symbols: list | None = None) -
             errors += kicad_symbols.check_pins(c, used, lib)
         errors += kicad_symbols.check_names(comps, nets, lib)
     errors += check_two_pin(comps, used, no_connect)
+    errors += check_relay_coils(comps, nets, used)
     for ref, c in comps.items():
         free = [p for p in (c["pads"] or ()) if "%s.%s" % (ref, p) not in used and "%s.%s" % (ref, p) not in no_connect]
         if free:
@@ -150,6 +156,26 @@ def check_two_pin(comps: dict, used: dict, no_connect: set) -> list:
         if c["footprint"].startswith("LED_") and b and GROUND.match(b) and a and not GROUND.match(a):
             errors.append("%s is backwards: in KiCad pad 1 of an LED is the cathode and pad 2 the anode. "
                           "Swap %s.1 and %s.2." % (ref, ref, ref))
+    return errors
+
+
+def check_relay_coils(comps: dict, nets: dict, used: dict) -> list:
+    """SRD relays have no pin names in the library, so coil and contacts are easy to swap."""
+    errors = []
+    for ref, c in comps.items():
+        if "SANYOU_SRD" not in c["footprint"] or c["pads"] is None:
+            continue
+        ends = [used.get(ref + ".2"), used.get(ref + ".5")]
+        alone = []                  # coil ends whose wire leads only to a connector
+        for pad, net in zip(("2", "5"), ends):
+            others = [comps[r]["footprint"] for r, _ in nets.get(net, []) if r != ref]
+            if net is None or (not rules.POWER.match(net) and not GROUND.match(net)
+                               and all(f.startswith(("Connector", "TerminalBlock")) for f in others)):
+                alone.append(pad)
+        if len(alone) == 1 or None in ends:
+            errors.append("%s: the coil is between pads 2 and 5; the contacts are 1 (common), 3 (normally open) and "
+                          "4 (normally closed). Coil pad %s is not wired to what drives or feeds the coil."
+                          % (ref, alone[0]))
     return errors
 
 

@@ -92,6 +92,11 @@ def checkpoints(base: str = URL) -> list:
     return list(field[1].get("options", []))
 
 
+def pick(names: list) -> str:
+    """The model to use when none was chosen: a .pt or .ckpt in the folder is often something else."""
+    return next((n for n in names if n.lower().endswith(".safetensors")), names[0])
+
+
 def build_workflow(p: dict) -> dict:
     """Plain text-to-image for checkpoint models (SD 1.5, SDXL), in ComfyUI's API format."""
     return {

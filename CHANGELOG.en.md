@@ -1,5 +1,12 @@
 # Grafit changes
 
+## 0.32.4
+- Fixed: **Preview → Test results** did nothing when clicked, and so did **Mesh** in the 3D view
+- Fixed: the built-in USB-C block gave an error with newer KiCad libraries
+- **PCB:** a swapped SRD relay coil and contact is now an error; the model is told the pinout
+- **Images:** with no model chosen, a .safetensors file is taken first
+- **3D prop and PCB:** clearer hints for the model (cube sizes, screw terminals)
+
 ## 0.32.3
 - Fixed: a new run of the automatic tests starts clean. Chats and kept files of the previous one are removed
 

@@ -44,10 +44,12 @@ def test_preview_shows_the_results_without_opening_them_as_a_project(env, tmp_pa
     page = win.pages.page_widget
     assert isinstance(page, PreviewPage) and not page.btn_tests.isHidden()
     before = win.projects.project
-    page.show_tests(True)
+    page.btn_tests.click()                                  # as a person does it
     assert page.list.count() >= 1 and "T54 · micro" in page.list.item(0).text()
     assert page.wish.isHidden() and win.projects.project is before
-    page.show_tests(False)
+    page.btn_wire.click()
+    assert page.mesh.wire is True
+    page.btn_tests.click()
     assert page.project is before and not page.wish.isHidden()
 
 

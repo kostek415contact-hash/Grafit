@@ -26,3 +26,36 @@ def test_a_comfy_error_names_the_cause_and_the_model():
         "exception_message": "file is\nnot a checkpoint", "traceback": ["x" * 900]}]]
     said = comfy.reason(messages, {"1": {"inputs": {"ckpt_name": "model.safetensors"}}})
     assert said == "CheckpointLoaderSimple: RuntimeError: file is not a checkpoint [model.safetensors]"
+
+
+def test_the_shield_pad_works_under_both_names():
+    from grafit.modes.pcb import design
+    comps = {"components": [{"ref": "J1", "footprint": "Connector_USB:X"}, {"ref": "C1", "footprint": "A:B"}],
+             "nets": {"GND": ["J1.S1", "C1.1"]}}
+    real = design.pads
+    design.pads = lambda fp, dirs: {"A1", "SH"} if fp == "Connector_USB:X" else {"1", "2"}
+    try:
+        errors, _, d = design.check(comps, ["x"], [])
+    finally:
+        design.pads = real
+    assert not errors and ("J1", "SH") in d["nets"]["GND"]
+
+
+def test_swapped_relay_coil_and_contact_are_reported():
+    from grafit.modes.pcb import design
+    part = {"footprint": "Relay_THT:Relay_SPST_SANYOU_SRD_Series_Form_A", "pads": {"1", "2", "3", "5"}}
+    comps = {"K1": part, "U2": {"footprint": "Package_DIP:DIP-18"}, "T1": {"footprint": "TerminalBlock:x"}}
+
+    def said(coil_end, contact):
+        nets = {"OUT": [("K1", "2"), ("U2", "18")], "5V": [("K1", coil_end), ("U2", "10")],
+                "COM": [("K1", "1"), ("T1", "1")], "NO": [("K1", contact), ("T1", "2")]}
+        used = {"%s.%s" % node: name for name, nodes in nets.items() for node in nodes}
+        return design.check_relay_coils(comps, nets, used)
+
+    assert said("5", "3") == []
+    assert "pads 2 and 5" in said("3", "5")[0]
+
+
+def test_an_image_model_is_picked_with_care():
+    assert comfy.pick(["FT_Epoch_latest.pt", "v1-5.safetensors"]) == "v1-5.safetensors"
+    assert comfy.pick(["old.ckpt"]) == "old.ckpt"

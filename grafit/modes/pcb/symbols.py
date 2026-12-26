@@ -145,6 +145,8 @@ def describe(part: str, dirs: list | None = None) -> str:
         lines.append(info["description"])
     if info["footprint"]:
         lines.append("Footprint: %s" % info["footprint"])
+    if "SANYOU_SRD" in info["name"]:                 # the library leaves these pins unnamed
+        lines.append("Coil: pins 2 and 5. Contacts: 1 common, 3 normally open, 4 normally closed (Form C only).")
     lines.append("Pins (number name type):")
     lines += ["%s %s %s" % (p, info["pins"][p][0] or "-", info["pins"][p][1]) for p in order[:200]]
     others = [e[0] for e in found[1:8]]

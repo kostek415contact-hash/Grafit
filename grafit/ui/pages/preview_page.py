@@ -34,7 +34,7 @@ class PreviewPage(QDialog):
             b.setCheckable(True)
             row.addWidget(b)
             self.chips.append(b)
-        self.btn_tests = button(tr("Wyniki testów"), lambda on=False: self.show_tests(on), "view",
+        self.btn_tests = button(tr("Wyniki testów"), lambda: self.show_tests(self.btn_tests.isChecked()), "view",
                                 tr("Płytki, modele i obrazy z ostatnich testów automatycznych"))
         self.btn_tests.setCheckable(True)
         self.btn_tests.setVisible(results.latest(autotest.folder()) is not None)
@@ -53,7 +53,7 @@ class PreviewPage(QDialog):
         self.btn_out = button("−", lambda _=False: self.zoom(1 / 1.4), "iconbtn", tr("Pomniejsz"))
         self.btn_in = button("+", lambda _=False: self.zoom(1.4), "iconbtn", tr("Powiększ"))
         self.btn_fit = button(tr("Całość"), lambda _=False: self.fit(), "chip")
-        self.btn_wire = button(tr("Siatka"), lambda on=False: self.wire(on), "chip", tr("Pokaż krawędzie trójkątów"))
+        self.btn_wire = button(tr("Siatka"), lambda: self.wire(self.btn_wire.isChecked()), "chip", tr("Pokaż krawędzie trójkątów"))
         self.btn_wire.setCheckable(True)
         self.btn_3d = button(tr("Przygotuj model 3D"), lambda _=False: self.convert(), "primary",
                              tr("Blender przerobi FBX na prostą siatkę do obracania"))

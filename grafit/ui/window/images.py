@@ -86,7 +86,7 @@ class Imaging(Component):
                         self.app.pages.page_widget.load_checkpoints()
                     if not names:
                         raise ValueError(tr("brak modelu obrazów. Pobierz SD 1.5:\n") + comfy.CHECKPOINT_COMMAND)
-                    p["checkpoint"] = names[0]
+                    p["checkpoint"] = comfy.pick(names)
                 flow = comfy.build_workflow(p)
             target = comfy.output_dir(self.app.projects.project.root if self.app.projects.project else None)
             if self.app.projects.project:

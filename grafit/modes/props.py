@@ -14,7 +14,8 @@ FLATPAK = "flatpak:org.blender.Blender"
 PROP_PROMPT = (
     "Mode: 3D prop. Create the prop as ONE Blender Python script saved with create_file (or changed with "
     "edit_file) at " + SCRIPT_DIR + "/<snake_case_name>.py. Use only bpy, bmesh, mathutils and math. Units are "
-    "metres, real-world size, origin at the centre of the base (nothing below z=0). Build from primitives and "
+    "metres, real-world size, origin at the centre of the base (nothing below z=0). primitive_cube_add(size=1) makes "
+    "a cube with 1 m sides: scale it by the full width, depth and height, not by half. Build from primitives and "
     "simple modifiers, give each part a clear object name and a simple coloured material, keep it low-poly. "
     "Do not export, render, delete files, read other files or use the network: the app does export and preview. "
     "Ask nothing else to be run; after writing the script, describe the prop in two sentences.")

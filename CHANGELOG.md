@@ -1,5 +1,12 @@
 # Zmiany w Grafit
 
+## 0.32.4
+- Poprawione: **Podgląd → Wyniki testów** nie działał po kliknięciu, tak samo przycisk **Siatka** w widoku 3D
+- Poprawione: wbudowane złącze USB-C dawało błąd z nowszymi bibliotekami KiCad
+- **PCB:** zamieniona cewka i styk przekaźnika SRD to teraz błąd; model dostaje opis nóżek
+- **Obrazy:** bez wybranego modelu brany jest najpierw plik .safetensors
+- **Prop 3D i PCB:** dokładniejsze wskazówki dla modelu (wymiary kostki, zaciski śrubowe)
+
 ## 0.32.3
 - Poprawione: nowy przebieg testów automatycznych startuje na czysto. Czaty i zachowane pliki z poprzedniego są usuwane
 
