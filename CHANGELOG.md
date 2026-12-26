@@ -1,5 +1,9 @@
 # Zmiany w Grafit
 
+## 0.32.0
+- **Mniejsze zużycie procesora:** dekoracje stoją, gdy model pracuje (można wyłączyć), a śnieg i fajerwerki rysują się oszczędniej
+- **Płynność animacji:** w Ustawieniach (wygląd) do wyboru 30 albo 60 klatek na sekundę, domyślnie 30. 60 jest płynniejsze, ale dekoracje biorą około dwa razy więcej procesora
+
 ## 0.31.0
 - **Płynniejsze animacje:** 30 klatek na sekundę zamiast 15, sanie i płatki nie skaczą
 - **Ilość cząsteczek**: suwak sięga 300%. To, co w 0.29.0 było przy 300%, jest teraz przy 80%, więc na końcu skali jest dużo więcej

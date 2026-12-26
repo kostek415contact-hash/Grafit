@@ -1,5 +1,9 @@
 # Grafit changes
 
+## 0.32.0
+- **Less processor use:** decorations rest while the model works (can be switched off), and snow and fireworks are drawn more cheaply
+- **Animation smoothness:** pick 30 or 60 frames a second in Settings (appearance), 30 by default. 60 is smoother, but the decorations take about twice as much processor
+
 ## 0.31.0
 - **Smoother animations:** 30 frames a second instead of 15, the sleigh and flakes no longer jump
 - **Amount of particles**: the slider goes up to 300%. What 0.29.0 had at 300% is now at 80%, so the far end has far more

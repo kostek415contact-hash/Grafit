@@ -417,8 +417,8 @@ Ma być: otwiera się edytor z tym plikiem.
 Ma być: nie ma drugiego okna; pokazuje się pierwsze (na Waylandzie może tylko podświetlić się na pasku).
 
 ### T67 Dekoracje i ilość cząsteczek
-1. Ustawienia → Wygląd: przesuń „Ilość cząsteczek” w lewo i w prawo, potem wybierz „Wyłączone”.
-Ma być: w dni świąt animacje są w tle, nie na tekście, a ich liczba się zmienia.
+1. Ustawienia → Wygląd: przesuń „Ilość cząsteczek” w lewo i w prawo, przełącz „Płynność animacji” na 60 i z powrotem na 30, potem wybierz „Wyłączone”.
+Ma być: w dni świąt animacje są w tle, nie na tekście, poruszają się płynnie, a ich liczba się zmienia.
 
 ### T68 Pasek boczny
 1. Kliknij „Więcej” w pasku bocznym, potem jeszcze raz.

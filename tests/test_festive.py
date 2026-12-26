@@ -128,6 +128,54 @@ def test_speed_does_not_depend_on_the_frame_rate(env):
     assert abs(moved[0] - moved[1]) < .01 and 75 < moved[0] < 85          # the same way in the same time
 
 
+def test_thirty_or_sixty_frames_can_be_chosen(env):
+    from grafit.ui import festive
+    from grafit.ui.pages.appearance import AppearancePanel
+    win, proj, H = env
+    layer = win.ui.festive
+    assert festive.saved_fps({}) == 30 and festive.saved_fps({"festive_fps": 60}) == 60
+    assert festive.saved_fps({"festive_fps": 1000}) == 30
+    panel = AppearancePanel(win.cfg, None)
+    panel.preview = None
+    panel.fps.setCurrentIndex(panel.fps.findData(60))
+    assert win.cfg.data["festive_fps"] == 60
+    layer.set_fps(60)
+    assert layer.timer.interval() == 16
+    panel.revert()
+    assert win.cfg.data["festive_fps"] == 30
+
+
+def test_decorations_rest_while_the_model_works(env, monkeypatch):
+    win, proj, H = env
+    layer = win.ui.festive
+    win.show()
+    QApplication.processEvents()
+    layer.set_choice("christmas")
+    state = [True]
+    monkeypatch.setattr(type(win.switches), "busy", property(lambda _self: state[0]))
+    win.view._tick()
+    assert not layer.timer.isActive()
+    win.cfg.data["festive_rest"] = False
+    win.view._tick()
+    assert layer.timer.isActive()
+    win.cfg.data["festive_rest"] = True
+    state[0] = False
+    win.view._tick()
+    assert layer.timer.isActive()
+    layer.set_choice("off")
+    win.view._tick()
+    assert not layer.timer.isActive()
+
+
+def test_a_flake_redraws_only_a_small_piece_around_itself(env):
+    win, proj, H = env
+    flake = {"x": 100.5, "y": 100.5, "size": 6.5, "shape": "flake"}
+    area = win.ui.festive._rect(flake)
+    reach = flake["size"] * .45 + 1                      # its radius and the soft edge
+    assert area.left() <= flake["x"] - reach and area.right() + 1 >= flake["x"] + reach
+    assert area.width() <= 14
+
+
 def test_the_amount_of_particles_is_a_setting(env):
     win, proj, H = env
     layer = win.ui.festive

@@ -79,6 +79,8 @@ class AppearancePanel(QWidget):
         self.before = dict(cfg.data.get("theme") or {}), dict(cfg.data.get("chat") or {})
         self.decorations_before = festive.OFF if cfg.data.get("festive") == festive.OFF else festive.AUTO
         self.amount_before = festive.saved_amount(cfg.data)
+        self.fps_before = festive.saved_fps(cfg.data)
+        self.rest_before = bool(cfg.data.get("festive_rest", True))
         chat = cfg.data.get("chat") or {}
         now = theme.palette(cfg.data.get("theme"))
         f = Form(self)
@@ -125,6 +127,21 @@ class AppearancePanel(QWidget):
         self.amount_label.setText("%d%%" % self.amount_before)
         f.addRow(tr("Ilość cząsteczek"), box, tr("Śnieg, serca, liście i reszta: w lewo mniej, w prawo więcej."))
 
+        self.fps = Combo()
+        for value in festive.FRAME_MS:
+            self.fps.addItem(tr("%d klatek na sekundę") % value, value)
+        self.fps.setCurrentIndex(self.fps.findData(self.fps_before))
+        self.fps.setEnabled(self.decorations_before != festive.OFF)
+        self.fps.currentIndexChanged.connect(self._decorate)
+        f.addRow(tr("Płynność animacji"), self.fps, tr("60 jest płynniejsze, ale mocniej obciąża procesor."))
+
+        self.rest = Switch()
+        self.rest.setChecked(self.rest_before)
+        self.rest.setEnabled(self.decorations_before != festive.OFF)
+        self.rest.toggled.connect(self._decorate)
+        f.addRow(tr("Stój, gdy model pracuje"), self.rest,
+                 tr("Dekoracje zatrzymują się na czas odpowiedzi, a procesor zostaje dla modelu."))
+
         f.addRow(QLabel(tr("Czat"), objectName="group"))
         self.language = Combo()
         self.language.addItem("Polski", "pl")
@@ -160,14 +177,19 @@ class AppearancePanel(QWidget):
     def _decorate(self, *_):
         self.cfg.data["festive"] = self.decorations.currentData()
         self.cfg.data["festive_level"] = self.amount.value()
+        self.cfg.data["festive_fps"] = self.fps.currentData()
+        self.cfg.data["festive_rest"] = self.rest.isChecked()
         self.amount_label.setText("%d%%" % self.amount.value())
         self.amount.setEnabled(self.cfg.data["festive"] != festive.OFF)
+        self.fps.setEnabled(self.cfg.data["festive"] != festive.OFF)
+        self.rest.setEnabled(self.cfg.data["festive"] != festive.OFF)
         window = getattr(self.preview, "__self__", None)          # the window part that repaints the theme
         layer = getattr(getattr(window, "ui", None), "festive", None)
         if layer:
             if self.cfg.data["festive"] != layer.choice:
                 layer.set_choice(self.cfg.data["festive"])
             layer.set_amount(self.cfg.data["festive_level"])
+            layer.set_fps(self.cfg.data["festive_fps"])
 
     def _language(self, _i):
         self.cfg.data["language"] = self.language.currentData()
@@ -208,5 +230,7 @@ class AppearancePanel(QWidget):
         self.cfg.data["theme"], self.cfg.data["chat"] = dict(self.before[0]), dict(self.before[1])
         self.decorations.setCurrentIndex(self.decorations.findData(self.decorations_before))
         self.amount.setValue(self.amount_before)
+        self.fps.setCurrentIndex(self.fps.findData(self.fps_before))
+        self.rest.setChecked(self.rest_before)
         if self.preview:
             self.preview(self.cfg.data["theme"])

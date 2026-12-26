@@ -2882,4 +2882,9 @@ EN = {
     'potrzebny jest Twój plik': 'needs a file of yours',
     'trzeba uruchomić program drugi raz': 'the program has to be started a second time',
     'trzeba je zobaczyć': 'they have to be seen',
+    'Płynność animacji': 'Animation smoothness',
+    '60 jest płynniejsze, ale mocniej obciąża procesor.': '60 is smoother but works the processor harder.',
+    '%d klatek na sekundę': '%d frames a second',
+    'Stój, gdy model pracuje': 'Rest while the model works',
+    'Dekoracje zatrzymują się na czas odpowiedzi, a procesor zostaje dla modelu.': 'Decorations stop during an answer, leaving the processor to the model.',
 }

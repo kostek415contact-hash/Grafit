@@ -9,14 +9,15 @@ import random
 import time
 
 from PyQt6.QtCore import QPointF, QRect, Qt, QTimer
-from PyQt6.QtGui import QColor, QPainter, QRegion
+from PyQt6.QtGui import QColor, QPainter, QPen, QRegion
 from PyQt6.QtWidgets import QApplication, QWidget
 
 from . import festive_art, theme
 from ..core import holidays
 
 AUTO, OFF = "auto", "off"
-TICK_MS = 33                    # thirty frames a second
+FRAME_MS = {30: 33, 60: 16}     # frames a second -> timer interval; 60 is smoother and costs twice the work
+TICK_MS = FRAME_MS[30]
 STEP = 0.066                    # speeds below are "per STEP seconds", so they do not depend on the frame rate
 GARLAND_GAP = 46
 GARLAND_H = 20
@@ -44,6 +45,10 @@ def saved_amount(data: dict) -> int:
     return amount_of(round(old / FULL)) if isinstance(old, (int, float)) else USUAL
 
 
+def saved_fps(data: dict) -> int:
+    return 60 if data.get("festive_fps") == 60 else 30
+
+
 def chosen(choice: str, today: datetime.date | None = None):
     """The holiday to show: the day's own ("auto"), a picked one, or None."""
     if choice == OFF:
@@ -56,7 +61,7 @@ def chosen(choice: str, today: datetime.date | None = None):
 
 
 class Festive(QWidget):
-    def __init__(self, host: QWidget, choice: str = AUTO, amount: int = USUAL):
+    def __init__(self, host: QWidget, choice: str = AUTO, amount: int = USUAL, fps: int = 30):
         super().__init__(host)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
@@ -73,7 +78,7 @@ class Festive(QWidget):
         self.day = None
         self.enabled = False
         self.timer = QTimer(self)
-        self.timer.setInterval(TICK_MS)
+        self.set_fps(fps)
         self.timer.setTimerType(Qt.TimerType.PreciseTimer)      # a coarse one is uneven enough to be seen
         self.timer.timeout.connect(self._frame)
         self.last = 0.0
@@ -81,6 +86,17 @@ class Festive(QWidget):
         self.midnight.timeout.connect(self._new_day)
         self.midnight.start(60_000)
         self.set_choice(choice)
+
+    def set_fps(self, fps: int):
+        self.timer.setInterval(FRAME_MS.get(fps, TICK_MS))
+
+    def hold(self, wait: bool):
+        """Stand still while the model works: the processor is its own then."""
+        if wait:
+            self.timer.stop()
+        elif self.enabled and not self.timer.isActive():
+            self.last = time.monotonic()
+            self.timer.start()
 
     def set_choice(self, choice: str):
         self.choice, self.day = choice, datetime.date.today()
@@ -137,7 +153,8 @@ class Festive(QWidget):
 
     @staticmethod
     def _rect(item: dict) -> QRect:
-        s = item["size"] * 2.4
+        dot = item.get("shape") in ("flake", "spark")    # a dot needs a much smaller piece of the window redrawn
+        s = item["size"] * .5 + 2 if dot else item["size"] * 2.4
         return QRect(int(item["x"] - s), int(item["y"] - s), int(s * 2) + 2, int(s * 2) + 2)
 
     def _flyer_rect(self) -> QRect:
@@ -221,6 +238,14 @@ class Festive(QWidget):
         self.update(dirty)
 
     # ---------- drawing
+    @staticmethod
+    def _ink(name: str, alpha: int, light: bool) -> QColor:
+        colour = QColor(name)
+        if light and colour.lightness() > 215:               # white does not show on a light theme
+            colour = QColor("#8fb3d9")
+        colour.setAlpha(alpha)
+        return colour
+
     def paintEvent(self, e):
         h = self.holiday
         if h is None:
@@ -231,15 +256,20 @@ class Festive(QWidget):
         festive_art.garland(p, h.garland, self.width(), GARLAND_GAP, h.colours, int(self.time * 2), light)
         if self.flyer is not None:
             festive_art.FLYERS[h.flyer][0](p, self.flyer, FLYER_Y, self.time, light)
+        dots = {}                        # flakes and sparks are plain dots: all alike are drawn in one go
         for it in self.items:
-            colour = QColor(it["colour"])
-            if light and colour.lightness() > 215:           # white does not show on a light theme
-                colour = QColor("#8fb3d9")
-            if it["life"] is not None:
-                colour.setAlpha(max(0, min(255, int(it["life"] * 18))))
-            elif it["shape"] != "candle":
-                colour.setAlpha(min(225, 110 + int(it["size"] * 24)))
+            if it["life"] is not None:                   # sixteen steps of fading are enough
+                alpha = max(0, min(255, int(it["life"] * 18))) | 15
+            else:
+                alpha = 255 if it["shape"] == "candle" else min(225, 110 + int(it["size"] * 24))
+            if it["shape"] in ("flake", "spark"):
+                dots.setdefault((it["colour"], alpha, it["size"]), []).append(QPointF(it["x"], it["y"]))
+                continue
+            colour = self._ink(it["colour"], alpha, light)
             p.save()
             p.translate(QPointF(it["x"], it["y"]))
             festive_art.shape(p, it["shape"], it["size"], colour, it["phase"])
             p.restore()
+        for (name, alpha, size), places in dots.items():
+            p.setPen(QPen(self._ink(name, alpha, light), size * .9, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            p.drawPoints(places)
