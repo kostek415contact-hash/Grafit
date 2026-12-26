@@ -5,6 +5,7 @@ from PyQt6.QtCore import QTimer
 from PyQt6.QtGui import QCursor
 from PyQt6.QtWidgets import QApplication
 
+from .. import filelinks
 from ...workspace import attach
 from ...llm import server as srv
 from ..notify import Tray
@@ -38,9 +39,11 @@ class View(Component):
     def _link(self, url):
         s = url.toString()
         shown = self.app.switches.shown_session
-        if self.app.chats.viewing is not None and not s.startswith(("open:", "img:", "stats:", "copy:")):
+        if self.app.chats.viewing is not None and not s.startswith(("open:", "img:", "stats:", "copy:", "file:")):
             return                                      # looking only: nothing here acts on a chat
-        if s.startswith("copy:"):
+        if s.startswith("file:"):
+            self.app.pages.open_editor(*filelinks.target(url.toString(url.ComponentFormattingOption.FullyEncoded)))
+        elif s.startswith("copy:"):
             if s[5:] in textfmt.SNIPPETS:
                 QApplication.clipboard().setText(textfmt.SNIPPETS[s[5:]])
                 self.ui.lbl_stats.setText(tr("Skopiowano do schowka."))

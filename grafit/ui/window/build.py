@@ -29,7 +29,8 @@ class Layout(Component):
     def _build_ui(self):
         root = QWidget()
         self.app.setCentralWidget(root)
-        self.festive = Festive(self.app, self.app.cfg.data.get("festive", "auto"))
+        off = self.app.cfg.data.get("festive") == "off"           # a preview saved by 0.27.0 counts as automatic
+        self.festive = Festive(root, "off" if off else "auto")
         self.model_panel = ModelPanel(self.app)
         outer = QVBoxLayout(root)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -249,6 +250,12 @@ class Layout(Component):
         body.setStretchFactor(1, 1)
         body.setSizes([240, 760, 360])
         outer.addWidget(body, 1)
+        # these show what is behind them, so the holiday decorations run under the text
+        for widget in (body, self.pages, center, self.top_space, self.bottom_space, column, self.chat,
+                       self.chat.viewport()):
+            widget.setProperty("clear", True)
+            theme.repolish(widget)               # some were styled already, without the property
+        self.festive.place()
         self.app.view._update_buttons()
         self.app.changes._update_edit_buttons()
     def _nav(self, text, name, slot):

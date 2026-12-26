@@ -1,6 +1,7 @@
 """Looking at and changing the project's files without leaving the window."""
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QKeySequence, QShortcut, QSyntaxHighlighter, QTextCharFormat
+from PyQt6.QtGui import (QColor, QFont, QKeySequence, QShortcut, QSyntaxHighlighter, QTextCharFormat,
+                         QTextCursor)
 from PyQt6.QtWidgets import (QDialog, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QSplitter,
                              QVBoxLayout, QWidget)
 
@@ -11,6 +12,7 @@ from ...workspace.project import ToolError
 from ..hubparts import button, label
 
 SHOWN = 1500
+QUOTED = 6000              # a longer selection is named by its lines only
 ROLE = Qt.ItemDataRole.UserRole
 
 
@@ -64,15 +66,19 @@ class EditorPage(QDialog):
         self.edit.setTabStopDistance(4 * self.edit.fontMetrics().horizontalAdvance(" "))
         self.edit.setEnabled(False)
         self.edit.textChanged.connect(self._typed)
+        self.edit.selectionChanged.connect(lambda: self.btn_fix.setEnabled(
+            bool(self.doc) and self.edit.textCursor().hasSelection()))
         rv.addWidget(self.edit, 1)
         row = QHBoxLayout()
         self.status = label("", "muted", True)
         row.addWidget(self.status, 1)
+        self.btn_fix = button(tr("Popraw to"), lambda _=False: self.fix_selection(), "chip",
+                              tr("Zaznacz fragment, kliknij, dopisz co jest źle i naciśnij Enter"))
         self.btn_chat = button(tr("Do czatu"), lambda _=False: self.to_chat(), "chip")
         self.btn_revert = button(tr("Odrzuć zmiany"), lambda _=False: self.revert(), "chip")
         self.btn_force = button(tr("Nadpisz mimo to"), lambda _=False: self.save(True), "chip")
         self.btn_save = button(tr("Zapisz"), lambda _=False: self.save(), "primary", "Ctrl+S")
-        for w in (self.btn_chat, self.btn_revert, self.btn_force, self.btn_save):
+        for w in (self.btn_fix, self.btn_chat, self.btn_revert, self.btn_force, self.btn_save):
             row.addWidget(w)
         rv.addLayout(row)
         split.addWidget(right)
@@ -149,6 +155,7 @@ class EditorPage(QDialog):
         self.btn_save.setEnabled(self.dirty)
         self.btn_revert.setEnabled(self.dirty)
         self.btn_chat.setEnabled(bool(self.doc))
+        self.btn_fix.setEnabled(bool(self.doc) and self.edit.textCursor().hasSelection())
         self.btn_force.hide()
 
     def stop(self):
@@ -190,3 +197,34 @@ class EditorPage(QDialog):
         self.stop()
         self.win.pages.close_page()
         self.win.composer._mention(rel)
+
+    def go_to(self, line: int):
+        """Puts the cursor on a line (from 1) and shows it in the middle."""
+        if not self.doc or line < 1:
+            return
+        block = self.edit.document().findBlockByNumber(min(line, self.edit.blockCount()) - 1)
+        self.edit.setTextCursor(QTextCursor(block))
+        self.edit.centerCursor()
+
+    def fix_selection(self):
+        """Puts the marked lines into the chat box; you add what is wrong and send."""
+        cur = self.edit.textCursor()
+        if not self.doc or not cur.hasSelection():
+            return
+        text = self.edit.document()
+        first = text.findBlock(cur.selectionStart()).blockNumber() + 1
+        last = text.findBlock(max(cur.selectionEnd() - 1, cur.selectionStart())).blockNumber() + 1
+        if self.dirty:                       # the model reads the file from disk
+            self.save()
+            if self.dirty:
+                return
+        chosen = cur.selectedText().replace("\u2029", "\n").strip("\n")
+        ask = tr("Popraw to w pliku %s, linie %d–%d:") % (self.rel, first, last)
+        if len(chosen) <= QUOTED and "```" not in chosen:
+            ask += "\n```\n%s\n```" % chosen
+        self.win.pages.close_page()
+        box = self.win.ui.input
+        old = box.toPlainText().rstrip()
+        box.setPlainText((old + "\n\n" if old else "") + ask + "\n")
+        box.moveCursor(QTextCursor.MoveOperation.End)
+        box.setFocus()

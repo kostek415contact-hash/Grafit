@@ -167,6 +167,7 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 - `modelcards.py` – model name, card, segmented switch, confirm bar
 - `plusmenu.py` – the menu under “+” next to the message box
 - `zoomview.py` – zoomable preview of pictures and SVG
+- `filelinks.py` – file names in the chat as links
 - `festive.py` – holiday animations over the window
 - `festive_art.py` – their drawings
 - `meshview.py` – the rotatable 3D view

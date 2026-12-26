@@ -1,5 +1,12 @@
 # Zmiany w Grafit
 
+## 0.28.0
+- Dekoracje świąteczne są **w tle**, pod tekstem; śniegu jest dużo mniej (poprawiony błąd, przez który płatki zostawały na ekranie)
+- W Ustawieniach dekoracje mają tylko **Automatycznie** i **Wyłączone**
+- W edytorze zaznaczasz fragment i klikasz **Popraw to**
+- **Nazwa pliku w czacie** otwiera go w edytorze, także na podanej linii
+- Kolejne święta, m.in. Dzień Backupu, Książki, Pszczół, Psa, Administratora i rocznica Powstania Warszawskiego
+
 ## 0.27.0
 - Model może **zadać pytanie** z odpowiedziami do kliknięcia
 - **PDF** (noty katalogowe) w czacie i w odczycie plików

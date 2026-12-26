@@ -124,6 +124,8 @@ The **gear** next to a model opens its settings. Each model has its own **profil
 
 **Files** in the sidebar: the project's files with a filter, and an editor in the same window. **Ctrl+S** saves, the previous version goes to `.grafit/backups/editor/`. Unsaved text is kept when you leave the page (the file gets a ● mark). If the file changed on disk meanwhile, you are asked before it is overwritten. You can edit files that are protected from the model.
 
+**Fix this:** select a fragment, click, add in the chat what is wrong and press Enter. File names in the chat are clickable and open the editor (`Player.cs:12` goes straight to line 12).
+
 ## File changes and protection
 - **Changes: ask** – every change waits for your approval in the right panel.
 - **Changes: auto** – changes are saved at once, also after the internet was used. A web page may try to steer the model, so review the changes after web work.
@@ -265,7 +267,7 @@ ComfyUI is required (`~/ComfyUI` by default, change in **Settings → Tools**).
 
 **Dictation:** `sudo dnf install python3-pywhispercpp pipewire-utils`, then **Settings → Dictation → download the speech model** (about 500 MB). Recordings stay on your computer and are deleted after transcription.
 
-**Holiday decorations** in "Automatic" mode appear by themselves on holidays of the Polish calendar, from New Year, Easter and Mother's Day to Halloween, All Saints and Christmas (1 December – 5 January). **Settings → Appearance** previews any of them or switches them off; a quick switch is in **+ → Theme**. They stop when the window is minimized or you work in another program, and clicks go through them.
+**Holiday decorations** in "Automatic" mode appear by themselves on holidays of the Polish calendar, from New Year, Easter and Mother's Day to Halloween, All Saints and Christmas (1 December – 5 January). They are drawn behind the text. **Settings → Appearance** offers Automatic or Off; a quick switch is in **+ → Theme**. They stop when the window is minimized or you work in another program, and clicks go through them.
 
 ## Shortcuts, data, backup
 | Keys | Action |

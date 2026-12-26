@@ -63,6 +63,7 @@
 - [ ] Duży test na prawdziwym modelu i poprawki z raportu
 - [x] 0.26.0: animacje na wszystkie święta w roku
 - [x] 0.27.0: pytania od modelu, PDF, edytor plików, porządek w pasku, jedno okno, więcej świąt
+- [x] 0.28.0: „Popraw to” w edytorze, klikalne nazwy plików w czacie, kolejne święta
 - [x] 0.25.0: dekoracje świąteczne (śnieg, lampki, sanie)
 - [x] 0.24.0: Freerouting i płytka w 3D, przewody na schemacie, pliki dla COPR, zrzut ekranu, kolejka o godzinie, porównanie modeli, pamięć projektu, przegląd zmian przed commitem
 - [x] 0.23.0: widok Podgląd, obracane modele 3D, pliki produkcyjne PCB, kolejka zadań, pełne testy automatyczne

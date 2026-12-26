@@ -50,6 +50,40 @@ ALL = {h.key: h for h in (
     _h("dogs", tr("Dzień Kundelka"), tr("Dzień Kundelka. Hau!"), "paw", "#c98a45 #e9dcc3 #8a6b52", motion="rise"),
     _h("rail", tr("Dzień Kolejarza"), tr("Dzień Kolejarza. Szerokiej drogi!"), "spark block", "#9aa4b0 #e0313f #f2b632"),
     _h("miners", tr("Barbórka"), tr("Barbórka. Szczęść Boże górnikom!"), "star spark", "#f2b632 #f4f4f4 #9aa4b0"),
+    _h("hugs", tr("Dzień Przytulania"), tr("Dzień Przytulania. Przytul kogoś bliskiego."), "heart",
+       "#ff6f91 #d96fd0 #f2b632", motion="rise"),
+    _h("water", tr("Dzień Wody"), tr("Dzień Wody. Zakręć kran."), "drop",
+       "#4f97d8 #7fc4f0"),
+    _h("backup", tr("Dzień Backupu"), tr("Dzień Backupu. Masz kopię swoich plików?"), "block spark",
+       "#7fc4f0 #9aa4b0 #3fb56b"),
+    _h("ham", tr("Dzień Krótkofalowca"), tr("Dzień Krótkofalowca. 73!"), "bolt spark",
+       "#7fc4f0 #f2b632", motion="rise"),
+    _h("book", tr("Dzień Książki"), tr("Dzień Książki. Poczytaj coś dziś."), "book leaf",
+       "#c98a45 #3f8fe0 #e0313f"),
+    _h("europe", tr("Dzień Europy"), tr("Dzień Europy."), "star",
+       "#f6d32d #ffe66d"),
+    _h("bees", tr("Dzień Pszczół"), tr("Dzień Pszczół. Posadź coś kwitnącego."), "bee flower",
+       "#f6d32d #ff9ec1 #f4f4f4"),
+    _h("towel", tr("Dzień Ręcznika"), tr("Dzień Ręcznika. Nie panikuj!"), "question star",
+       "#7fc4f0 #c9a0f0 #f2b632"),
+    _h("friend", tr("Dzień Przyjaciela"), tr("Dzień Przyjaciela. Odezwij się do kogoś."), "heart star",
+       "#f2b632 #ff6f91 #3f8fe0"),
+    _h("summer", tr("Pierwszy dzień lata"), tr("Witaj, lato!"), "sun",
+       "#f6d32d #f2b632"),
+    _h("dog_day", tr("Dzień Psa"), tr("Dzień Psa. Czas na spacer!"), "paw",
+       "#c98a45 #f4f4f4 #8a6b52", motion="rise"),
+    _h("emoji", tr("Dzień Emoji"), tr("Światowy Dzień Emoji :)"), "smile",
+       "#f6d32d #ffe66d"),
+    _h("uprising", tr("Rocznica Powstania Warszawskiego"), tr("Pamiętamy o Powstaniu Warszawskim."), "candle",
+       "#dc143c #f4f4f4", motion="still", garland="none"),
+    _h("autumn", tr("Pierwszy dzień jesieni"), tr("Witaj, jesieni!"), "leaf",
+       "#e8892b #c0392b #d9b32c #a9713f"),
+    _h("animals", tr("Dzień Zwierząt"), tr("Światowy Dzień Zwierząt."), "paw leaf",
+       "#c9b29a #8fd17a #c98a45"),
+    _h("post", tr("Dzień Łącznościowca"), tr("Dzień Łącznościowca i Pocztowca."), "envelope",
+       "#f4f4f4 #f2e2b0"),
+    _h("sysadmin", tr("Dzień Administratora"), tr("Dzień Administratora. Działa? Nie ruszaj!"), "bit",
+       "#7fc4f0 #f2b632"),
     _h("three_kings", tr("Trzech Króli"), tr("Dziś Trzech Króli."), "star crown", "#f2c744 #e9d27a", garland="none"),
     _h("fat_thursday", tr("Tłusty czwartek"), tr("Tłusty czwartek: ile pączków?"), "donut", "#c98a45 #d99a55"),
     _h("valentines", tr("Walentynki"), tr("Miłych Walentynek!"), "heart", "#e0313f #ff6f91 #d96fd0", motion="rise"),
@@ -99,7 +133,10 @@ def easter(year: int) -> datetime.date:
     return datetime.date(year, month, (h + l - 7 * m + 33 * month + 19) % 32)
 
 
-FIXED = {(1, 6): "three_kings", (2, 14): "valentines", (3, 8): "women", (1, 21): "grandparents", (1, 22): "grandparents", (2, 9): "pizza", (2, 17): "cat",
+FIXED = {(1, 31): "hugs", (3, 22): "water", (3, 31): "backup", (4, 18): "ham", (4, 23): "book", (5, 9): "europe",
+         (5, 20): "bees", (5, 25): "towel", (6, 9): "friend", (6, 21): "summer", (7, 1): "dog_day", (7, 17): "emoji",
+         (8, 1): "uprising", (9, 23): "autumn", (10, 4): "animals", (10, 18): "post",
+         (1, 6): "three_kings", (2, 14): "valentines", (3, 8): "women", (1, 21): "grandparents", (1, 22): "grandparents", (2, 9): "pizza", (2, 17): "cat",
          (3, 5): "mother_in_law", (3, 10): "men", (3, 14): "pi", (4, 12): "chocolate", (4, 22): "earth", (5, 4): "firefighters",
          (6, 10): "electrician", (8, 14): "power", (10, 1): "coffee", (10, 14): "teacher", (10, 25): "dogs",
          (11, 25): "rail", (12, 4): "miners", (3, 21): "spring", (4, 1): "april",
@@ -114,6 +151,8 @@ MOVABLE = {-52: "fat_thursday", -47: "ostatki", -46: "ash", -7: "palm", 1: "dyng
 def on(day: datetime.date) -> Holiday | None:
     """The holiday of the day, or None. A feast that moves with Easter comes before a fixed one."""
     key = MOVABLE.get((day - easter(day.year)).days) or FIXED.get((day.month, day.day))
+    if not key and day.month == 7 and day.weekday() == 4 and day.day >= 25:      # the last Friday of July
+        key = "sysadmin"
     if not key and day.timetuple().tm_yday == 256:
         key = "programmer"
     if not key and (day.month == 12 or (day.month == 1 and day.day <= 5)):

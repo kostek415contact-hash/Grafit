@@ -1,10 +1,11 @@
 """Holiday decorations: which day gets which, that clicks go through them, and that they can be switched off."""
 import datetime
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QPoint, Qt
+from PyQt6.QtWidgets import QApplication
 
 from grafit.core import holidays
-from grafit.ui import festive, festive_art
+from grafit.ui import festive, festive_art, theme
 from grafit.ui.pages.appearance import AppearancePanel
 
 from .test_agent import app, env, wait  # noqa: F401
@@ -32,6 +33,7 @@ def test_every_holiday_has_its_day_and_ordinary_days_have_none():
     assert key(2026, 7, 15) is None and key(2026, 1, 7) is None
     assert key(2026, 12, 26) == "christmas" and key(2026, 12, 31) == "new_year" and key(2027, 1, 6) == "three_kings"
     assert key(2026, 9, 13) == "programmer" and key(2028, 9, 12) == "programmer"
+    assert key(2027, 7, 30) == "sysadmin" and key(2026, 7, 31) == "sysadmin" and key(2027, 3, 31) == "backup"
     assert key(2027, 6, 10) == "electrician" and key(2027, 1, 21) == "grandparents" and key(2027, 5, 2) == "flag_day"
 
 
@@ -57,7 +59,8 @@ def test_every_holiday_moves_and_is_drawn(env):
             assert holiday.flyer in festive_art.FLYERS
         assert not layer.grab().isNull()
     assert layer.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-    assert layer.size() == win.size() and win.childAt(550, 350) is not layer
+    assert layer.size() == win.centralWidget().size() and win.childAt(550, 350) is not layer
+    assert win.centralWidget().children().index(layer) == 0               # behind everything else
 
 
 def test_it_can_be_switched_off(env):
@@ -68,8 +71,39 @@ def test_it_can_be_switched_off(env):
     win.composer.toggle_festive()
     assert win.cfg.data["festive"] == "auto"
     panel = AppearancePanel(win.cfg, win.view.apply_theme)
-    panel.decorations.setCurrentIndex(panel.decorations.findData("halloween"))
-    assert win.ui.festive.holiday.key == "halloween" and win.ui.festive.timer.isActive()
+    assert [panel.decorations.itemData(i) for i in range(panel.decorations.count())] == ["auto", "off"]
     panel.decorations.setCurrentIndex(panel.decorations.findData("off"))
     assert not win.ui.festive.enabled and not win.ui.festive.timer.isActive()
     panel.revert()
+
+
+def test_snow_stays_sparse_and_each_flake_keeps_falling(env):
+    win, proj, H = env
+    layer = win.ui.festive
+    win.show()
+    layer.set_choice("christmas")
+    layer.tick()
+    first = list(layer.items)
+    for _ in range(5):
+        layer.tick()
+    assert len(layer.items) == festive.FLAKES
+    assert sum(a is b for a, b in zip(first, layer.items)) >= festive.FLAKES - 3   # not drawn anew each time
+
+
+def test_flakes_show_in_the_empty_parts_of_the_chat_area(env):
+    win, proj, H = env
+    layer = win.ui.festive
+    QApplication.instance().setStyleSheet(theme.stylesheet())
+    try:
+        win.resize(1200, 760)
+        win.show()
+        layer.set_choice("christmas")
+        layer.timer.stop()
+        layer.items = [{"x": 700.0, "y": 100.0, "vx": 0, "vy": 0, "size": 40, "phase": 0, "shape": "flake",
+                        "colour": "#ff0000", "life": None}]
+        layer.update()
+        QApplication.processEvents()
+        seen = win.grab().toImage().pixelColor(layer.mapTo(win, QPoint(700, 100)))
+        assert seen.red() > 150 and seen.green() < 80       # nothing above the layer paints over it here
+    finally:
+        QApplication.instance().setStyleSheet("")

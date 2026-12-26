@@ -94,6 +94,12 @@ def stylesheet() -> str:
     return _recolor(QSS.replace("* { font-size: 14px; }", "* { font-size: %dpx; }" % size))
 
 
+def repolish(widget) -> None:
+    """Applies the stylesheet again, after a property it looks at was set."""
+    widget.style().unpolish(widget)
+    widget.style().polish(widget)
+
+
 def chat_css() -> str:
     return _recolor(CHAT_CSS)
 
@@ -289,6 +295,7 @@ QScrollBar::handle:vertical { background: #4a4a4a; border-radius: 5px; min-heigh
 QScrollBar::handle:vertical:hover, QScrollBar::handle:vertical:pressed { background: #6a6a6a; }
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+QWidget[clear="true"], QTextBrowser#chat[clear="true"] { background: transparent; }
 """
 
 CHAT_CSS = """

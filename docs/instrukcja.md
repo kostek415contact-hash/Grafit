@@ -125,6 +125,8 @@ Najważniejsze pola:
 
 **Pliki** w pasku bocznym: lista plików projektu z wyszukiwaniem i edytor w tym samym oknie. **Ctrl+S** zapisuje, poprzednia wersja trafia do `.grafit/backups/editor/`. Niezapisany tekst nie ginie po zamknięciu strony (plik ma kropkę ●). Jeśli plik w międzyczasie zmienił się na dysku, program zapyta przed nadpisaniem. Pliki chronione przed modelem Ty możesz edytować.
 
+**Popraw to:** zaznacz fragment, kliknij, dopisz w czacie co jest źle i naciśnij Enter. Nazwy plików w czacie są klikalne i otwierają edytor (`Player.cs:12` od razu na linii 12).
+
 ## Zmiany w plikach i ochrona
 - **Zmiany: pytaj** – każda zmiana czeka na Twoją zgodę w panelu z prawej.
 - **Zmiany: auto** – zmiany zapisują się od razu, także po użyciu internetu. Treść ze strony może próbować sterować modelem, więc po pracy z siecią przejrzyj zmiany.
@@ -268,7 +270,7 @@ Potrzebne jest ComfyUI (domyślnie `~/ComfyUI`, zmiana w **Ustawienia → Narzę
 
 **Dyktowanie:** `sudo dnf install python3-pywhispercpp pipewire-utils`, potem **Ustawienia → Dyktowanie → Pobierz model mowy** (ok. 500 MB). Nagranie nie wychodzi z komputera i jest kasowane po zamianie na tekst.
 
-**Dekoracje świąteczne** w trybie „Automatycznie” pojawiają się same w dni świąt: Sylwester i Nowy Rok, Trzech Króli, tłusty czwartek, walentynki, Dzień Kobiet, pierwszy dzień wiosny, prima aprilis, Dni Babci i Dziadka, pizzy, kota, mężczyzn, liczby π, czekolady, Ziemi, flagi, strażaka, elektryka, energetyka, kawy, nauczyciela, kundelka, kolejarza, Barbórka, ostatki, Popielec, Niedziela Palmowa, Wielkanoc, śmigus-dyngus, majówka, Dzień Matki, Dzień Dziecka, Zielone Świątki, Boże Ciało, Dzień Ojca, 15 sierpnia, Dzień Programisty, Dzień Chłopaka, Halloween, Wszystkich Świętych i Zaduszki, 11 listopada, andrzejki, mikołajki i Boże Narodzenie (1 grudnia – 5 stycznia). W **Ustawienia → Wygląd** możesz obejrzeć każde święto albo wyłączyć dekoracje; szybki wyłącznik jest w **+ → Motyw**. Animacje stają, gdy okno jest zminimalizowane albo pracujesz w innym programie, i nie przeszkadzają w klikaniu.
+**Dekoracje świąteczne** w trybie „Automatycznie” pojawiają się same w dni świąt: Sylwester i Nowy Rok, Trzech Króli, tłusty czwartek, walentynki, Dzień Kobiet, pierwszy dzień wiosny, prima aprilis, Dni Babci i Dziadka, pizzy, kota, mężczyzn, liczby π, czekolady, Ziemi, flagi, strażaka, elektryka, energetyka, kawy, nauczyciela, kundelka, przytulania, wody, backupu, krótkofalowca, książki, Europy, pszczół, ręcznika, przyjaciela, lata, psa, emoji, rocznica Powstania, jesieni, zwierząt, łącznościowca, administratora, kolejarza, Barbórka, ostatki, Popielec, Niedziela Palmowa, Wielkanoc, śmigus-dyngus, majówka, Dzień Matki, Dzień Dziecka, Zielone Świątki, Boże Ciało, Dzień Ojca, 15 sierpnia, Dzień Programisty, Dzień Chłopaka, Halloween, Wszystkich Świętych i Zaduszki, 11 listopada, andrzejki, mikołajki i Boże Narodzenie (1 grudnia – 5 stycznia). Są rysowane w tle, pod tekstem. W **Ustawienia → Wygląd** wybierasz „Automatycznie” albo „Wyłączone”; szybki wyłącznik jest w **+ → Motyw**. Animacje stają, gdy okno jest zminimalizowane albo pracujesz w innym programie, i nie przeszkadzają w klikaniu.
 
 ## Skróty, dane, kopia zapasowa
 | Klawisze | Działanie |

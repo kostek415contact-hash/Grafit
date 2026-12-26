@@ -14,7 +14,7 @@ from .textfmt import md_to_html
 from .theme import c
 from ..workspace.tool_schemas import describe_call
 from ..workspace import attach
-from . import pictures
+from . import filelinks, pictures
 from ..core.i18n import tr
 
 EDIT_TOOLS = ("edit_file", "create_file")
@@ -141,6 +141,15 @@ class ChatView:
         return '<a class="%s" href="open:%s:%d">%s&nbsp; %s</a>' % (css, key, not opened,
                                                                     "▾" if opened else "▸", label)
 
+    def named_arrow(self, key: str, opened: bool, label: str, path: str, css: str) -> str:
+        """An arrow that folds, with the file name in its label opening the file."""
+        rel = filelinks.find(self.project, path) if self.project and path else ""
+        if not rel or path not in label:
+            return self.arrow(key, opened, html.escape(label), css)
+        before, _, after = label.partition(path)
+        return (self.arrow(key, opened, html.escape(before), css) + filelinks.link(rel, html.escape(path))
+                + html.escape(after))
+
     @staticmethod
     def card(inner: str, color: str = "#222222") -> str:
         return ('<table width="100%%" cellspacing="0" cellpadding="8" style="margin-top:4px; margin-bottom:4px">'
@@ -186,7 +195,7 @@ class ChatView:
         else:
             what = "▪ " + describe_call(name, args)
         out = '<div class="row">%s <span class="dim">·</span> %s</div>' % (
-            self.arrow(key, opened, html.escape(what), "step"), self.mark(self.status(call)))
+            self.named_arrow(key, opened, what, str(args.get("path", "")), "step"), self.mark(self.status(call)))
         if opened:
             res = self.session.tool_result_for(call["id"])
             lines = res.get("content", "").splitlines() if res else []
@@ -236,7 +245,7 @@ class ChatView:
             shown = self.is_open(rkey, self.awaiting == call["id"])
             row = (tr('<div class="row">%s &nbsp;<span style="color:%s">+%d</span> <span style="color:%s">−%d</span>'
                    ' <span class="dim">·</span> %s <span class="dim">·</span> <a href="edit:%s">w panelu</a></div>') % (
-                       self.arrow(rkey, shown, html.escape(str(args.get("path", "?"))), "step"),
+                       self.named_arrow(rkey, shown, str(args.get("path", "?")), str(args.get("path", "")), "step"),
                        c("#8fb89a"), add, c("#d4a5a5"), cut, self.mark(status), call["id"]))
             if shown:
                 lang = lang_of(str(args.get("path", "")))
@@ -272,7 +281,9 @@ class ChatView:
                 work.append(("think", (i, m["reasoning"], live and not m.get("content"))))
             if m.get("content"):
                 flush()
-                out.append('<div class="a">%s%s</div>' % (md_to_html(m["content"]), " ▍" if live else ""))
+                text = md_to_html(m["content"])
+                out.append('<div class="a">%s%s</div>' % (text if live else filelinks.linkify(self.project, text),
+                                                           " ▍" if live else ""))
             for call in m.get("tool_calls") or []:
                 if not work:
                     work_at = i
@@ -361,7 +372,8 @@ class ChatView:
                                 for f in m.get("files", []))
                 parts.append('<table width="100%%" cellspacing="0" cellpadding="10" style="margin-top:10px">'
                              '<tr><td width="24%%"></td><td bgcolor="%s">%s%s%s</td></tr></table>' %
-                             (c("#2a2a2a"), self.pictures(i, m), md_to_html(m.get("display") or m["content"]), chips) + edit)
+                             (c("#2a2a2a"), self.pictures(i, m),
+                              filelinks.linkify(self.project, md_to_html(m.get("display") or m["content"])), chips) + edit)
         done = len(parts)
         close()
         if not (self.live or self.readonly or self.awaiting) and msgs and msgs[-1]["role"] in ("assistant", "tool"):

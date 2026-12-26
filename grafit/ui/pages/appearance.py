@@ -7,7 +7,6 @@ from PyQt6.QtWidgets import QAbstractButton, QHBoxLayout, QLabel, QLineEdit, QSl
 
 from .. import festive, theme
 from ..rows import Combo, Form, Switch
-from ...core import holidays
 from ...core.i18n import tr
 
 SWATCHES = {"accent": ("#6f8fb0", "#4f97d8", "#7fa86b", "#e0313f", "#d9822b", "#a583c6", "#4fb6a8"),
@@ -16,8 +15,7 @@ SWATCHES = {"accent": ("#6f8fb0", "#4f97d8", "#7fa86b", "#e0313f", "#d9822b", "#
 STEPS = (("auto", tr("Zwijaj długie")), ("open", tr("Zawsze rozwinięte")), ("closed", tr("Zawsze zwinięte")))
 
 
-DECORATIONS = ((festive.AUTO, tr("Automatycznie (według kalendarza)")), (festive.OFF, tr("Wyłączone")),
-               *((key, tr("Podgląd: %s") % h.name) for key, h in holidays.ALL.items()))
+DECORATIONS = ((festive.AUTO, tr("Automatycznie (według kalendarza)")), (festive.OFF, tr("Wyłączone")))
 
 
 class Swatch(QAbstractButton):
@@ -79,7 +77,7 @@ class AppearancePanel(QWidget):
         super().__init__()
         self.cfg, self.preview = cfg, preview
         self.before = dict(cfg.data.get("theme") or {}), dict(cfg.data.get("chat") or {})
-        self.decorations_before = cfg.data.get("festive", festive.AUTO)
+        self.decorations_before = festive.OFF if cfg.data.get("festive") == festive.OFF else festive.AUTO
         chat = cfg.data.get("chat") or {}
         now = theme.palette(cfg.data.get("theme"))
         f = Form(self)
@@ -108,8 +106,7 @@ class AppearancePanel(QWidget):
             self.decorations.addItem(label, value)
         self.decorations.setCurrentIndex(max(0, self.decorations.findData(self.decorations_before)))
         f.addRow(tr("Dekoracje świąteczne"), self.decorations,
-                 tr("Animacje w dni świąt, każde święto ma własne. Nie przeszkadzają w klikaniu. "
-                    "„Podgląd” pokazuje wybrane święto od razu."))
+                 tr("Animacje w tle w dni świąt, każde święto ma własne. Nie zasłaniają tekstu."))
 
         f.addRow(QLabel(tr("Czat"), objectName="group"))
         self.language = Combo()

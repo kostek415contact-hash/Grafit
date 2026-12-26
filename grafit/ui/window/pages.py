@@ -129,8 +129,10 @@ class Pages(Component):
             self.leave_page()
     def open_preview(self, path: str = ""):
         self.show_page(tr("Podgląd"), PreviewPage(self.app, path if isinstance(path, str) else ""))
-    def open_editor(self, rel: str = ""):
-        self.show_page(tr("Pliki"), EditorPage(self.app, rel if isinstance(rel, str) else ""))
+    def open_editor(self, rel: str = "", line: int = 0):
+        page = EditorPage(self.app, rel if isinstance(rel, str) else "")
+        self.show_page(tr("Pliki"), page)
+        page.go_to(line)
     def open_queue(self):
         self.show_page(tr("Kolejka zadań"), QueuePage(self.app))
     def open_compare(self):

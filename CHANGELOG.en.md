@@ -1,5 +1,12 @@
 # Grafit changes
 
+## 0.28.0
+- Holiday decorations run **behind** the text; much less snow (fixed a bug that left old flakes on screen)
+- The setting has only **Automatic** and **Off**
+- Select a fragment in the editor and click **Fix this**
+- A **file name in the chat** opens it in the editor, at the line if given
+- More holidays, among them Backup, Book, Bee, Dog and SysAdmin days and the Warsaw Uprising anniversary
+
 ## 0.27.0
 - The model can **ask a question** with answers to click
 - **PDF** files (datasheets) in the chat and in file reading

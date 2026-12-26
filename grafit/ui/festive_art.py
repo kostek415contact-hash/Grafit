@@ -139,6 +139,41 @@ def shape(p: QPainter, name: str, s: float, colour: QColor, phase: float):
         dot(s * .25, s * .1, s * .55, s * .65)
         p.setBrush(GREEN)
         dot(s * .25, -s * .7, s * .3, s * .16)
+    elif name == "sun":
+        dot(0, 0, s * .5)
+        p.setPen(QPen(colour, max(1.0, s * .16)))
+        for n in range(8):
+            a = n * math.pi / 4 + phase * .2
+            p.drawLine(QPointF(math.cos(a) * s * .7, math.sin(a) * s * .7), QPointF(math.cos(a) * s, math.sin(a) * s))
+    elif name == "bee":
+        dot(0, 0, s * .7, s * .48)
+        p.setBrush(QColor("#2b2b2b"))
+        for x in (-s * .2, s * .2):
+            p.drawRect(QRectF(x - s * .08, -s * .44, s * .16, s * .88))
+        dot(s * .75, 0, s * .22)
+        p.setBrush(QColor(255, 255, 255, 190))
+        flap = .22 + .12 * abs(math.sin(phase * 6))
+        dot(-s * .25, -s * .55, s * .28, s * flap)
+        dot(s * .25, -s * .55, s * .28, s * flap)
+    elif name == "smile":
+        dot(0, 0, s * .85)
+        p.setBrush(QColor("#3a2e00"))
+        dot(-s * .3, -s * .22, s * .11, s * .16)
+        dot(s * .3, -s * .22, s * .11, s * .16)
+        p.setPen(QPen(QColor("#3a2e00"), max(1.0, s * .13)))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawArc(QRectF(-s * .5, -s * .35, s, s * .85), 200 * 16, 140 * 16)
+    elif name == "envelope":
+        p.drawRoundedRect(QRectF(-s * .85, -s * .55, s * 1.7, s * 1.1), s * .1, s * .1)
+        p.setPen(QPen(QColor("#8a6b52"), max(1.0, s * .11)))
+        p.drawLine(QPointF(-s * .8, -s * .5), QPointF(0, s * .1))
+        p.drawLine(QPointF(0, s * .1), QPointF(s * .8, -s * .5))
+    elif name == "book":
+        p.drawRoundedRect(QRectF(-s * .65, -s * .8, s * 1.3, s * 1.6), s * .12, s * .12)
+        p.setBrush(QColor("#f4f4f4"))
+        p.drawRect(QRectF(-s * .42, -s * .66, s * .93, s * 1.32))
+        p.setBrush(colour)
+        p.drawRect(QRectF(-s * .42, -s * .66, s * .14, s * 1.32))
     elif name == "moon":
         path, bite = QPainterPath(), QPainterPath()
         path.addEllipse(QPointF(0, 0), s * .85, s * .85)

@@ -1,4 +1,5 @@
-"""Holiday decorations over the window: what belongs to the day (core/holidays.py) falls, rises or flies by.
+"""Holiday decorations behind the window's content: what belongs to the day (core/holidays.py) falls, rises or
+flies by under the text, never over it.
 
 The layer lets every click through. Only the places that changed are repainted, so what lies underneath is not
 redrawn as a whole, and nothing moves while the window cannot be seen or you are working in another program."""
@@ -19,7 +20,8 @@ GARLAND_GAP = 46
 GARLAND_H = 20
 FLYER_Y = 60                    # below the top bar of the window
 FLYER_EVERY = 45.0              # seconds
-COUNT = {"fall": 34, "rise": 22, "burst": 0, "still": 9}
+COUNT = {"fall": 16, "rise": 12, "burst": 0, "still": 9}
+FLAKES = 24                     # snowflakes are small, so a few more of them
 
 
 def chosen(choice: str, today: datetime.date | None = None):
@@ -64,8 +66,8 @@ class Festive(QWidget):
         self.items, self.flyer, self.next_flyer = [], None, self.time + 8
         self.next_burst = self.time + .3
         self.setVisible(self.enabled)
+        self.place()
         if self.enabled:
-            self.place()
             self.timer.start()
         else:
             self.timer.stop()
@@ -76,8 +78,12 @@ class Festive(QWidget):
             self.set_choice(self.choice)
 
     def place(self):
-        self.setGeometry(self.parentWidget().rect())
-        self.raise_()
+        host = self.parentWidget()
+        if host.layout() is not None:        # a strip of its own for the garland, so it covers nothing
+            hung = self.enabled and self.holiday.garland != "none"
+            host.layout().setContentsMargins(0, GARLAND_H if hung else 0, 0, 0)
+        self.setGeometry(host.rect())
+        self.lower()
 
     # ---------- movement
     def _item(self, anywhere: bool) -> dict:
@@ -114,15 +120,18 @@ class Festive(QWidget):
         width = festive_art.FLYERS[self.holiday.flyer][1]
         return QRect(int(self.flyer) - 6, FLYER_Y - 24, width + 16, 72)
 
+    def wanted(self) -> int:
+        h = self.holiday
+        return FLAKES if h.shapes == ("flake",) else COUNT[h.motion]
+
     def _move(self, dirty: QRegion) -> QRegion:
         h = self.holiday
         if h.motion == "burst":
             if self.time >= self.next_burst:
                 self._burst()
                 self.next_burst = self.time + self.random.uniform(.5, 1.3)
-        elif len(self.items) != COUNT[h.motion]:
-            self.items = []
-            for _ in range(COUNT[h.motion] if h.shapes != ("flake",) else 55):
+        else:
+            while len(self.items) < self.wanted():     # only what is missing: the others keep their places
                 self.items.append(self._item(True))
         for i, it in enumerate(self.items):
             dirty += self._rect(it)
@@ -140,8 +149,6 @@ class Festive(QWidget):
                     it = self.items[i] = self._item(False)
             dirty += self._rect(it)
         self.items = [it for it in self.items if it["life"] is None or it["life"] > 0]
-        if h.shapes == ("flake",) and len(self.items) < 55:
-            self.items += [self._item(True) for _ in range(55 - len(self.items))]
         return dirty
 
     def tick(self):
@@ -152,8 +159,6 @@ class Festive(QWidget):
         # no event filter on the window: it could still be called while the window is being destroyed
         if self.size() != self.parentWidget().size():
             self.place()
-        elif self.parentWidget().children()[-1] is not self:   # a page or card opened after us
-            self.raise_()
         self.time += TICK_MS / 1000
         dirty = self._move(QRegion())
         if self.holiday.flyer:

@@ -2,8 +2,11 @@
 import shutil
 
 import pytest
+from PyQt6.QtCore import QUrl
+from PyQt6.QtGui import QTextCursor
 
 from grafit.agent import ask
+from grafit.ui import filelinks
 from grafit.ui.pages.editor_page import EditorPage
 from grafit.workspace import attach, editfile, pdftext
 from grafit.workspace.project import ToolError
@@ -135,3 +138,36 @@ def test_the_sidebar_folds_the_rarely_used(env):
     ui.btn_more.click()
     ui.nav_more_label(True)
     assert "pobieranie" in ui.btn_more.text()
+
+
+def test_file_names_in_the_chat_open_the_editor(env):
+    win, proj, H = env
+    project = win.projects.project
+    rel = "Assets/Scripts/Player.cs"
+    out = filelinks.linkify(project, "<p>Zmień <code>Player.cs:3</code> i %s, nie ma.cs</p><pre>Player.cs</pre>" % rel)
+    assert out.count('href="file:') == 2 and 'Player.cs:3">' in out and "<pre>Player.cs</pre>" in out
+    assert filelinks.target("file:a%20b.txt:") == ("a b.txt", 0)
+    H.script = [{"tool_calls": [{"name": "read_file", "arguments": {"path": rel}}]}, {"text": ["Jest w Player.cs:3."]}]
+    say(win, "przeczytaj")
+    assert wait(lambda: done(win))
+    win.view.render()
+    assert 'href="file:%s:3"' % rel in win.ui.chat.toHtml()
+    win.view._link(QUrl("file:%s:3" % rel))
+    page = win.pages.page_widget
+    assert page.rel == rel and page.edit.textCursor().blockNumber() == 2
+    win.pages.close_page()
+
+
+def test_fix_this_puts_the_marked_lines_into_the_chat_box(env):
+    win, proj, H = env
+    win.pages.open_editor("Assets/Scripts/Player.cs")
+    page = win.pages.page_widget
+    assert not page.btn_fix.isEnabled()
+    page.go_to(2)
+    cur = page.edit.textCursor()
+    cur.movePosition(QTextCursor.MoveOperation.EndOfBlock, QTextCursor.MoveMode.KeepAnchor)
+    page.edit.setTextCursor(cur)
+    assert page.btn_fix.isEnabled()
+    page.btn_fix.click()
+    typed = win.ui.input.toPlainText()
+    assert "Player.cs, linie 2–2:" in typed and "void Jump" in typed and win.pages.page_widget is not page
