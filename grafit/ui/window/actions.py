@@ -225,8 +225,13 @@ class Offers(Component):
         if self.app.switches.busy or not self.app.chats.session:
             return
         self.fix_rounds += 1
-        self.app.chats.session.add_user("The command `%s` failed with exit code %d. End of its output:\n```\n%s\n```\n"
-                              "Find the cause and fix it." % (cmd, code, output.strip() or "(no output)"))
+        asked = next((m.get("display") or m["content"] for m in reversed(self.app.chats.session.messages)
+                      if m["role"] == "user" and not m.get("auto")), "")
+        self.app.chats.session.add_user(
+            "This is not a new request. It is an automatic check of the work you just did, so continue that same task."
+            "\nThe request was:\n%s\n\nThe command `%s` failed with exit code %d. End of its output:\n```\n%s\n```\n"
+            "Find the cause and fix it. Change only what this report requires, keep everything that was right, and "
+            "check that the result still does what was asked." % (asked[:1500], cmd, code, output.strip() or "(no output)"))
         self.app.chats.session.messages[-1]["auto"] = tr("%s nieudane (kod %d), wyjście przekazane modelowi") % (label, code)
         self.app.chats.session.start_assistant()
         self.app.agent.loop.reset()

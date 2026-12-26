@@ -263,7 +263,8 @@ class ChatView:
     # ---------- whole chat
     def turn(self, start: int, msgs: list) -> str:
         """All assistant steps that answer one request."""
-        out = ['<div class="who">Grafit</div>']
+        # after an automatic check the model goes on with the same answer, so no second heading
+        out = [] if start and self.session.messages[start - 1].get("auto") else ['<div class="who">Grafit</div>']
         work, work_at, edits = [], start, []
 
         current = self.live and bool(msgs) and msgs[-1][0] == len(self.session.messages) - 1

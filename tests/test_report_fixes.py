@@ -1,6 +1,8 @@
 from grafit.modes import comfy, workkind
 from grafit.modes.pcb import symbols
 
+from .test_agent import app, env  # noqa: F401
+
 
 def test_furniture_is_a_prop_but_code_about_it_is_not():
     for text in ("Zrób prosty stolik: blat 1 x 0.6 m", "stwórz małą drewnianą półkę", "zrób krzesełko", "make a wooden stool"):
@@ -59,3 +61,21 @@ def test_swapped_relay_coil_and_contact_are_reported():
 def test_an_image_model_is_picked_with_care():
     assert comfy.pick(["FT_Epoch_latest.pt", "v1-5.safetensors"]) == "v1-5.safetensors"
     assert comfy.pick(["old.ckpt"]) == "old.ckpt"
+
+
+def test_a_failed_check_continues_the_same_task(env, monkeypatch):
+    from grafit.ui.chatview import ChatView
+    win, proj, H = env
+    win.chats.new_session()
+    chat = win.chats.session
+    chat.add_user("Zrób biegnące światło na NE555")
+    chat.messages.append({"role": "assistant", "content": "Gotowe"})
+    monkeypatch.setattr(win.answers, "_begin", lambda *_: None)
+    win.offers._send_errors("PCB", "PCB check", 1, "Pin C1.2 is in two nets")
+    sent = [m for m in chat.messages if m["role"] == "user"][-1]["content"]
+    assert "not a new request" in sent and "biegnące światło na NE555" in sent and "two nets" in sent
+    chat.messages[-1] = {"role": "assistant", "content": "Poprawiam"}
+    shown = "".join(ChatView(chat, {}, False, "", project=None).parts())
+    assert shown.count('class="who"') == 1 and "Poprawiam" in shown
+    win.offers._send_errors("PCB", "PCB check", 1, "again")          # the request, not the earlier report
+    assert [m for m in chat.messages if m["role"] == "user"][-1]["content"].count("not a new request") == 1

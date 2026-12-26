@@ -1,5 +1,8 @@
 # Zmiany w Grafit
 
+## 0.32.5
+- Poprawione: po nieudanym sprawdzeniu (np. płytki) model kontynuuje to samo zadanie. Dostaje przypomnienie, o co prosiłeś, a w czacie nie zaczyna się nowa odpowiedź
+
 ## 0.32.4
 - Poprawione: **Podgląd → Wyniki testów** nie działał po kliknięciu, tak samo przycisk **Siatka** w widoku 3D
 - Poprawione: wbudowane złącze USB-C dawało błąd z nowszymi bibliotekami KiCad

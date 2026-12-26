@@ -1,5 +1,8 @@
 # Grafit changes
 
+## 0.32.5
+- Fixed: after a failed check (a board, say) the model goes on with the same task. It is reminded what you asked for, and the chat does not start a new answer
+
 ## 0.32.4
 - Fixed: **Preview → Test results** did nothing when clicked, and so did **Mesh** in the 3D view
 - Fixed: the built-in USB-C block gave an error with newer KiCad libraries
