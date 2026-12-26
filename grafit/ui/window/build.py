@@ -98,7 +98,6 @@ class Layout(Component):
         b.setContentsMargins(14, 10, 14, 10)
         self.input = InputBox(objectName="prompt")
         self.input.setPlaceholderText(tr("Zapytaj o cokolwiek  (@ dodaje plik)"))
-        self.input.setFixedHeight(56)
         self.input.submitted.connect(self.app.chats.send)
         self.input.attached.connect(self.app.composer.attach_files)
         self.input.pasted.connect(self.app.composer.attach_image)

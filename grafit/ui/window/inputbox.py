@@ -8,6 +8,28 @@ class InputBox(QPlainTextEdit):
     attached = pyqtSignal(list)          # dropped or pasted files (paths)
     pasted = pyqtSignal(object)          # a picture from the clipboard (QImage)
     mentions = None
+    LOW = 56                             # two lines; the box grows with what you write
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.setFixedHeight(self.LOW)
+        self.textChanged.connect(self.fit)
+
+    def fit(self):
+        """As tall as the text, up to about 40 % of the window; past that it scrolls."""
+        line, lines, block = self.fontMetrics().lineSpacing(), 0, self.document().begin()
+        while block.isValid() and lines < 200:
+            lines += max(1, block.layout().lineCount())
+            block = block.next()
+        around = self.height() - self.viewport().height() + 2 * int(self.document().documentMargin())
+        high = max(self.LOW, int(self.window().height() * .4))
+        wanted = min(high, max(self.LOW, lines * line + around + 2))
+        if wanted != self.height():
+            self.setFixedHeight(wanted)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)           # a narrower box wraps into more lines
+        self.fit()
 
     def canInsertFromMimeData(self, source):
         return source.hasImage() or source.hasUrls() or super().canInsertFromMimeData(source)

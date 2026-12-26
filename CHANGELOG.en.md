@@ -1,5 +1,8 @@
 # Grafit changes
 
+## 1.0.1
+- **The message box** grows with the text (up to about 40% of the window height), so a long request is visible as a whole
+
 ## 1.0.0
 The first full release of Grafit.
 

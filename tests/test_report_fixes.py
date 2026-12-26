@@ -207,3 +207,26 @@ def test_ready_is_said_only_when_nothing_else_is_running(env, monkeypatch):
     for _ in range(20):
         win.answers.tell_when_ready()
     assert len(said) == 1
+
+
+def test_the_message_box_grows_with_the_text(env):
+    from PyQt6.QtWidgets import QApplication
+    win, proj, H = env
+    win.resize(1200, 800)
+    win.show()
+    box = win.ui.input
+    QApplication.processEvents()
+    assert box.height() == box.LOW
+    box.setPlainText("Przeprowadź przegląd i naprawę warstwy sieciowej projektu. " * 12)
+    QApplication.processEvents()
+    assert box.height() > 100 and box.verticalScrollBar().maximum() == 0
+    box.setPlainText("wiersz\n" * 200)
+    QApplication.processEvents()
+    assert box.height() <= int(win.height() * .4)
+    box.clear()
+    QApplication.processEvents()
+    assert box.height() == box.LOW
+    box.setPlainText("Przeprowadź przegląd i naprawę warstwy sieciowej (Assets/Scripts/Core/LobbyManager.cs). " * 8)
+    for _ in range(20):
+        QApplication.processEvents()
+    assert win.ui.btn_add.mapTo(win, win.ui.btn_add.rect().topLeft()).y() >= box.mapTo(win, box.rect().bottomLeft()).y()

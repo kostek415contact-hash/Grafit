@@ -1,5 +1,8 @@
 # Zmiany w Grafit
 
+## 1.0.1
+- **Pole wiadomości** rośnie razem z tekstem (do około 40% wysokości okna), więc długie polecenie widać w całości
+
 ## 1.0.0
 Pierwsze pełne wydanie Grafit.
 
