@@ -107,6 +107,7 @@ class Config:
             "mcp_tools": {},                 # tools each MCP server offered, for the plugin page
             "mcp_off": {},                   # MCP tools the user switched off
             "tools_on": True,
+            "auto_changes": False,           # file changes without asking
             "nav_more": False,               # sidebar: the less used places unfolded
             "seen_version": "",              # for "what is new" after an update
             "language": "pl",                # interface: pl | en
@@ -143,7 +144,7 @@ class Config:
             return
         if not isinstance(loaded, dict):
             return
-        self.data.update({k: v for k, v in loaded.items() if k in self.data})
+        self.data.update(loaded)          # also what has no default here: it is still a setting
         # fill missing keys of every profile with defaults
         profiles = []
         for p in self.data.get("profiles") or []:

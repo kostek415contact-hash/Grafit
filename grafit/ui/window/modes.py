@@ -37,6 +37,8 @@ class Switches(Component):
             font.setWeight(QFont.Weight.DemiBold)
             b.setFixedWidth(QFontMetrics(font).horizontalAdvance("✓ " + name) + 30)
     def _mode_picked(self, _index):
+        self.app.cfg.data["auto_changes"] = self.auto_edits
+        self.app.cfg.save()
         if self.auto_edits and self.app.agent.awaiting and isinstance(self.app.agent.awaiting[1], PendingEdit):
             self.app.changes._decide(True)                          # "auto" chosen while a change waits: apply it too
         self.ui.mode_box.refresh()

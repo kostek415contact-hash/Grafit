@@ -1,5 +1,8 @@
 # Grafit changes
 
+## 1.0.5
+- **Settings stay after an update or a restart:** amount and smoothness of the animations, their pause, the download history and “Changes: auto”
+
 ## 1.0.4
 - **Long tasks:** the model reads the whole conversation again far less often once the context is full (long “Processing prompt”); older tool results are removed in bigger batches
 

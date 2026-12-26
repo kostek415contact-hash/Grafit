@@ -276,3 +276,25 @@ def test_trimming_keeps_the_start_of_a_long_history_the_same():
         changed += out[:len(sent)] != sent
         sent = out
     assert 0 < changed <= 6         # it was 30: once at every step after the history got full
+
+
+def test_settings_survive_a_restart(tmp_path):
+    """An update restarts the program: whatever was saved must still be there."""
+    from grafit.core.config import Config
+    cfg = Config(tmp_path / "c.json")
+    kept = {"festive_level": 80, "festive_fps": 60, "festive_pause": True, "festive_hint": 3,
+            "download_history": [{"name": "a"}], "auto_changes": True}
+    cfg.data.update(kept)
+    cfg.data["web"]["last_mode"] = "auto"
+    cfg.save()
+    Config(tmp_path / "c.json").save()             # a second start must not lose them either
+    again = Config(tmp_path / "c.json").data
+    assert {k: again.get(k) for k in kept} == kept and again["web"]["last_mode"] == "auto"
+
+
+def test_the_way_of_accepting_changes_is_remembered(env):
+    from grafit.core.config import Config
+    win, proj, H = env
+    win.ui.mode_box.setCurrentIndex(1)
+    win.ui.mode_box.activated.emit(1)
+    assert Config(win.cfg.path).data["auto_changes"] is True

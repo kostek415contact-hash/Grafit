@@ -423,8 +423,8 @@ EN = {
         'Waiting for the model to load…',
     'Czy model może szukać i czytać strony.':
         'Whether the model may search and read pages.',
-    'Czy zmiany w plikach czekają na Twoją zgodę (w tej sesji)':
-        'Whether file changes wait for your approval (this session)',
+    'Czy zmiany w plikach czekają na Twoją zgodę':
+        'Whether file changes wait for your approval',
     'Czytam katalog %s…':
         'Reading catalogue %s…',
     'Czytam listę plików…':

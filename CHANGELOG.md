@@ -1,5 +1,8 @@
 # Zmiany w Grafit
 
+## 1.0.5
+- **Ustawienia zostają po aktualizacji i ponownym uruchomieniu:** ilość i płynność animacji, ich wstrzymanie, historia pobierania oraz „Zmiany: auto”
+
 ## 1.0.4
 - **Długie zadania:** model znacznie rzadziej czyta całą rozmowę od nowa (dłuższe „Przetwarzam prompt”) po zapełnieniu kontekstu; starsze wyniki narzędzi są usuwane większymi porcjami
 
