@@ -106,7 +106,7 @@ Czat rysuje `render`: `ChatView.parts()` dzieli rozmowę na starsze wymiany i os
 - `pcb/boardmesh.py` – płytka jako model 3D (Python KiCad)
 - `pcb/freeroute.py` – ponowne prowadzenie ścieżek przez Freerouting (Python KiCad)
 - `pcb/board.py` – buduje płytkę w Pythonie KiCad
-- `pcb/boardlib/` – rozmieszczenie (`placing`), ścieżki (`router`), geometria, wymiary (`rules`)
+- `pcb/boardlib/` – rozmieszczenie (`placing`), ścieżki (`router`), geometria (`geometry`), wymiary (`rules`)
 - `pcb/drawings.py` – obrazy SVG płytki i schematu, ERC i DRC po zrobieniu płytki
 - `pcb/check.py` – ERC i DRC
 - `pcb/symbols.py` – piny z bibliotek KiCad i kontrola połączeń
@@ -171,7 +171,7 @@ Czat rysuje `render`: `ChatView.parts()` dzieli rozmowę na starsze wymiany i os
 - `festive.py` – animacje świąteczne nad oknem
 - `festive_art.py` – rysunki do nich
 - `meshview.py` – obracany widok 3D
-- `autotests/` – testy automatyczne: `app_cases`, `model_cases`, `pcb_cases`
+- `autotests/` – testy automatyczne: `app_cases`, `editor_cases`, `model_cases`, `pcb_cases`
 - `modelpage.py` – suwaki i podsumowanie pamięci
 - `modelpanel.py` – wybór modelu pod polem czatu
 - `hubparts.py` – wspólne elementy kart

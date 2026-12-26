@@ -49,6 +49,7 @@ def test_every_holiday_moves_and_is_drawn(env):
     layer = win.ui.festive
     win.resize(1100, 700)
     win.show()
+    QApplication.processEvents()                             # until then the program counts as inactive
     for name, holiday in holidays.ALL.items():
         layer.set_choice(name)
         for _ in range(12):
@@ -81,6 +82,7 @@ def test_snow_stays_sparse_and_each_flake_keeps_falling(env):
     win, proj, H = env
     layer = win.ui.festive
     win.show()
+    QApplication.processEvents()                             # until then the program counts as inactive
     layer.set_choice("christmas")
     layer.tick()
     first = list(layer.items)
@@ -97,6 +99,7 @@ def test_flakes_show_in_the_empty_parts_of_the_chat_area(env):
     try:
         win.resize(1200, 760)
         win.show()
+        QApplication.processEvents()
         layer.set_choice("christmas")
         layer.timer.stop()
         layer.items = [{"x": 700.0, "y": 100.0, "vx": 0, "vy": 0, "size": 40, "phase": 0, "shape": "flake",
@@ -107,3 +110,27 @@ def test_flakes_show_in_the_empty_parts_of_the_chat_area(env):
         assert seen.red() > 150 and seen.green() < 80       # nothing above the layer paints over it here
     finally:
         QApplication.instance().setStyleSheet("")
+
+
+def test_the_amount_of_particles_is_a_setting(env):
+    win, proj, H = env
+    layer = win.ui.festive
+    win.show()
+    QApplication.processEvents()                             # until then the program counts as inactive
+    for holiday, usual in (("christmas", festive.FLAKES), ("valentines", festive.COUNT["rise"]),
+                           ("all_saints", festive.COUNT["still"])):
+        layer.set_choice(holiday)
+        for percent in (25, 300, 100):
+            layer.set_amount(percent)
+            layer.tick()
+            assert len(layer.items) == max(1, round(usual * percent / 100)), (holiday, percent)
+    assert festive.amount_of("x") == 100 and festive.amount_of(9999) == 300
+    win.cfg.data["festive"] = "auto"
+    layer.set_choice("auto")
+    panel = AppearancePanel(win.cfg, win.view.apply_theme)
+    panel.amount.setValue(50)
+    assert win.cfg.data["festive_amount"] == 50 and layer.amount == 50 and panel.amount_label.text() == "50%"
+    panel.decorations.setCurrentIndex(panel.decorations.findData("off"))
+    assert not panel.amount.isEnabled()
+    panel.revert()
+    assert layer.amount == 100 and win.cfg.data["festive_amount"] == 100

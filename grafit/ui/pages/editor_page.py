@@ -1,5 +1,5 @@
 """Looking at and changing the project's files without leaving the window."""
-from PyQt6.QtCore import Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import (QColor, QFont, QKeySequence, QShortcut, QSyntaxHighlighter, QTextCharFormat,
                          QTextCursor)
 from PyQt6.QtWidgets import (QDialog, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QSplitter,
@@ -112,11 +112,22 @@ class EditorPage(QDialog):
         if rel == self.rel:
             return
         self.stop()
+        missing = False
         try:
             doc = editfile.read(self.project, rel)
         except (ToolError, OSError) as e:
-            self.status.setText(str(e))
-            return
+            try:
+                missing = rel in self.drafts and not self.project.resolve(rel).exists()
+            except ToolError:
+                missing = False
+            if not missing:
+                self.status.setText(str(e))
+                return
+            doc = editfile.gone()
+        base = editfile.draft_base(self.project, rel) if rel in self.drafts else None
+        stale = not missing and base is not None and base != doc.base
+        if stale:
+            doc.base = base                          # so that saving asks first
         self.rel, self.doc = "", None                # nothing is "typed" while the text is put in
         if self.colours:
             self.colours.setDocument(None)
@@ -130,7 +141,20 @@ class EditorPage(QDialog):
         except ToolError:
             note = tr(" · model nie może zmieniać tego pliku, Ty możesz")
         self.title.setText(rel + note)
-        self.status.setText(tr("Przywrócone niezapisane zmiany.") if rel in self.drafts else "")
+        if missing:
+            note = tr("Tego pliku nie ma już na dysku. To niezapisana treść; „Zapisz” utworzy go od nowa.")
+        elif stale:
+            note = tr("Przywrócone niezapisane zmiany, ale plik zmienił się od tamtej pory.")
+        else:
+            note = tr("Przywrócone niezapisane zmiany.") if rel in self.drafts else ""
+        self.status.setText(note)
+        self._buttons()
+
+    def _clear(self):
+        self.rel, self.doc = "", None
+        self.edit.clear()
+        self.edit.setEnabled(False)
+        self.title.setText(tr("Wybierz plik z listy."))
         self._buttons()
 
     @property
@@ -161,7 +185,7 @@ class EditorPage(QDialog):
     def stop(self):
         """Also called by the window when the page closes: unsaved text goes to disk as a draft."""
         if self.doc and self.dirty:
-            editfile.keep_draft(self.project, self.rel, self.edit.toPlainText())
+            editfile.keep_draft(self.project, self.rel, self.edit.toPlainText(), self.doc.base)
 
     def save(self, force: bool = False):
         if not self.doc or not (self.dirty or force):
@@ -186,7 +210,7 @@ class EditorPage(QDialog):
         rel = self.rel
         self.drafts.pop(rel, None)
         editfile.keep_draft(self.project, rel, None)
-        self.rel, self.doc = "", None
+        self._clear()
         self.open(rel)
         self.fill()
 

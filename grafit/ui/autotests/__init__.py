@@ -85,5 +85,5 @@ class Helper:
 
 
 def load() -> list:
-    from . import app_cases, model_cases, pcb_cases  # noqa: F401 - importing them fills CASES
+    from . import app_cases, editor_cases, model_cases, pcb_cases  # noqa: F401 - importing them fills CASES
     return sorted(CASES, key=lambda c: ({APP: 0, MODEL: 1, PCB: 2}[c.group], c.ident))

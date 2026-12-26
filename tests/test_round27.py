@@ -4,9 +4,10 @@ import shutil
 import pytest
 from PyQt6.QtCore import QUrl
 from PyQt6.QtGui import QTextCursor
+from PyQt6.QtWidgets import QApplication
 
 from grafit.agent import ask
-from grafit.ui import filelinks
+from grafit.ui import filelinks, news
 from grafit.ui.pages.editor_page import EditorPage
 from grafit.workspace import attach, editfile, pdftext
 from grafit.workspace.project import ToolError
@@ -171,3 +172,65 @@ def test_fix_this_puts_the_marked_lines_into_the_chat_box(env):
     page.btn_fix.click()
     typed = win.ui.input.toPlainText()
     assert "Player.cs, linie 2–2:" in typed and "void Jump" in typed and win.pages.page_widget is not page
+
+
+def test_a_draft_survives_a_deleted_or_changed_file(env):
+    win, proj, H = env
+    (proj.root / "a.txt").write_text("one\n")
+    win.pages.open_editor("a.txt")
+    win.pages.page_widget.edit.setPlainText("mine\n")
+    win.pages.open_editor()                                  # "Pliki" clicked again keeps the typing
+    assert editfile.drafts(win.projects.project)["a.txt"] == "mine\n"
+    (proj.root / "a.txt").write_text("the model's\n")
+    page = EditorPage(win, "a.txt")
+    assert page.edit.toPlainText() == "mine\n"
+    page.save()                                              # it changed since the draft: ask first
+    assert (proj.root / "a.txt").read_text() == "the model's\n" and not page.btn_force.isHidden()
+    page.save(True)
+    assert (proj.root / "a.txt").read_text() == "mine\n"
+    page.edit.setPlainText("again\n")
+    page.stop()
+    (proj.root / "a.txt").unlink()
+    page = EditorPage(win, "a.txt")
+    assert page.edit.toPlainText() == "again\n"
+    page.save()
+    assert (proj.root / "a.txt").read_text() == "again\n"
+    page.edit.setPlainText("x")
+    page.stop()
+    (proj.root / "a.txt").unlink()
+    page = EditorPage(win, "a.txt")
+    page.revert()
+    assert not page.edit.isEnabled() and page.edit.toPlainText() == "" and not editfile.drafts(win.projects.project)
+    win.pages.close_page()
+
+
+def test_a_question_left_open_at_exit_does_not_break_the_chat(env):
+    win, proj, H = env
+    H.script = [QUESTION]
+    say(win, "dodaj diodę")
+    assert wait(lambda: win.agent.question is not None)
+    sid = win.chats.session.id
+    win.chats.new_session()                                  # looking elsewhere keeps the question
+    assert win.agent.question and not win.ui.ask.isHidden()
+    win.chats._save_now()
+    loaded = win.store.load(sid)
+    assert [m["role"] for m in loaded.messages][-1] == "tool" and "interrupted" in loaded.messages[-1]["content"]
+    win.answers.stop_generation()
+
+
+def test_switches_grow_with_the_letters(env):
+    win, proj, H = env
+    win.show()
+    small = win.ui.btn_tools.width()
+    app_style = QApplication.instance().styleSheet()
+    try:
+        win.view.apply_theme({"name": "Grafit", "contrast": 50, "font": 19})
+        assert win.ui.btn_tools.width() > small
+    finally:
+        win.view.apply_theme({})
+        QApplication.instance().setStyleSheet(app_style)
+
+
+def test_the_list_of_changes_shows_bold_not_stars():
+    assert news.marked("**Pliki** `a<b`") == "<b>Pliki</b> <code>a&lt;b</code>"
+    assert news.plain("**Pliki** i `x`") == "Pliki i x"

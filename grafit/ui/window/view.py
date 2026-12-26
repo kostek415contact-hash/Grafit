@@ -191,4 +191,5 @@ class View(Component):
         self.ui.chat.document().setDefaultStyleSheet(theme.chat_css())
         self.render()
         self.app.changes._refresh_edit_list()
+        self._update_buttons()                  # switches are sized to their text: the letters may have grown
         self.app.update()

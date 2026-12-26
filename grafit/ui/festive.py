@@ -22,6 +22,14 @@ FLYER_Y = 60                    # below the top bar of the window
 FLYER_EVERY = 45.0              # seconds
 COUNT = {"fall": 16, "rise": 12, "burst": 0, "still": 9}
 FLAKES = 24                     # snowflakes are small, so a few more of them
+AMOUNT = (25, 300)              # how many of them, in percent of the usual (a setting)
+
+
+def amount_of(value) -> int:
+    try:
+        return max(AMOUNT[0], min(AMOUNT[1], int(value)))
+    except (TypeError, ValueError):
+        return 100
 
 
 def chosen(choice: str, today: datetime.date | None = None):
@@ -36,7 +44,7 @@ def chosen(choice: str, today: datetime.date | None = None):
 
 
 class Festive(QWidget):
-    def __init__(self, host: QWidget, choice: str = AUTO):
+    def __init__(self, host: QWidget, choice: str = AUTO, amount: int = 100):
         super().__init__(host)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
@@ -44,6 +52,7 @@ class Festive(QWidget):
         self.random = random.Random()
         self.holiday = None
         self.choice = choice
+        self.amount = amount_of(amount)
         self.items = []                  # dicts: x, y, vx, vy, size, phase, shape, colour, life
         self.time = 0.0
         self.flyer = None                # x of the sleigh, bunny or ghost while it crosses
@@ -94,7 +103,7 @@ class Festive(QWidget):
         item = {"x": r.uniform(0, width), "size": size, "phase": r.uniform(0, 6.28), "life": None, "vx": 0.0,
                 "shape": r.choice(h.shapes), "colour": r.choice(h.colours)}
         if h.motion == "still":                  # candles stand along the bottom edge, evenly
-            item.update(x=(len(self.items) + .5) * width / COUNT["still"], size=11.0, vy=0.0, y=height - 16.0)
+            item.update(x=(len(self.items) + .5) * width / self.wanted(), size=11.0, vy=0.0, y=height - 16.0)
         elif h.motion == "rise":
             item.update(vy=-speed, y=r.uniform(0, height) if anywhere else height + 24)
         else:
@@ -106,8 +115,9 @@ class Festive(QWidget):
         r = self.random
         x, y = r.uniform(.1, .9) * self.width(), r.uniform(.12, .5) * self.height()
         colour = r.choice(self.holiday.colours)
-        for k in range(32):
-            a, speed = k * math.tau / 32, r.uniform(2.6, 6.0)
+        sparks = max(8, round(32 * self.amount / 100))
+        for k in range(sparks):
+            a, speed = k * math.tau / sparks, r.uniform(2.6, 6.0)
             self.items.append({"x": x, "y": y, "vx": math.cos(a) * speed, "vy": math.sin(a) * speed, "size": 7.0,
                                "phase": 0.0, "shape": "spark", "colour": colour, "life": r.randint(14, 24)})
 
@@ -122,7 +132,19 @@ class Festive(QWidget):
 
     def wanted(self) -> int:
         h = self.holiday
-        return FLAKES if h.shapes == ("flake",) else COUNT[h.motion]
+        usual = FLAKES if h.shapes == ("flake",) else COUNT[h.motion]
+        return max(1, round(usual * self.amount / 100)) if usual else 0
+
+    def set_amount(self, percent: int):
+        self.amount = amount_of(percent)
+        if self.holiday is None or self.holiday.motion == "burst":
+            return                               # fireworks take it into account as they go
+        if self.holiday.motion == "still":
+            self.items = []                      # candles are spread again
+        del self.items[self.wanted():]
+        while len(self.items) < self.wanted():
+            self.items.append(self._item(True))
+        self.update()
 
     def _move(self, dirty: QRegion) -> QRegion:
         h = self.holiday

@@ -1,5 +1,12 @@
 # Grafit changes
 
+## 0.29.0
+- **Amount of particles** in Settings → Appearance: 25% to 300%
+- Editor: a draft is kept when the file was deleted or changed; saving over a changed file asks first
+- Fixed: switches clipped after a change of letter size, `**` stars on the “What's new” page, editor messages not translated
+- File names in the text of an answer look like links
+- Test plan: new points T61–T68; new screenshot and description in the README
+
 ## 0.28.0
 - Holiday decorations run **behind** the text; much less snow (fixed a bug that left old flakes on screen)
 - The setting has only **Automatic** and **Off**
@@ -17,7 +24,7 @@
 
 ## 0.26.0
 - **Every holiday:** 24 occasions of the year have their own animation and greeting (Easter with a bunny, New Year fireworks, Halloween with a ghost, grave candles on 1 November and more). Movable feasts are computed
-- **Settings → Appearance → Christmas decorations** can preview any holiday at once
+- **Settings → Appearance → Holiday decorations** can preview any holiday at once
 
 ## 0.25.0
 - **Christmas:** falling snow, lights and a sleigh flying by. On by itself in December; switch off with **+ → Theme → Snow and lights** or in Settings → Appearance

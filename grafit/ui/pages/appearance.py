@@ -78,6 +78,7 @@ class AppearancePanel(QWidget):
         self.cfg, self.preview = cfg, preview
         self.before = dict(cfg.data.get("theme") or {}), dict(cfg.data.get("chat") or {})
         self.decorations_before = festive.OFF if cfg.data.get("festive") == festive.OFF else festive.AUTO
+        self.amount_before = festive.amount_of(cfg.data.get("festive_amount", 100))
         chat = cfg.data.get("chat") or {}
         now = theme.palette(cfg.data.get("theme"))
         f = Form(self)
@@ -107,6 +108,22 @@ class AppearancePanel(QWidget):
         self.decorations.setCurrentIndex(max(0, self.decorations.findData(self.decorations_before)))
         f.addRow(tr("Dekoracje świąteczne"), self.decorations,
                  tr("Animacje w tle w dni świąt, każde święto ma własne. Nie zasłaniają tekstu."))
+        self.amount = QSlider(Qt.Orientation.Horizontal)
+        self.amount.setRange(*festive.AMOUNT)
+        self.amount.setSingleStep(5)
+        self.amount.setPageStep(25)
+        self.amount.setValue(self.amount_before)
+        self.amount.setEnabled(self.decorations_before != festive.OFF)
+        self.amount.valueChanged.connect(self._decorate)
+        self.amount_label = QLabel(objectName="muted")
+        self.amount_label.setMinimumWidth(44)
+        box = QWidget()
+        line = QHBoxLayout(box)
+        line.setContentsMargins(0, 0, 0, 0)
+        line.addWidget(self.amount, 1)
+        line.addWidget(self.amount_label)
+        self.amount_label.setText("%d%%" % self.amount_before)
+        f.addRow(tr("Ilość cząsteczek"), box, tr("Śnieg, serca, liście i reszta: w lewo mniej, w prawo więcej."))
 
         f.addRow(QLabel(tr("Czat"), objectName="group"))
         self.language = Combo()
@@ -142,10 +159,15 @@ class AppearancePanel(QWidget):
 
     def _decorate(self, *_):
         self.cfg.data["festive"] = self.decorations.currentData()
+        self.cfg.data["festive_amount"] = self.amount.value()
+        self.amount_label.setText("%d%%" % self.amount.value())
+        self.amount.setEnabled(self.cfg.data["festive"] != festive.OFF)
         window = getattr(self.preview, "__self__", None)          # the window part that repaints the theme
         layer = getattr(getattr(window, "ui", None), "festive", None)
         if layer:
-            layer.set_choice(self.cfg.data["festive"])
+            if self.cfg.data["festive"] != layer.choice:
+                layer.set_choice(self.cfg.data["festive"])
+            layer.set_amount(self.cfg.data["festive_amount"])
 
     def _language(self, _i):
         self.cfg.data["language"] = self.language.currentData()
@@ -185,5 +207,6 @@ class AppearancePanel(QWidget):
     def revert(self):
         self.cfg.data["theme"], self.cfg.data["chat"] = dict(self.before[0]), dict(self.before[1])
         self.decorations.setCurrentIndex(self.decorations.findData(self.decorations_before))
+        self.amount.setValue(self.amount_before)
         if self.preview:
             self.preview(self.cfg.data["theme"])

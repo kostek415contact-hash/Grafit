@@ -311,6 +311,7 @@ a { color: #9db6d0; }
 a.title { color: #e4e4e4; text-decoration: none; font-weight: 600; }
 a.head { color: #9a9a9a; text-decoration: none; }
 a.step { color: #d0d0d0; text-decoration: none; }
+a.path { color: #9db6d0; }                      /* a file name in the text: visibly a link */
 pre.code { background-color: #111111; color: #d8d8d8; padding: 8px; font-family: monospace; margin-top: 2px; }
 code { background-color: #111111; color: #9db6d0; font-family: monospace; }
 """

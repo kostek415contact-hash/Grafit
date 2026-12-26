@@ -11,6 +11,7 @@ NAME = re.compile(r"(?<![\w/@.:-])@?((?:[\w.\-]+/)*[\w.\-]*\w\.[A-Za-z][A-Za-z0-
 TAG = re.compile(r"(<[^>]*>)")
 KEEP = 15                                   # seconds the list of names is trusted
 _names = {}                                 # project root -> (when, {file name: path, or "" when ambiguous})
+_made = {}                                  # (project root, html) -> (when, html with links); the chat is redrawn often
 
 
 def _by_name(project: Project, name: str) -> str:
@@ -35,9 +36,9 @@ def find(project: Project, name: str) -> str:
     return "" if "/" in name else _by_name(project, name)
 
 
-def link(rel: str, shown: str, line: str = "") -> str:
+def link(rel: str, shown: str, line: str = "", css: str = "step") -> str:
     """`shown` is already HTML."""
-    return '<a class="step" href="file:%s:%s">%s</a>' % (quote(rel), line or "", shown)
+    return '<a class="%s" href="file:%s:%s">%s</a>' % (css, quote(rel), line or "", shown)
 
 
 def target(url: str):
@@ -50,6 +51,10 @@ def linkify(project: Project, markup: str) -> str:
     """Turns names of existing files into links; code blocks and links stay as they are."""
     if not project:
         return markup
+    key = (str(project.root), markup)
+    when, done = _made.get(key, (0, ""))
+    if time.monotonic() - when <= KEEP:
+        return done
     out, skip = [], 0
     for part in TAG.split(markup):
         if part.startswith("<"):
@@ -60,7 +65,10 @@ def linkify(project: Project, markup: str) -> str:
         elif not skip:
             def made(m):
                 rel = find(project, html.unescape(m.group(1)))
-                return link(rel, m.group(0), m.group(2)) if rel else m.group(0)
+                return link(rel, m.group(0), m.group(2), "path") if rel else m.group(0)
             part = NAME.sub(made, part)
         out.append(part)
-    return "".join(out)
+    if len(_made) > 600:
+        _made.clear()
+    _made[key] = (time.monotonic(), "".join(out))
+    return _made[key][1]

@@ -106,7 +106,7 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 - `pcb/boardmesh.py` – the board as a 3D model (KiCad Python)
 - `pcb/freeroute.py` – routing again with Freerouting (KiCad Python)
 - `pcb/board.py` – builds the board with KiCad's Python
-- `pcb/boardlib/` – placement (`placing`), tracks (`router`), geometry, sizes (`rules`)
+- `pcb/boardlib/` – placement (`placing`), tracks (`router`), geometry (`geometry`), sizes (`rules`)
 - `pcb/drawings.py` – SVG pictures of board and schematic, ERC and DRC after a board
 - `pcb/check.py` – ERC and DRC
 - `pcb/symbols.py` – pinouts from KiCad and wiring check
@@ -171,7 +171,7 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 - `festive.py` – holiday animations over the window
 - `festive_art.py` – their drawings
 - `meshview.py` – the rotatable 3D view
-- `autotests/` – the automatic tests: `app_cases`, `model_cases`, `pcb_cases`
+- `autotests/` – the automatic tests: `app_cases`, `editor_cases`, `model_cases`, `pcb_cases`
 - `modelpage.py` – sliders and memory summary
 - `modelpanel.py` – model picker under the chat box
 - `hubparts.py` – shared card parts

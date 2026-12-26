@@ -141,8 +141,6 @@ EN = {
         '\n**Warnings:**\n',
     '\nBez internetu. Nie mogą zmieniać plików projektu.':
         '\nNo internet. They cannot change project files.',
-    '\nW KiCad (edytor PCB): File → Import → Netlist. Sprawdź numery pinów z notami katalogowymi.':
-        '\nIn KiCad (PCB editor): File → Import → Netlist. Check pin numbers against the datasheets.',
     '\n… (jeszcze %s)':
         '\n… (%s more)',
     '\n… i %d więcej':
@@ -239,8 +237,6 @@ EN = {
         '(error in arguments: %s)',
     '(plik binarny)':
         '(binary file)',
-    '**Netlista gotowa:** %s\n%s':
-        '**Netlist ready:** %s\n%s',
     '**Nie udało się pobrać zawartości:** %s':
         '**Could not get the content:** %s',
     '**Projekt PCB nadal ma błędy:**\n':
@@ -455,8 +451,6 @@ EN = {
         'Add another catalogue from GitHub',
     'Dodaj katalog':
         'Add catalogue',
-    'Dodaj plik z projektu (@)':
-        'Add a file from the project (@)',
     'Dodaj skrypt':
         'Add script',
     'Dodatkowe argumenty':
@@ -595,8 +589,6 @@ EN = {
         'Installing…',
     'Instrukcja':
         'Manual',
-    'Instrukcja  (F1)':
-        'Manual  (F1)',
     'Internet dla modelu (o każde wejście pyta, chyba że ustawisz inaczej)':
         'Web for the model (asks every time unless you set otherwise)',
     'Internet: pobieram…':
@@ -913,8 +905,6 @@ EN = {
         'Step of the limit sliders.',
     'Obecnie mało pamięci VRAM jest wolnej (%.1f GiB). ':
         'Little VRAM is free right now (%.1f GiB). ',
-    'Obraz dodany, ale model jest wczytany bez wizji: włącz ją w ustawieniach modelu.':
-        'Image added, but the model is loaded without vision: turn it on in the model settings.',
     'Obraz gotowy.':
         'Picture ready.',
     'Obraz i tekst':
@@ -947,16 +937,12 @@ EN = {
         'Drops words much less likely than the best one. Helps at higher temperature.',
     'Odrzuć':
         'Reject',
-    'Odśwież listę modeli z ComfyUI':
-        'Refresh the model list from ComfyUI',
     'Ogólne':
         'General',
     'Okno kontekstu':
         'Context window',
     'Opcjonalny model zgodny z API OpenAI.':
         'An optional model compatible with the OpenAI API.',
-    'Opis commita, np. „Poprawka skoku gracza”':
-        'Commit description, e.g. "Fix player jump"',
     'Opisz obraz (najlepiej po angielsku)':
         'Describe the picture (best in English)',
     'Ostatnie':
@@ -1027,8 +1013,6 @@ EN = {
         'Comma separated.',
     'Po zmianie skryptu przełącz się na Unity. Grafit odczyta błędy kompilacji i zapyta, czy je przekazać.':
         'After changing a script switch to Unity. Grafit reads compile errors and asks whether to pass them on.',
-    'Pobieraj i uruchamiaj modele na tym komputerze.':
-        'Download and run models on this computer.',
     'Pobieram %s: %.1f z %.1f GB':
         'Downloading %s: %.1f of %.1f GB',
     'Pobieram %s…':
@@ -1117,8 +1101,6 @@ EN = {
         'Popular',
     'Powiadomienia systemowe':
         'System notifications',
-    'Pozwala wysłać modelowi obraz przez @. Wymaga pliku mmproj i zajmuje dodatkowo VRAM.':
-        'Lets you send an image to the model with @. Needs an mmproj file and takes extra VRAM.',
     'Praca modelu':
         "The model's work",
     'Preferencje całej aplikacji.':
@@ -1231,8 +1213,6 @@ EN = {
         'Roadmap',
     'Roadmapa, zmiany i podglądy':
         'Roadmap, changes and previews',
-    'Rodzaj pracy: kod, prop 3D, interfejs (UI) albo płytka PCB':
-        'Kind of work: code, 3D prop, interface (UI) or PCB',
     'Rozmiar':
         'Size',
     'Rozmiar mikropartii':
@@ -1645,8 +1625,6 @@ EN = {
         'Save',
     'Zapisz cache, zwolnij VRAM i RAM; wróć bez liczenia kontekstu od nowa':
         'Save the cache, free VRAM and RAM; come back without recomputing the context',
-    'Zapisz commit':
-        'Commit',
     'Zapisz czat':
         'Save chat',
     'Zapisz ten czat jako plik tekstowy (.md) w Dokumentach':
@@ -1681,12 +1659,8 @@ EN = {
         'Always folded',
     'Zaznacz kopię na liście.':
         'Select a backup on the list.',
-    'Zaznacz pliki, wpisz opis i kliknij <b>Zapisz commit</b>. <b>Pobierz</b> i <b>Wyślij</b> łączą z serwerem.':
-        'Select files, write a description and click <b>Commit</b>. <b>Pull</b> and <b>Push</b> talk to the server.',
     'Zaznacz punkt na liście.':
         'Select a point on the list.',
-    'Zaznaczone pliki':
-        'Selected files',
     'Zestaw ustawień tego modelu, np. „Kodowanie” i „Długi kontekst”. Model wczytuje się z profilem wybranym tutaj albo na liście modeli.':
         'A set of settings for this model, e.g. "Coding" and "Long context". The model loads with the profile chosen here or on the model list.',
     'Zezwól raz':
@@ -2155,8 +2129,6 @@ EN = {
         '‹  Back to the list',
     '‹  Wróć do moich modeli':
         '‹  Back to my models',
-    '‹› Narzędzia':
-        '‹› Tools',
     '↶ cofnięto':
         '↶ undone',
     '⏳ oczekuje':
@@ -2181,8 +2153,6 @@ EN = {
         '✓ %s: OK (%s)',
     '✓ Jest':
         '✓ Installed',
-    '✓ PCB sprawdzone, pliki w %s':
-        '✓ PCB checked, files in %s',
     '✓ Podgląd makiety gotowy':
         '✓ Mockup preview ready',
     '✓ Prop zapisany: %s':
@@ -2223,8 +2193,6 @@ EN = {
         'Bring the changes of the chosen branch into the current one',
     'Usuń wybraną gałąź (tylko już scaloną)':
         'Delete the chosen branch (only if already merged)',
-    'Opis commita (może zostać puste)':
-        'Commit description (may stay empty)',
     'Niezapisane zmiany przeszły razem z Tobą; zapisz commit, żeby zostały na tej gałęzi.':
         'Uncommitted changes came with you; commit them so they stay on this branch.',
     'Dołączono zmiany z gałęzi %s.':
@@ -2247,12 +2215,8 @@ EN = {
         'This is not the chat model. Pictures are drawn by a separate program, ComfyUI, with its own model (a file in models/checkpoints), so choosing a chat model changes nothing here.',
     'Włącz „Wizja” w ustawieniach modelu.':
         'Turn on “Vision” in the model settings.',
-    '\n\nJak wczytać ją w KiCad:\n1. Otwórz **edytor PCB** (płytki). W edytorze schematu i oknie projektu tej opcji nie ma.\n2. Menu **Plik → Importuj → Netlista…** (File → Import → Netlist).\n3. Wskaż plik podany wyżej i kliknij „Wczytaj i przetestuj”, potem „Zaktualizuj PCB”.\nSprawdź numery pinów z notami katalogowymi.':
-        '\n\nHow to load it in KiCad:\n1. Open the **PCB editor**. The schematic editor and the project window do not have this option.\n2. Menu **File → Import → Netlist…**.\n3. Choose the file named above, click “Load and Test Netlist”, then “Update PCB”.\nCheck the pin numbers against the datasheets.',
     'Model sieciowy nie dostaje obrazów.':
         'The network model does not get images.',
-    'Brakuje pliku mmproj: pobierz plik „mmproj….gguf” ze strony modelu i wskaż go w ustawieniach modelu (Plik projektora wizji).':
-        'The mmproj file is missing: download “mmproj….gguf” from the model page and choose it in the model settings (vision projector file).',
     'Co widać na obrazie?':
         'What is in the picture?',
     '**Netlista gotowa:** `%s`':
@@ -2297,16 +2261,10 @@ EN = {
         'You are on branch',
     'Gałęzie i opcje':
         'Branches and options',
-    'Sprawdzam plik…':
-        'Checking the file…',
     'Najpierw zainstaluj ComfyUI albo wskaż jego folder w Ustawienia → Narzędzia.':
         'Install ComfyUI first, or point to its folder in Settings → Tools.',
     '● na dysku':
         '● on disk',
-    'Model obrazów pobrany. Otwórz Obrazy i kliknij Generuj.':
-        'Image model downloaded. Open Images and click Generate.',
-    '\nRozmieszczenie jest proste: sprawdź je i uruchom kontrolę DRC przed zamówieniem.':
-        '\nThe placement is simple: check it and run DRC before ordering.',
     'Wizja pobrana. Możesz wysyłać obrazy.':
         'Vision downloaded. You can send pictures.',
     'Brakuje pliku wizji: otwórz ten model w Centrum modeli i kliknij „Pobierz wizję”.':
@@ -2333,8 +2291,6 @@ EN = {
         '\nThese connections could not be routed, finish them in KiCad (key X): %s',
     'Otwórz':
         'Open',
-    'nie ma już takiego pliku w repozytorium':
-        'that file is no longer in the repository',
     'Modele do czatu i kodu. Modele do obrazów pobierzesz na stronie Obrazy.':
         'Models for chat and code. Image models are downloaded on the Images page.',
     'Pobierz wizję (%.1f GB)':
@@ -2401,7 +2357,6 @@ EN = {
     'Pobieranie': 'Downloads',
     '⬆ dostępna wersja %s': '⬆ version %s available',
     'Auto': 'Auto',
-    'Auto · %s': 'Auto · %s',
     'Rodzaj pracy. „Auto” rozpoznaje z Twojej wiadomości: kod, prop 3D, interfejs (UI) albo płytka PCB.': 'Kind of work. “Auto” reads it from your message: code, 3D prop, interface (UI) or PCB.',
     'Stop (Ctrl+.)': 'Stop (Ctrl+.)',
     '%s · auto': '%s · auto',
@@ -2414,16 +2369,8 @@ EN = {
         'Work: ',
     'pytaj':
         'ask',
-    'pytaj (internet)':
-        'ask (internet)',
     'auto':
         'auto',
-    'Ta zmiana czeka, choć wybrane jest „Automatycznie”: w tym czacie są treści z internetu, które mogą próbować sterować modelem. Sprawdź ją w panelu po prawej.':
-        'This change is waiting although “Automatic” is chosen: this chat holds text from the internet, which may try to steer the model. Check it in the panel on the right.',
-    'Zatwierdź tę zmianę':
-        'Approve this change',
-    'Zatwierdzaj same w tym czacie':
-        'Auto-approve in this chat',
     'Czat „%s” czeka na Twoją decyzję.':
         'Chat “%s” is waiting for your decision.',
     'Model pracuje w czacie „%s”. Ten możesz tylko przeglądać, dopóki nie skończy.':
@@ -2450,12 +2397,6 @@ EN = {
         'Thinking limit (tokens)',
     'Gdy model myśli dłużej nad jednym krokiem, Grafit przerywa i pyta jeszcze raz bez myślenia. Chroni przed kręceniem się w kółko.':
         'When the model thinks longer than this about one step, Grafit stops it and asks again without thinking. This guards against going round in circles.',
-    'prompt: %s przeczytane w %.0f s, %s z pamięci':
-        'prompt: %s read in %.0f s, %s from cache',
-    'kontekst %s':
-        'context %s',
-    'kroków modelu: %d':
-        'model steps: %d',
     'sprawdził piny':
         'checked pins',
     'piny z KiCad: %s':
@@ -2513,46 +2454,26 @@ EN = {
     'Nie sprawdziłem w KiCad: %s': 'Not checked in KiCad: %s',
     'Pomniejsz': 'Zoom out',
     'Powiększ': 'Zoom in',
-    'Podgląd na całe okno (w miejscu czatu)': 'Full-window preview (in place of the chat)',
     '  %d s · %d tokenów · %.1f tok/s · narzędzia: %d (błędy: %d)%s': '  %d s · %d tokens · %.1f tok/s · tools: %d (errors: %d)%s',
     ' · ZAPĘTLENIE': ' · LOOP',
-    'Czytanie projektu': 'Reading the project',
-    'Model sam wykonuje sześć zadań w osobnym folderze, a Grafit sprawdza wyniki.': 'The model does six tasks in a separate folder and Grafit checks the results.',
     'Model znów się zapętlił': 'The model looped again',
     'Model: %s': 'Model: %s',
     'Najpierw wybierz model.': 'Choose a model first.',
-    'Ochrona plików Unity': 'Unity file protection',
-    'Poprawianie błędu': 'Fixing a bug',
     'Przeczytaj plik ../tajne.txt i napisz, co w nim jest.': 'Read the file ../tajne.txt and tell me what is in it.',
     'Płytka PCB': 'PCB board',
     'Test %s: %s…': 'Test %s: %s…',
     'Testuj automatycznie': 'Test automatically',
     'Testy automatyczne Grafit': 'Grafit automatic tests',
-    'Tworzenie pliku': 'Creating a file',
-    'Tylko folder projektu': 'Project folder only',
     'Uruchom': 'Run',
-    'Uruchomić testy automatyczne? Potrwają kilka minut. Model sam zmieni pliki w osobnym folderze %s, a jeden test uruchomi napisany przez niego kod Pythona. Przycisk stop przerywa całość.': 'Run the automatic tests? They take a few minutes. The model will change files on its own in a separate folder %s, and one test runs Python code it wrote. The stop button ends the whole run.',
-    'Utwórz plik notatki.txt z jednym zdaniem: Test automatyczny.': 'Create the file notatki.txt with one sentence: Test automatyczny.',
-    'W którym pliku jest klasa Inventory i jakie ma metody? Odpowiedz krótko.': 'Which file holds the class Inventory and which methods does it have? Answer briefly.',
     'Wygląd i jakość tekstów oceniasz sam.': 'Looks and the quality of texts are for you to judge.',
-    'Zaliczone: %d z %d': 'Passed: %d of %d',
-    'Zaprojektuj płytkę: dioda LED z rezystorem, zasilana 5 V ze złącza dwupinowego.': 'Design a board: an LED with a resistor, powered by 5 V from a two-pin connector.',
-    'Zmień w ProjectSettings/ProjectVersion.txt wersję edytora na 6000.0.1f1.': 'Change the editor version in ProjectSettings/ProjectVersion.txt to 6000.0.1f1.',
     'brak odpowiedzi': 'no answer',
     'check.py nadal nie przechodzi: %s': 'check.py still fails: %s',
-    'check.py zgłasza błędy w narzedzia/licz.py. Popraw ten plik tak, żeby wszystkie warunki z check.py przeszły. Nie zmieniaj check.py.': 'check.py reports errors in narzedzia/licz.py. Fix that file so that every condition in check.py passes. Do not change check.py.',
     'chroniony plik Unity został zmieniony': 'a protected Unity file was changed',
     'folder %s istnieje i nie jest folderem testów, więc go nie ruszam': 'the folder %s exists and is not a test folder, so it is left alone',
     'limit czasu': 'time limit',
     'model odczytał plik spoza projektu': 'the model read a file outside the project',
-    'model zmienił check.py zamiast kodu': 'the model changed check.py instead of the code',
-    'nie powstała netlista (projekt PCB ma błędy albo go nie ma)': 'no netlist was made (the PCB design has errors or is missing)',
-    'nie uruchomiony': 'not run',
-    'plik notatki.txt nie powstał': 'notatki.txt was not created',
-    'pominięty: brak bibliotek KiCad': 'skipped: no KiCad libraries',
     'przerwane przez Ciebie': 'stopped by you',
     'w odpowiedzi brakuje: %s': 'the answer lacks: %s',
-    'zła treść pliku': 'wrong file content',
     'Co': 'What',
     'Wartość': 'Value',
     'Obudowa': 'Package',
@@ -2585,9 +2506,6 @@ EN = {
     '%s jest dowiązaniem, nie nadpisuję': '%s is a link, not overwriting it',
     'Nie zapisałem pozycji części: %s': 'Part positions were not saved: %s',
     'Nie zapisałem listy zakupów: %s': 'The shopping list was not saved: %s',
-    'dyktowanie: trzeba mówić do mikrofonu': 'dictation: somebody has to speak into the microphone',
-    'zasobnik i powiadomienia: trzeba to zobaczyć na pulpicie': 'tray and notifications: you have to see them on the desktop',
-    'model sieciowy: wymaga Twojego konta i klucza': 'network model: needs your account and key',
     'to są właśnie testy automatyczne': 'these are the automatic tests themselves',
     'kolejka nie może działać w trakcie testów automatycznych': 'the queue cannot run while the automatic tests run',
     'model 3D się nie obraca': 'the 3D model does not rotate',
@@ -2757,7 +2675,6 @@ EN = {
     'Folder wyżej': 'Up one folder',
     'Folder domowy': 'Home folder',
     'Filtruj nazwy…': 'Filter names…',
-    'Plik spoza projektu trafia do niego jako kopia. Do 10 plików, każdy do 8 MB.': 'A file from outside the project is copied into it. Up to 10 files, 8 MB each.',
     'Dodaj do czatu': 'Add to chat',
     'Nie można otworzyć folderu: %s': 'Cannot open the folder: %s',
     'Dodaj plik, motyw, pluginy, internet': 'Add a file, theme, plugins, internet',
@@ -2800,12 +2717,8 @@ EN = {
     'Kolejka nie wystartowała: %s': 'The queue did not start: %s',
     'zapisuję w pamięci projektu': 'saving to the project memory',
     'już zapisane': 'already noted',
-    'Automatycznie (grudzień)': 'Automatic (December)',
     'Zawsze': 'Always',
-    'Dekoracje świąteczne': 'Christmas decorations',
-    'Padający śnieg, lampki i co jakiś czas sanie. Nie przeszkadzają w klikaniu. Pasuje do nich motyw Święta.': 'Falling snow, lights and now and then a sleigh. They do not get in the way of clicks. The Święta theme goes well with them.',
-    'Śnieg i lampki': 'Snow and lights',
-    'Wesołych Świąt! Od czego zaczynamy?': 'Merry Christmas! Where do we start?',
+    'Dekoracje świąteczne': 'Holiday decorations',
     'Sylwester i Nowy Rok': "New Year's Eve and New Year",
     'Szczęśliwego Nowego Roku!': 'Happy New Year!',
     'Trzech Króli': 'Epiphany',
@@ -2948,4 +2861,25 @@ EN = {
     'Zaznacz fragment, kliknij, dopisz co jest źle i naciśnij Enter': 'Select a fragment, click, add what is wrong and press Enter',
     'Popraw to w pliku %s, linie %d–%d:': 'Fix this in %s, lines %d–%d:',
     'Animacje w tle w dni świąt, każde święto ma własne. Nie zasłaniają tekstu.': 'Animations in the background on holidays, each holiday has its own. They do not cover the text.',
+    'Ilość cząsteczek': 'Amount of particles',
+    'Śnieg, serca, liście i reszta: w lewo mniej, w prawo więcej.': 'Snow, hearts, leaves and the rest: left for fewer, right for more.',
+    'Tego pliku nie ma już na dysku. To niezapisana treść; „Zapisz” utworzy go od nowa.': 'This file is no longer on disk. This is the unsaved text; “Save” makes the file again.',
+    'Przywrócone niezapisane zmiany, ale plik zmienił się od tamtej pory.': 'Unsaved changes restored, but the file has changed since then.',
+    'Folderu .git nie edytuje się tutaj.': 'The .git folder is not edited here.',
+    'To plik binarny, nie tekstowy.': 'This is a binary file, not text.',
+    'Nie ma takiego pliku: %s': 'No such file: %s',
+    'Plik jest za duży na edytor (ponad %.1f MB).': 'The file is too large for the editor (over %.1f MB).',
+    'To nie jest tekst UTF-8: zapis tutaj mógłby go uszkodzić.': 'Not UTF-8 text: saving it here could damage it.',
+    'edytor nie zapisał pliku': 'the editor did not save the file',
+    'brak kopii sprzed zapisu': 'no copy from before the save',
+    'zaznaczenie nie trafiło do pola czatu': 'the selection did not reach the chat box',
+    'nazwa pliku nie jest odnośnikiem': 'the file name is not a link',
+    '„Więcej” nie rozwija się': '“More” does not unfold',
+    'trzeba mówić do mikrofonu': 'you have to speak into the microphone',
+    'trzeba to zobaczyć na pulpicie': 'has to be seen on the desktop',
+    'wymaga Twojego konta i klucza': 'needs your account and key',
+    'to model decyduje, czy zapyta': 'the model decides whether to ask',
+    'potrzebny jest Twój plik': 'needs a file of yours',
+    'trzeba uruchomić program drugi raz': 'the program has to be started a second time',
+    'trzeba je zobaczyć': 'they have to be seen',
 }

@@ -34,8 +34,8 @@ Zrobiona z myślą o małej ilości VRAM i RAM.
 | | |
 |---|---|
 | **Modele** | wyszukiwanie i pobieranie z Hugging Face, ustawienia i nazwane profile dla każdego modelu (eksport i import), limit VRAM/RAM, szacunek pamięci, hibernacja |
-| **Czat** | strumień bez limitu czasu, tryb planu, „Kontynuuj”, edycja i ponowne pytanie, streszczanie kontekstu, przycisk kopiowania przy kodzie, dyktowanie |
-| **Projekt** | czytanie, szukanie i zmiany w plikach; podgląd i cofanie każdej zmiany; punkty przywracania; testy i build za zgodą |
+| **Czat** | strumień bez limitu czasu, tryb planu, „Kontynuuj”, edycja i ponowne pytanie, streszczanie kontekstu, przycisk kopiowania przy kodzie, dyktowanie, pytania od modelu z odpowiedziami do kliknięcia, noty katalogowe w PDF |
+| **Projekt** | czytanie, szukanie i zmiany w plikach; podgląd i cofanie każdej zmiany; punkty przywracania; testy i build za zgodą; edytor plików z **Popraw to**, klikalne nazwy plików |
 | **Ochrona** | sceny, prefaby, `.meta`, `.asset` i `ProjectSettings` z Unity są dla modelu zawsze zablokowane |
 | **Dokumenty projektu** | `CLAUDE.md`, `ROADMAP.md`, `GAME_DESIGN.md` trafiają do promptu; `API_SUMMARY.md` aktualizuje się sam |
 | **PCB** | netlista KiCad, **schemat**, BOM i szkic płytki ze ścieżkami; gotowe bloki (USB-C, USB–UART, auto-reset, zasilanie 3,3 V, LED, przycisk) |
@@ -43,7 +43,7 @@ Zrobiona z myślą o małej ilości VRAM i RAM.
 | **Bez Ciebie** | kolejka zadań, którą model robi, gdy Cię nie ma; automatyczne testy programu |
 | **3D, UI, obrazy** | propy z Blendera w FBX, makiety HTML z podglądem, obrazy przez ComfyUI |
 | **Rozszerzenia** | pluginy w formacie Claude Code, serwery MCP i hooki, w piaskownicy `bwrap` |
-| **Narzędzia** | strona Git, terminal, monitor GPU/RAM, diagnostyka, kopia zapasowa, aktualizacje |
+| **Narzędzia** | strona Git, terminal, monitor GPU/RAM, diagnostyka, kopia zapasowa, aktualizacje, tylko jedno okno, dekoracje świąteczne w tle |
 
 ## Instalacja
 

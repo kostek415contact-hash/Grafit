@@ -1,5 +1,12 @@
 # Zmiany w Grafit
 
+## 0.29.0
+- **Ilość cząsteczek** w Ustawieniach → Wygląd: od 25% do 300%
+- Edytor: szkic nie ginie, gdy plik usunięto albo zmieniono; zapis zmienionego pliku najpierw pyta
+- Poprawione: przełączniki ucięte po zmianie wielkości liter, gwiazdki `**` na stronie „Co nowego”, komunikaty edytora po angielsku
+- Nazwy plików w tekście odpowiedzi wyglądają jak odnośniki
+- Plan testów: nowe punkty T61–T68; nowy zrzut ekranu i opis w README
+
 ## 0.28.0
 - Dekoracje świąteczne są **w tle**, pod tekstem; śniegu jest dużo mniej (poprawiony błąd, przez który płatki zostawały na ekranie)
 - W Ustawieniach dekoracje mają tylko **Automatycznie** i **Wyłączone**

@@ -385,3 +385,41 @@ Ma być: model obraca się i powiększa. Dla starego FBX najpierw kliknij „Prz
 1. Wczytaj model i otwórz projekt. W „Kolejka zadań” dodaj dwa zadania i kliknij „Uruchom kolejkę”.
 2. Odejdź od komputera.
 Ma być: dwa osobne czaty i raport. Pliki chronione bez zmian.
+
+## Nowości 0.27–0.29
+
+### T61 Pytanie od modelu
+1. Wczytaj model i wyślij prompt.
+```
+Zanim cokolwiek zrobisz, zapytaj mnie narzędziem ask_user, którą wartość życia ma mieć gracz: 50 czy 100. Potem tylko odpowiedz, co wybrałem.
+```
+Ma być: nad polem czatu pytanie z przyciskami i „Zdecyduj sam”. Po kliknięciu model odpowiada dalej.
+
+### T62 PDF w czacie
+1. Skopiuj do projektu notę katalogową w PDF i dodaj ją przez **+**. Zapytaj o coś, co jest w środku.
+Ma być: model czyta tekst z PDF i podaje właściwą wartość.
+
+### T63 Edytor plików
+1. „Pliki” w pasku bocznym → wybierz plik, zmień coś, Ctrl+S.
+2. Zmień coś bez zapisywania, zamknij stronę i otwórz plik jeszcze raz.
+Ma być: zapis działa, niezapisany tekst wraca, plik z kropką ●.
+
+### T64 Popraw to
+1. W edytorze zaznacz kilka linii i kliknij „Popraw to”.
+Ma być: w polu czatu nazwa pliku, numery linii i zaznaczony kod.
+
+### T65 Nazwy plików w czacie
+1. Po odpowiedzi, w której jest nazwa pliku, kliknij ją.
+Ma być: otwiera się edytor z tym plikiem.
+
+### T66 Jedno okno
+1. Przy otwartym Graficie uruchom go drugi raz z menu.
+Ma być: nie ma drugiego okna; pokazuje się pierwsze (na Waylandzie może tylko podświetlić się na pasku).
+
+### T67 Dekoracje i ilość cząsteczek
+1. Ustawienia → Wygląd: przesuń „Ilość cząsteczek” w lewo i w prawo, potem wybierz „Wyłączone”.
+Ma być: w dni świąt animacje są w tle, nie na tekście, a ich liczba się zmienia.
+
+### T68 Pasek boczny
+1. Kliknij „Więcej” w pasku bocznym, potem jeszcze raz.
+Ma być: lista rozwija się i zwija, a po ponownym uruchomieniu pamięta stan.

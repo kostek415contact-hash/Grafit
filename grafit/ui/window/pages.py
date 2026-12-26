@@ -130,6 +130,8 @@ class Pages(Component):
     def open_preview(self, path: str = ""):
         self.show_page(tr("Podgląd"), PreviewPage(self.app, path if isinstance(path, str) else ""))
     def open_editor(self, rel: str = "", line: int = 0):
+        if isinstance(self.page_widget, EditorPage):
+            self.page_widget.stop()              # its last typing must be on disk before the new one reads it
         page = EditorPage(self.app, rel if isinstance(rel, str) else "")
         self.show_page(tr("Pliki"), page)
         page.go_to(line)

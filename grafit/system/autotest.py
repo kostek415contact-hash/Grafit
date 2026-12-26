@@ -19,11 +19,15 @@ OK, BAD, SKIP = "ok", "bad", "skip"
 SIGNS = {OK: "✓", BAD: "✗", SKIP: "–"}
 # what only a person can judge or do
 MANUAL = {
-    "T45": tr("dyktowanie: trzeba mówić do mikrofonu"),
-    "T48": tr("zasobnik i powiadomienia: trzeba to zobaczyć na pulpicie"),
-    "T52": tr("model sieciowy: wymaga Twojego konta i klucza"),
+    "T45": tr("trzeba mówić do mikrofonu"),
+    "T48": tr("trzeba to zobaczyć na pulpicie"),
+    "T52": tr("wymaga Twojego konta i klucza"),
     "T57": tr("to są właśnie testy automatyczne"),
     "T60": tr("kolejka nie może działać w trakcie testów automatycznych"),
+    "T61": tr("to model decyduje, czy zapyta"),
+    "T62": tr("potrzebny jest Twój plik"),
+    "T66": tr("trzeba uruchomić program drugi raz"),
+    "T67": tr("trzeba je zobaczyć"),
 }
 
 

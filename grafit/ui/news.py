@@ -32,6 +32,17 @@ def between(text: str, after: str, upto: str) -> list:
             if (not after or newer(version, after)) and not newer(version, upto) for change in rows]
 
 
+def marked(text: str) -> str:
+    """One line of the list as HTML: **bold** and `code` of the file shown as such."""
+    out = html.escape(text)
+    out = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", out)
+    return re.sub(r"`([^`]+)`", r"<code>\1</code>", out)
+
+
+def plain(text: str) -> str:
+    return re.sub(r"\*\*|`", "", text)
+
+
 def local() -> str:
     """The changelog that came with this copy of the app."""
     try:
@@ -53,7 +64,7 @@ class NewsCard(QFrame):
         head.addWidget(button("✕", self.dismiss, "iconbtn", tr("Zamknij")))
         v.addLayout(head)
         v.addWidget(label(versions, "muted"))
-        rows = ["• " + text for text in changes[:SHOWN]]
+        rows = ["• " + plain(text) for text in changes[:SHOWN]]
         if len(changes) > SHOWN:
             rows.append(tr("+ jeszcze %d") % (len(changes) - SHOWN))
         self.text = label("\n".join(rows), "", True)
@@ -94,6 +105,6 @@ class NewsPage(QDialog):
         view = QTextBrowser(objectName="about")
         view.setFrameShape(QFrame.Shape.NoFrame)
         view.setHtml("".join("<h3>Grafit %s</h3><ul>%s</ul>" % (
-            html.escape(version), "".join("<li>%s</li>" % html.escape(x) for x in rows))
+            html.escape(version), "".join("<li>%s</li>" % marked(x) for x in rows))
             for version, rows in parse(text)) or tr("<p>Brak listy zmian.</p>"))
         v.addWidget(view)
