@@ -16,7 +16,7 @@ class TestingPage(QDialog):
         v.setContentsMargins(0, 0, 0, 0)
 
         self.btn_auto = button(tr("Testuj automatycznie"), lambda _=False: self.win.autotest.ask_to_start(), "primary",
-                               tr("Model sam wykonuje sześć zadań w osobnym folderze, a Grafit sprawdza wyniki."))
+                               tr("Grafit sam przechodzi listę testów w osobnym folderze i zapisuje raport."))
         first = QHBoxLayout()
         first.addWidget(self.btn_auto)
         first.addStretch(1)

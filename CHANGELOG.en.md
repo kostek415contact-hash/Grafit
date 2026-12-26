@@ -1,5 +1,12 @@
 # Grafit changes
 
+## 0.23.0
+- New **Preview** view inside the window: boards, schematics, 3D models and pictures
+- Own rotatable 3D model view (OBJ, STL; FBX through Blender)
+- PCB: **Production files** – Gerbers in a zip, part positions and a shopping list
+- **Task queue**: the model works on tasks while you are away and leaves a report
+- Automatic tests cover nearly the whole list (by hand: dictation, tray, network model, queue)
+
 ## 0.22.0
 - Automatic tests with the real model: **Settings → Tests → Test automatically** (six tasks, checked results, a report)
 - PCB: preview of board and schematic on the **Previews** tab, with zoom and drag

@@ -14,7 +14,8 @@ from . import theme
 from ..core.i18n import tr
 from .window import (
     Layout, Switches, Serving, Pages, Imaging, Models, Composer, Chats, Projects, Answers, Agent, Plugins,
-    Outside, Changes, Offers, Boards, AutoTest, View)
+    Outside, Changes, Offers, Boards, AutoTest, View,
+    Driver, TaskRunner)
 
 
 class MainWindow(QMainWindow):
@@ -45,7 +46,9 @@ class MainWindow(QMainWindow):
         self.offers = Offers(self)
         self.boards = Boards(self)
         self.view = View(self)
+        self.driver = Driver(self)
         self.autotest = AutoTest(self)
+        self.taskrunner = TaskRunner(self)
         self.downloads.watchers.append(self.pages._downloads_badge)
         self.server.state_changed.connect(self.serving.on_state)
         theme.use(cfg.data.get("theme"))
@@ -95,7 +98,8 @@ class MainWindow(QMainWindow):
             return
         if self.outside.web_worker:
             self.outside.web_worker.wait(3000)
-        self.autotest.timer.stop()
+        self.driver.timer.stop()
+        self.taskrunner._allow_sleep()
         self.agent.loop.cancelled = True
         self.pages.shell.stop()
         download = self.composer.voice_download

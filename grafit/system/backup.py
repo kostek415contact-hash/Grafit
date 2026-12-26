@@ -28,8 +28,8 @@ def _clean(data: dict) -> dict:
     return out
 
 
-def make(cfg, store) -> Path:
-    target = folder()
+def make(cfg, store, where: Path | None = None) -> Path:
+    target = where or folder()
     target.mkdir(parents=True, exist_ok=True)
     path, i = target / time.strftime("grafit-%Y-%m-%d-%H%M.zip"), 1
     while path.exists():

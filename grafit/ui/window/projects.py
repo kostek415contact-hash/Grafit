@@ -41,8 +41,6 @@ class Projects(Component):
             wanted = bool(self.project or self.app.changes.edits)
         covered = self.app.pages.page is not None and not (isinstance(self.app.pages.page, Overlay) and self.app.pages.under is None)
         self.ui.changes.setVisible(not covered and bool(wanted or self.app.agent.awaiting))
-        if self.app.pages.page is not None or self.app.agent.awaiting:
-            self.ui.changes.narrow()                # the chat column has something to show
 
     def show_preview(self, path):
         """Open the right panel on a picture the app has just made."""
@@ -102,6 +100,24 @@ class Projects(Component):
                 self.ui.lbl_stats.setText(tr("Utworzono w projekcie: ") + ", ".join(made))
         self.app.changes._refresh_tasks()
         self.ui.changes.show_tab(sidepanel.ROADMAP)
+        self.app.chats._refresh_projects()
+        self._sync_panel()
+    def close_project(self):
+        """Back to working without a project (after a run that started that way)."""
+        if self.app.switches.busy or not self.project:
+            return
+        self.app.chats._save_now()
+        self.project = self.toolbox = None
+        self.unity_project, self.unity_mark = False, None
+        self.unity_timer.stop()
+        self.ui.btn_project.setText(tr("  Wybierz projekt"))
+        self.ui.btn_project.setToolTip("")
+        self.app.composer._clear_pictures()
+        self.app.offers.forget_answer()
+        self.app.chats.session = self.app.chats.viewing = None
+        self.app.chats._clear_edits()
+        self.app.chats._refresh_sessions()
+        self.app.changes._refresh_tasks()
         self.app.chats._refresh_projects()
         self._sync_panel()
     def _update_summary(self) -> bool:

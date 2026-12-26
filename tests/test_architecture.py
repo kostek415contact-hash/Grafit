@@ -53,7 +53,7 @@ def test_every_name_taken_from_a_module_exists():
     bad = []
     for path in modules():
         parts = path.relative_to(ROOT).with_suffix("").parts
-        if path.name in ("ui_shot.py", "blender_prop.py", "board.py"):
+        if path.name in ("ui_shot.py", "blender_prop.py", "blender_obj.py", "board.py"):
             continue                                           # need WebEngine, Blender or pcbnew
         module = importlib.import_module(".".join(("grafit",) + parts).removesuffix(".__init__"))
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):

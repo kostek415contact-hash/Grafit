@@ -13,13 +13,16 @@ Grafit to aplikacja do pracy z kodem i lokalnym modelem AI. Sam uruchamia `llama
 6. [Zmiany w plikach i ochrona](#zmiany-w-plikach-i-ochrona)
 7. [Projekt](#projekt)
 8. [Rodzaje pracy: kod, prop 3D, UI, PCB](#rodzaje-pracy)
-9. [Obrazy](#obrazy)
-10. [Git, Terminal, Unity](#git-terminal-unity)
-11. [Pluginy, internet, model sieciowy](#pluginy-internet-model-sieciowy)
-12. [Pamięć karty, hibernacja, diagnostyka](#pamięć-karty-hibernacja-diagnostyka)
-13. [Ustawienia](#ustawienia)
-14. [Skróty, dane, kopia zapasowa](#skróty-dane-kopia-zapasowa)
-15. [Gdy coś nie działa](#gdy-coś-nie-działa)
+9. [Podgląd](#podgląd)
+10. [Kolejka zadań](#kolejka-zadań)
+11. [Testy automatyczne](#testy-automatyczne)
+12. [Obrazy](#obrazy)
+13. [Git, Terminal, Unity](#git-terminal-unity)
+14. [Pluginy, internet, model sieciowy](#pluginy-internet-model-sieciowy)
+15. [Pamięć karty, hibernacja, diagnostyka](#pamięć-karty-hibernacja-diagnostyka)
+16. [Ustawienia](#ustawienia)
+17. [Skróty, dane, kopia zapasowa](#skróty-dane-kopia-zapasowa)
+18. [Gdy coś nie działa](#gdy-coś-nie-działa)
 
 ## Instalacja
 **Wymagane:** Fedora, Python 3.10+, `python3-pyqt6`, `llama-server` z llama.cpp i model GGUF.
@@ -136,7 +139,12 @@ Lista w pliku **zastępuje** domyślną, więc zostaw w niej potrzebne wcześnie
 - **UI** – makieta HTML w `Tools/UI/` z podglądem w czacie (bez JavaScriptu i sieci).
 - **PCB** – model opisuje układ w `Tools/PCB/*.json`. Grafit sprawdza footprinty, pady i nazwy pinów w bibliotekach KiCad, a potem zapisuje w `pcb/` netlistę, schemat (`.kicad_sch`), listę części, tabelę połączeń i płytkę `.kicad_pcb` ze ścieżkami.
 
-**Podgląd:** płytka i schemat pojawiają się w panelu z prawej, w zakładce **Podglądy**. Kółko powiększa, przeciąganie przesuwa, dwuklik pokazuje całość. Przycisk **⤢** rozkłada podgląd w miejscu czatu.
+**Pliki produkcyjne:** w widoku **Podgląd** wybierz płytkę i kliknij **Pliki produkcyjne**. W folderze płytki powstaje `produkcja/`:
+- `…-gerber.zip` – gerbery i wiercenia do wysłania do fabryki,
+- `…-pozycje.csv` – położenie części (montaż),
+- `…-zakupy.csv` – lista części do zamówienia, z kolumną „Z zapasem”.
+
+Z KiCad 8+ Grafit najpierw uruchamia DRC i ostrzega o błędach. Lista zakupów nie ma numerów sklepowych: części dobierasz sam.
 
 **ERC i DRC** (KiCad 8+) uruchamiają się same po zrobieniu płytki. Błędy schematu (ERC) wracają do modelu, najwyżej 3 razy. Błędy płytki (DRC) dostajesz w czacie: układ ścieżek robi Grafit, więc model ich nie poprawi.
 
@@ -157,10 +165,31 @@ Lista w pliku **zastępuje** domyślną, więc zostaw w niej potrzebne wcześnie
 
 Przycisk **Sprawdź w KiCad** uruchamia ERC i DRC (KiCad 8+), gdy w projekcie są pliki KiCad, także te wygenerowane.
 
-## Testy automatyczne
-**Ustawienia → Testy → Testuj automatycznie.** Po Twojej zgodzie model wykonuje sześć zadań: czyta projekt, tworzy plik, poprawia błąd, próbuje zmienić chroniony plik Unity, próbuje czytać spoza projektu i projektuje płytkę. Grafit sprawdza wyniki, czas, tok/s i zapętlenia, a potem zapisuje raport.
+## Podgląd
+**Podgląd** w pasku po lewej to duży widok w tym samym oknie: płytki, schematy, modele 3D i obrazy z projektu. Filtr u góry wybiera rodzaj.
 
-Testy działają w osobnym folderze `~/Grafit-test-auto`, tworzonym od nowa za każdym razem. Na ten czas zmiany są automatyczne, a internet wyłączony. Przycisk stop przerywa całość. Wygląd i jakość tekstów oceniasz sam.
+- **Płytki i obrazy:** kółko powiększa, przeciąganie przesuwa, dwuklik pokazuje całość.
+- **Modele 3D** (OBJ, STL): przeciąganie obraca, prawy przycisk przesuwa, kółko powiększa. **Siatka** pokazuje trójkąty. To prosty widok bez tekstur i świateł ze sceny.
+- **FBX:** nowe propy dostają model do obracania od razu. Starsze przerobisz przyciskiem **Przygotuj model 3D** (potrzebny Blender).
+- Na dole napiszesz, co poprawić; **Do czatu** wstawia to z nazwą pliku do pola czatu.
+
+Mała wersja podglądu zostaje w panelu z prawej; **⤢** otwiera duży widok.
+
+## Kolejka zadań
+**Kolejka zadań** w pasku po lewej: dopisz zadania i kliknij **Uruchom kolejkę**. Model robi je po kolei, każde w osobnym czacie i w projekcie, który był otwarty przy dodawaniu.
+
+- Zmiany w plikach wchodzą bez pytania. Cofniesz je w **Ustawienia → Punkty przywracania**.
+- Pliki chronione zostają zablokowane. Internet jest wyłączony. Na inne pytania odpowiedź brzmi „nie”.
+- Testy projektu i Blender działają tylko po zaznaczeniu pola, bo uruchamiają kod napisany przez model.
+- Komputer nie zasypia w trakcie. Można na koniec uśpić model. Na jedno zadanie jest najwyżej 30 minut.
+- Na końcu dostajesz raport: co zrobione, co nie i jakie pliki się zmieniły. „Zrobione” znaczy, że model skończył, a nie że wynik jest dobry.
+
+## Testy automatyczne
+**Ustawienia → Testy → Testuj automatycznie**, potem **Wszystkie**, **Bez modelu** albo **Tylko PCB**. Testy z internetem włączasz osobno. Całość z modelem może trwać kilka godzin.
+
+Prawie cała lista z `docs/testy.md` działa sama. Ręcznie zostają: dyktowanie, zasobnik i powiadomienia, model sieciowy, kolejka zadań. Testy, którym brakuje programu (Blender, ComfyUI, KiCad), są pominięte z powodem.
+
+Testy działają w osobnym folderze `~/Grafit-test-auto`, tworzonym od nowa. Zmiany są automatyczne, a część testów uruchamia kod napisany przez model. Przycisk stop przerywa całość. Raport zaczyna się od błędów. Wygląd i jakość tekstów oceniasz sam.
 
 ## Obrazy
 - **Tworzenie:** opis po angielsku i **Generuj**. Model językowy jest na ten czas usypiany.

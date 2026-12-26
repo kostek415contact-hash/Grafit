@@ -1,5 +1,12 @@
 # Zmiany w Grafit
 
+## 0.23.0
+- Nowy widok **Podgląd** w oknie programu: płytki, schematy, modele 3D i obrazy
+- Własny obracany widok modeli 3D (OBJ, STL; FBX przez Blendera)
+- PCB: **Pliki produkcyjne** – gerbery w zipie, pozycje części i lista zakupów
+- **Kolejka zadań**: model robi zadania, gdy Cię nie ma, i zostawia raport
+- Testy automatyczne obejmują prawie całą listę (ręcznie: dyktowanie, zasobnik, model sieciowy, kolejka)
+
 ## 0.22.0
 - Testy automatyczne z prawdziwym modelem: **Ustawienia → Testy → Testuj automatycznie** (sześć zadań, sprawdzenie wyników, raport)
 - PCB: podgląd płytki i schematu w panelu **Podglądy**, z powiększaniem i przesuwaniem

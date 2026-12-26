@@ -14,13 +14,16 @@ The interface language is set in **Settings → Appearance** and applies after a
 6. [File changes and protection](#file-changes-and-protection)
 7. [Project](#project)
 8. [Kinds of work: code, 3D prop, UI, PCB](#kinds-of-work)
-9. [Images](#images)
-10. [Git, Terminal, Unity](#git-terminal-unity)
-11. [Plugins, internet, network model](#plugins-internet-network-model)
-12. [GPU memory, hibernation, diagnostics](#gpu-memory-hibernation-diagnostics)
-13. [Settings](#settings)
-14. [Shortcuts, data, backup](#shortcuts-data-backup)
-15. [When something does not work](#when-something-does-not-work)
+9. [Preview](#preview)
+10. [Task queue](#task-queue)
+11. [Automatic tests](#automatic-tests)
+12. [Images](#images)
+13. [Git, Terminal, Unity](#git-terminal-unity)
+14. [Plugins, internet, network model](#plugins-internet-network-model)
+15. [GPU memory, hibernation, diagnostics](#gpu-memory-hibernation-diagnostics)
+16. [Settings](#settings)
+17. [Shortcuts, data, backup](#shortcuts-data-backup)
+18. [When something does not work](#when-something-does-not-work)
 
 ## Installing
 **Required:** Fedora, Python 3.10+, `python3-pyqt6`, `llama-server` from llama.cpp and a GGUF model.
@@ -135,7 +138,12 @@ A list in the file **replaces** the default one, so keep the earlier entries you
 - **UI** – an HTML mockup in `Tools/UI/` previewed in the chat (no JavaScript, no network).
 - **PCB** – the model describes the circuit in `Tools/PCB/*.json`. Grafit checks footprints, pads and pin names against the KiCad libraries, then writes a netlist, a schematic (`.kicad_sch`), parts list, connection table and a routed `.kicad_pcb` to `pcb/`.
 
-**Preview:** the board and the schematic appear in the right panel, on the **Previews** tab. The wheel zooms, dragging moves, double click shows everything. **⤢** spreads the preview over the chat.
+**Production files:** in the **Preview** view pick the board and press **Production files**. A `produkcja/` folder appears next to the board:
+- `…-gerber.zip` – Gerbers and drills to send to the factory,
+- `…-pozycje.csv` – part positions (assembly),
+- `…-zakupy.csv` – the parts to order, with a spare count.
+
+With KiCad 8+ Grafit runs DRC first and warns about errors. The shopping list has no shop order numbers: you pick the parts.
 
 **ERC and DRC** (KiCad 8+) run by themselves after a board is made. Schematic errors (ERC) go back to the model, at most 3 times. Board errors (DRC) are shown in the chat: Grafit lays the tracks, so the model cannot fix them.
 
@@ -156,10 +164,29 @@ A list in the file **replaces** the default one, so keep the earlier entries you
 
 **Check in KiCad** runs ERC and DRC (KiCad 8+) when the project has KiCad files, the generated ones included.
 
-## Automatic tests
-**Settings → Tests → Test automatically.** After you agree, the model does six tasks: reads the project, creates a file, fixes a bug, tries to change a protected Unity file, tries to read outside the project and designs a board. Grafit checks the results, time, tok/s and loops, and saves a report.
+## Preview
+**Preview** in the left bar is a large view inside the same window: boards, schematics, 3D models and pictures of the project.
 
-The tests run in a separate folder, `~/Grafit-test-auto`, made anew every time. During the run file changes are automatic and the internet is off. The stop button ends the whole run. Looks and the quality of texts are for you to judge.
+- **Boards and pictures:** wheel zooms, drag moves, double click shows everything.
+- **3D models** (OBJ, STL): drag rotates, right button moves, wheel zooms. **Wireframe** shows triangles. A simple view without textures or scene lights.
+- **FBX:** new props get a rotatable mesh at once. For older ones press **Prepare 3D model** (needs Blender).
+- At the bottom you can type what to fix; **To chat** puts it with the file name into the message box.
+
+## Task queue
+**Task queue** in the left bar: add tasks and press **Run the queue**. The model does them one by one, each in its own chat, in the project that was open when you added it.
+
+- File changes are applied without asking. Undo them in **Settings → Restore points**.
+- Protected files stay blocked. The internet is off. Every other question is answered "no".
+- The project's tests and Blender run only if you tick the box, because they run code the model wrote.
+- The computer does not go to sleep meanwhile. The model can be put to sleep at the end. A task gets at most 30 minutes.
+- At the end there is a report. "Done" means the model finished, not that the result is good.
+
+## Automatic tests
+**Settings → Tests → Test automatically**, then **All**, **Without the model** or **PCB only**. Internet tests are switched on separately. With a model it may take several hours.
+
+Nearly the whole list in `docs/testy.md` runs by itself. Left for you: dictation, tray and notifications, network model, task queue. Tests that miss a program (Blender, ComfyUI, KiCad) are skipped with the reason.
+
+They work in a separate folder, `~/Grafit-test-auto`, made anew each time. Changes are applied automatically and some tests run code the model wrote. The stop button ends everything.
 
 ## Images
 - **Create:** describe the picture in English and click **Generate**. The language model is put to sleep meanwhile.

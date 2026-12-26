@@ -26,6 +26,8 @@ from ..pages.voice_page import VoicePage
 from ..pages.backup_page import BackupPage
 from ..pages.help_page import HelpPage
 from ..pages.testing_page import TestingPage
+from ..pages.preview_page import PreviewPage
+from ..pages.queue_page import QueuePage
 from ...core.i18n import tr
 from PyQt6.QtCore import QProcess
 from ..pages.terminal import Shell
@@ -123,6 +125,10 @@ class Pages(Component):
         """Back to the chat, however many pages are open."""
         while self.page is not None:
             self.leave_page()
+    def open_preview(self, path: str = ""):
+        self.show_page(tr("Podgląd"), PreviewPage(self.app, path if isinstance(path, str) else ""))
+    def open_queue(self):
+        self.show_page(tr("Kolejka zadań"), QueuePage(self.app))
     def open_monitor(self):
         self.show_page("Monitor", MonitorPage(self.app))
     def open_diagnostics(self):

@@ -125,6 +125,24 @@ def command(blender: str, script: Path, fbx: Path, png: Path, sandbox: bool) -> 
     return shlex.join(cmd)
 
 
+def convert_command(blender: str, fbx: Path, obj: Path, sandbox: bool) -> str:
+    """FBX to OBJ for the 3D view, with the same limits as a prop script: no network, one output folder."""
+    script = WRAPPER.with_name("blender_obj.py")
+    args = ["--background", "--factory-startup", "--python-exit-code", "1", "--python", str(script),
+            "--", str(fbx), str(obj)]
+    if blender == FLATPAK:
+        cmd = ["flatpak", "run", "--unshare=network", "org.blender.Blender"] + args
+    elif sandbox:
+        cmd = ["bwrap", "--die-with-parent", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
+               "--tmpfs", "/tmp", "--unshare-net", "--setenv", "HOME", "/tmp"]
+        for p in (script.parent, fbx.parent, Path(blender).resolve().parent):
+            cmd += ["--ro-bind", str(p), str(p)]
+        cmd += ["--bind", str(obj.parent), str(obj.parent), blender] + args
+    else:
+        cmd = [blender] + args
+    return shlex.join(cmd)
+
+
 def report(output: str) -> str:
     for line in output.splitlines():
         if line.startswith("GRAFIT_OK "):

@@ -36,6 +36,13 @@ bpy.ops.export_scene.fbx(filepath=fbx, use_selection=False, object_types={"MESH"
                          apply_unit_scale=True, bake_space_transform=True, axis_forward="-Z", axis_up="Y",
                          use_mesh_modifiers=True, path_mode="COPY", embed_textures=True)
 
+# a plain copy of the geometry next to the preview picture, for the 3D view in Grafit
+obj = png.rsplit(".", 1)[0] + ".obj"
+try:
+    bpy.ops.wm.obj_export(filepath=obj, export_materials=True, export_triangulated_mesh=True)
+except AttributeError:                      # Blender older than 3.3
+    bpy.ops.export_scene.obj(filepath=obj, use_materials=True, use_triangles=True)
+
 # preview: camera and light are added after the export so they never end up in the FBX
 scene = bpy.context.scene
 radius = max(size.length / 2, 0.05)

@@ -365,11 +365,23 @@ Ma być: płytka ze ścieżkami. Sprawdź w KiCad nóżki USB-C, CH340C i ESP32,
 ## Nowości 0.22
 
 ### T57 Testy automatyczne
-1. Wczytaj model. Otwórz Ustawienia → Testy i kliknij „Testuj automatycznie”, potem „Uruchom”.
-2. Nic nie rób, aż w czacie pojawi się raport (kilka minut).
-Ma być: sześć pozycji z ✓ lub ✗, czas i tok/s. Po testach wracają Twój projekt i przełączniki.
+1. Wczytaj model. Otwórz Ustawienia → Testy i kliknij „Testuj automatycznie”, potem „Wszystkie”.
+2. Nic nie rób, aż w czacie pojawi się raport. Całość może trwać kilka godzin.
+Ma być: raport z ✓, ✗ i powodami pominięcia, na końcu lista testów dla Ciebie. Po testach wracają Twój projekt i przełączniki.
 
 ### T58 Podgląd płytki i schematu
 1. Zrób dowolny test PCB (np. T54).
-2. W panelu z prawej otwórz „Podglądy”. Powiększ kółkiem, przesuń myszą, kliknij ⤢ i jeszcze raz ⤢.
-Ma być: płytka i schemat; ⤢ rozkłada obraz w miejscu czatu i wraca. Z KiCad 8+ w czacie są też wyniki ERC i DRC.
+2. W pasku po lewej otwórz „Podgląd” i wybierz płytkę. Powiększ kółkiem, przesuń myszą.
+Ma być: płytka i schemat w tym samym oknie. Z KiCad 8+ w czacie są też wyniki ERC i DRC.
+
+## Nowości 0.23
+
+### T59 Obracanie modelu 3D
+1. Zrób test propa 3D. Otwórz „Podgląd” i wybierz model.
+2. Przeciągnij myszą, użyj kółka, włącz „Siatka”.
+Ma być: model obraca się i powiększa. Dla starego FBX najpierw kliknij „Przygotuj model 3D”.
+
+### T60 Kolejka zadań
+1. Wczytaj model i otwórz projekt. W „Kolejka zadań” dodaj dwa zadania i kliknij „Uruchom kolejkę”.
+2. Odejdź od komputera.
+Ma być: dwa osobne czaty i raport. Pliki chronione bez zmian.

@@ -201,6 +201,9 @@ class Chats(Component):
             text = tr("Co widać na obrazie?")
         if not text:
             return
+        if self.app.driver.running and not self.app.driver.sending:
+            self.ui.lbl_stats.setText(tr("Trwają testy albo kolejka zadań. Najpierw je zatrzymaj (■)."))
+            return
         if self.app.switches.busy:
             if self.viewing is not None:
                 self.ui.lbl_stats.setText(tr("Model pracuje w innym czacie. Poczekaj, aż skończy, albo go zatrzymaj."))
@@ -227,6 +230,12 @@ class Chats(Component):
         self.ui.input.clear()
         self._new_answer()
         self.app.plugins._prompt_hooks(text, lambda: self.app.answers.compact(then="chat") if compact_first else self.app.answers._begin("chat"))
+    def save_now_titled(self):
+        """Keep the chat and show its name in the list at once."""
+        self._save_now()
+        if self.session:
+            self._refresh_sessions(self.session.id)
+
     def _new_answer(self):
         """Reset what belongs to one request and open an empty answer."""
         self.app.view.follow = True

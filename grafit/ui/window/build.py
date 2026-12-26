@@ -235,6 +235,7 @@ class Layout(Component):
         self.btn_undo_task.clicked.connect(self.app.changes.undo_task)
         ch.addWidget(self.btn_undo_task)
         self.changes = SidePanel(self.tasks, edits_page)
+        self.changes.open_large.connect(self.app.pages.open_preview)
         self.changes.setMinimumWidth(280)
         self.changes.setVisible(False)
 
@@ -278,6 +279,8 @@ class Layout(Component):
         s.addWidget(self._nav(tr("Centrum modeli"), "model", self.app.models.open_library))
         s.addWidget(self._nav(tr("Pluginy"), "plugin", self.app.pages.open_plugins))
         s.addWidget(self._nav(tr("Obrazy"), "image", self.app.imaging.open_images))
+        s.addWidget(self._nav(tr("Podgląd"), "eye", self.app.pages.open_preview))
+        s.addWidget(self._nav(tr("Kolejka zadań"), "queue", self.app.pages.open_queue))
         s.addWidget(self._nav("Git", "git", self.app.projects.open_git))
         s.addWidget(self._nav("Terminal", "terminal", self.app.pages.open_terminal))
         s.addWidget(self._nav("Monitor", "chart", self.app.pages.open_monitor))

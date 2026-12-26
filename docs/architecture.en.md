@@ -90,6 +90,9 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 - `workkind.py` – detects code / prop / UI / PCB
 - `props.py` – 3D prop with Blender
 - `blender_prop.py` – runs inside Blender
+- `blender_obj.py` – FBX to OBJ inside Blender
+- `model3d.py` – reads OBJ and STL
+- `catalog.py` – what the project has to show
 - `uimode.py` – UI mockups
 - `ui_shot.py` – renders a mockup in its own process
 - `comfy.py` – ComfyUI connection
@@ -101,6 +104,7 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 - `pcb/drawings.py` – SVG pictures of board and schematic, ERC and DRC after a board
 - `pcb/check.py` – ERC and DRC
 - `pcb/symbols.py` – pinouts from KiCad and wiring check
+- `pcb/production.py` – Gerbers, part positions, shopping list
 
 ### `extensions/` – what is added from outside
 - `plugins.py` – commands, skills, plugin folders
@@ -138,6 +142,7 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 - `testplan.py` – test list from `docs/testy.md`
 - `testproject.py` – throw-away test project
 - `autotest.py` – tasks of the automatic tests, their checks and the report
+- `taskqueue.py` – the task queue on disk and its report
 
 ### `ui/` – everything you see
 - `main_window.py` – start and close of the window, creates the parts in `window/`
@@ -151,6 +156,8 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 - `modelhub.py` – downloaded models as cards
 - `modelcards.py` – model name, card, segmented switch, confirm bar
 - `zoomview.py` – zoomable preview of pictures and SVG
+- `meshview.py` – the rotatable 3D view
+- `autotests/` – the automatic tests: `app_cases`, `model_cases`, `pcb_cases`
 - `modelpage.py` – sliders and memory summary
 - `modelpanel.py` – model picker under the chat box
 - `hubparts.py` – shared card parts
@@ -187,6 +194,8 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 - `restore_page.py` – restore point list
 - `backup_page.py` – backup page
 - `testing_page.py` – test page
+- `preview_page.py` – the Preview view
+- `queue_page.py` – the task queue page
 - `voice_page.py` – dictation page
 - `update_panel.py` – updates in the settings
 
@@ -206,6 +215,8 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 - `actions.py` – tests, props, UI preview
 - `boards.py` – PCB: files, board, previews, ERC and DRC
 - `autotest.py` – running the automatic tests
+- `driver.py` – runs a script without a person (tests and queue)
+- `tasks.py` – running the task queue
 - `component.py` – the base of every part
 - `pages.py` – settings, downloads and help pages
 - `images.py` – picture generation

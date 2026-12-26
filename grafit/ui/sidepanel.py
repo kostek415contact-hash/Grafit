@@ -1,37 +1,20 @@
 """The right-hand panel: roadmap and tasks, file changes, and what the model has produced."""
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QUrl
+from PyQt6.QtCore import Qt, QUrl, pyqtSignal
 from PyQt6.QtGui import QDesktopServices
-from PyQt6.QtWidgets import (QFrame, QHBoxLayout, QListWidget, QListWidgetItem, QPushButton, QSplitter,
+from PyQt6.QtWidgets import (QFrame, QHBoxLayout, QListWidget, QListWidgetItem, QPushButton,
                              QStackedWidget, QTextBrowser, QVBoxLayout, QWidget)
 
-from ..modes import comfy
+from ..modes.catalog import PICTURES, outputs
 from ..core.i18n import tr
 from .zoomview import ZoomView
 
 TABS = (tr("Roadmapa"), tr("Zmiany"), tr("Podglądy"))
 ROADMAP, CHANGES, PREVIEWS = range(3)
-PICTURES = (".png", ".jpg", ".jpeg", ".webp", ".svg")
-
-
-def outputs(root) -> list:
-    """Files the app's special modes produced in a project, newest first."""
-    root = Path(root)
-    found = []
-    for folder, suffixes in ((root / ".grafit" / "previews", PICTURES),
-                             (comfy.output_dir(root), PICTURES),
-                             (root / "Assets" / "Props", (".fbx", ".prefab")),
-                             (root / "props", (".fbx",))):
-        try:
-            if folder.is_dir() and folder.resolve().is_relative_to(root.resolve()):
-                found += [p for p in folder.rglob("*") if p.suffix.lower() in suffixes and p.is_file()]
-        except OSError:
-            continue
-    return sorted(set(found), key=lambda p: p.stat().st_mtime, reverse=True)[:60]
-
-
 class SidePanel(QFrame):
+    open_large = pyqtSignal(str)           # show this file in the preview view
+
     def __init__(self, tasks: QWidget, changes: QWidget):
         super().__init__(objectName="side")
         self.root = None
@@ -76,10 +59,10 @@ class SidePanel(QFrame):
             b.setToolTip(tip)
             b.clicked.connect(slot)
             zoom.addWidget(b)
-        self.btn_wide = QPushButton("⤢", objectName="iconbtn", checkable=True)
-        self.btn_wide.setToolTip(tr("Podgląd na całe okno (w miejscu czatu)"))
-        self.btn_wide.toggled.connect(self.widen)
-        zoom.addWidget(self.btn_wide)
+        self.btn_large = QPushButton("⤢", objectName="iconbtn")
+        self.btn_large.setToolTip(tr("Otwórz w widoku „Podgląd” (duży, z obracaniem 3D)"))
+        self.btn_large.clicked.connect(lambda _=False: self.open_large.emit(self.current_path()))
+        zoom.addWidget(self.btn_large)
         zoom.addStretch(1)
         self.btn_open = QPushButton(tr("Otwórz plik"))
         self.btn_open.clicked.connect(self._open)
@@ -89,28 +72,15 @@ class SidePanel(QFrame):
         self.show_tab(ROADMAP)
 
     def show_tab(self, index: int):
-        if index != PREVIEWS and hasattr(self, "btn_wide"):
-            self.narrow()
         self.stack.setCurrentIndex(index)
         for i, b in enumerate(self.tabs):
             b.setChecked(i == index)
         if index == PREVIEWS:
             self.refresh_files()
 
-    def widen(self, on: bool):
-        """The drawing takes the place of the chat until switched back (or until something else needs the chat)."""
-        split = self.parentWidget()
-        if isinstance(split, QSplitter):
-            chat = split.widget(split.indexOf(self) - 1)
-            chat.setVisible(not on)
-
-    def narrow(self):
-        self.btn_wide.setChecked(False)
-
-    def hideEvent(self, e):
-        super().hideEvent(e)
-        if not e.spontaneous():           # minimising the window does not count
-            self.narrow()
+    def current_path(self) -> str:
+        item = self.files.currentItem()
+        return item.data(Qt.ItemDataRole.UserRole) if item else ""
 
     def show_picture(self, path):
         """Open the previews tab on one file."""

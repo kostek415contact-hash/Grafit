@@ -4,7 +4,7 @@ import shutil
 
 import pytest
 from PyQt6.QtCore import QPointF, Qt
-from PyQt6.QtWidgets import QApplication, QSplitter, QWidget
+from PyQt6.QtWidgets import QApplication, QWidget
 
 from grafit.modes.pcb import check, design as pcb, drawings
 from grafit.ui.sidepanel import SidePanel, outputs
@@ -33,28 +33,19 @@ def test_zoom_keeps_the_point_under_the_mouse(tmp_path):
     assert view.is_empty()
 
 
-def test_panel_lists_drawings_and_widens(tmp_path):
+def test_panel_lists_drawings_and_opens_them_large(tmp_path):
     folder = tmp_path / ".grafit" / "previews"
     folder.mkdir(parents=True)
     (folder / "div-plytka.svg").write_text(SVG)
     assert [p.name for p in outputs(tmp_path)] == ["div-plytka.svg"]
-    split = QSplitter(Qt.Orientation.Horizontal)
     panel = SidePanel(QWidget(), QWidget())
-    split.addWidget(QWidget())
-    split.addWidget(panel)
-    split.resize(1200, 600)
-    split.show()
-    split.setSizes([900, 300])
     panel.set_project(tmp_path)
     panel.show_picture(folder / "div-plytka.svg")
     assert not panel.preview.is_empty()
-    chat = split.widget(0)
-    panel.btn_wide.setChecked(True)
-    APP.processEvents()
-    assert not chat.isVisible() and panel.width() > 1100
-    panel.show_tab(0)                          # leaving the drawings brings the chat back
-    assert chat.isVisible() and not panel.btn_wide.isChecked()
-    split.close()
+    asked = []
+    panel.open_large.connect(asked.append)
+    panel.btn_large.click()
+    assert asked == [str(folder / "div-plytka.svg")]
 
 
 def test_without_kicad_it_says_so(tmp_path):

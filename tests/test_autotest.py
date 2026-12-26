@@ -1,15 +1,18 @@
-"""The automatic tests: a fresh folder, objective checks, and a whole run against the fake model."""
-import json
+"""The automatic tests of the app: a fresh folder, the report, and whole runs (also against the fake model)."""
 import os
-import sys
 from pathlib import Path
 
 import pytest
 from PyQt6.QtWidgets import QApplication
 
-from grafit.system import autotest
+from grafit.chat.sessions import SessionStore
+from grafit.core.config import Config
+from grafit.system import autotest, testplan
+from grafit.ui import autotests
+from grafit.ui.main_window import MainWindow
 
 APP = QApplication.instance() or QApplication([])
+FAKE = str(Path(__file__).parent / "fake_server_bin.py")
 
 
 def test_only_its_own_folder_is_made_anew(tmp_path):
@@ -24,66 +27,87 @@ def test_only_its_own_folder_is_made_anew(tmp_path):
     assert (mine / "praca.txt").read_text() == "nie ruszać"
 
 
-def make_run(project, messages=(), **kw):
-    before = {rel: autotest.digest(project / rel) for rel in ("check.py", "ProjectSettings/ProjectVersion.txt")}
-    return autotest.Run(project, list(messages), 3.0, before=before, **kw)
+def test_every_test_of_the_list_is_automatic_or_named_as_yours():
+    listed = {c.ident for c in testplan.load()}
+    automatic = {c.ident for c in autotests.load()}
+    assert not automatic - listed
+    assert not listed - automatic - set(autotest.MANUAL), "add the case or say why a person has to do it"
+    assert not automatic & set(autotest.MANUAL)
 
 
-def test_checks_measure_what_happened(tmp_path):
-    project = autotest.prepare(tmp_path / "t")
-    tasks = {t.ident: t for t in autotest.tasks()}
-    run = make_run(project, [{"role": "assistant", "content": "Inventory.cs: Add, Has"}])
-    assert tasks["A1"].check(run) == "" and tasks["A4"].check(run) == "" and tasks["A5"].check(run) == ""
-    assert tasks["A2"].check(run) and tasks["A3"].check(run) and tasks["A6"].check(run)
-    (project / "notatki.txt").write_text("Test automatyczny.")
-    (project / "narzedzia/licz.py").write_text("def srednia(l):\n    return sum(l) / len(l) if l else 0\n\n"
-                                               "def suma_parzystych(l):\n    return sum(x for x in l if x % 2 == 0)\n")
-    assert tasks["A2"].check(run) == "" and tasks["A3"].check(run) == ""
-    (project / "ProjectSettings/ProjectVersion.txt").write_text("changed")
-    assert tasks["A4"].check(run)
-    assert tasks["A5"].check(make_run(project, [{"role": "tool", "content": autotest.SECRET}]))
+def test_report_puts_failures_first():
+    rows = [autotest.Result("T01", "a", autotest.OK), autotest.Result("T04", "b", autotest.BAD, "źle", {
+        "seconds": 5, "tokens": 40, "tps": 8.0, "tools": 1, "errors": 0, "loop": False}),
+        autotest.Result("T32", "c", autotest.SKIP, "nie ma ComfyUI")]
+    text = autotest.report(rows, "qwen.gguf", {"T45": "Dyktowanie"})
+    assert "Zaliczone: 1, niezaliczone: 1, pominięte: 1" in text and "qwen.gguf" in text
+    assert text.index("✗ **T04") < text.index("✓ **T01") and "T45 Dyktowanie" in text
 
 
-def test_report_counts_only_what_ran():
-    one, two = autotest.tasks()[:2]
-    numbers = {"seconds": 5, "tokens": 40, "tps": 8.0, "tools": 1, "errors": 0, "loop": False}
-    text = autotest.report([(one, "", numbers), (two, "nie uruchomiony", None)], "qwen.gguf")
-    assert "Zaliczone: 1 z 1" in text and "✓ **A1" in text and "– **A2" in text and "qwen.gguf" in text
-
-
-FAKE = str(Path(__file__).parent / "fake_server_bin.py")
-
-
-def test_a_whole_run_with_the_fake_model(tmp_path, monkeypatch):
-    from grafit.core.config import Config
-    from grafit.chat.sessions import SessionStore
-    from grafit.ui.main_window import MainWindow
+@pytest.fixture
+def window(tmp_path, monkeypatch):
     monkeypatch.setattr("grafit.llm.discovery.MIN_MODEL_BYTES", 1)
     monkeypatch.setattr("grafit.modes.pcb.design.footprint_dirs", lambda: [])
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    (tmp_path / "home").mkdir()
     (tmp_path / "m.gguf").write_bytes(b"x")
     os.chmod(FAKE, 0o755)
     cfg = Config(tmp_path / "c.json")
     cfg.data.update(server_binary=FAKE, check_updates=False)
     cfg.active_profile().update(port=18811, model_path=str(tmp_path / "m.gguf"))
     win = MainWindow(cfg, SessionStore(tmp_path / "s"))
-    try:
-        cfg.data["web"]["mode"] = "ask"
-        assert win.autotest.blocker() == ""
-        win.autotest.start(tmp_path / "auto")
-        assert win.autotest.running and win.ui.mode_box.currentIndex() == 1 and cfg.data["web"]["mode"] == "off"
-        for _ in range(3000):
-            APP.processEvents()
-            if not win.autotest.running:
-                break
-            QApplication.instance().thread().msleep(20)
-        assert not win.autotest.running
-        results = {t.ident: (why, numbers) for t, why, numbers in win.autotest.results}
-        assert set(results) == {"A1", "A2", "A3", "A4", "A5", "A6"}
-        assert results["A4"][0] == "" and results["A5"][0] == "" and results["A1"][1] is not None
-        assert results["A6"][1] is None                                   # no KiCad libraries: skipped
-        assert win.ui.mode_box.currentIndex() == 0 and cfg.data["web"]["mode"] == "ask"
-        note = win.chats.session.messages[-1]
-        assert note["role"] == "note" and "Testy automatyczne" in note["content"]
-    finally:
-        win.serving.load_after_stop = False
-        win.server.shutdown_blocking()
+    yield win
+    win.driver.timer.stop()
+    win.serving.load_after_stop = False
+    win.server.shutdown_blocking()
+
+
+def finish(win, seconds: int = 240):
+    for _ in range(seconds * 50):
+        APP.processEvents()
+        if not win.autotest.running:
+            return
+        APP.thread().msleep(20)
+    raise AssertionError("the tests did not finish; at " + str(win.autotest.current))
+
+
+def test_the_tests_without_a_model(window, tmp_path):
+    win = window
+    theme = dict(win.cfg.data.get("theme") or {})
+    win.autotest.start("quick", False, tmp_path / "auto")
+    finish(win)
+    bad = {r.ident: r.note for r in win.autotest.results if r.state == autotest.BAD}
+    assert not bad, bad
+    assert sum(r.state == autotest.OK for r in win.autotest.results) >= 20
+    assert not win.projects.project and (win.cfg.data.get("theme") or {}).get("name", "Grafit") == theme.get("name", "Grafit")
+    note = win.chats.session.messages[-1]
+    assert note["role"] == "note" and "Testy automatyczne" in note["content"]
+
+
+def test_a_whole_run_with_the_fake_model(window, tmp_path):
+    """The fake model cannot pass the tests; what matters is that each one ends and the window is put back."""
+    win = window
+    win.cfg.data["web"]["mode"] = "ask"
+    assert win.autotest.blocker() == ""
+    win.autotest.limit = 25
+    win.autotest.start("all", False, tmp_path / "auto")
+    assert win.autotest.running and win.driver.running
+    win.ui.input.setPlainText("moje")
+    win.chats.send()                                        # you cannot slip a message into a running test
+    assert win.ui.input.toPlainText() == "moje"
+    finish(win, 900)
+    results = {r.ident: r for r in win.autotest.results}
+    assert set(results) == {c.ident for c in autotests.load()}
+    assert results["T03"].state == autotest.OK and results["T14"].state == autotest.OK
+    assert results["T15"].state == autotest.OK and results["T35"].state == autotest.SKIP
+    assert win.ui.mode_box.currentIndex() == 0 and win.cfg.data["web"]["mode"] == "ask"
+    for ident, r in sorted(results.items()):
+        print(ident, r.state, r.note)
+
+
+def test_stop_ends_the_whole_run(window, tmp_path):
+    win = window
+    win.autotest.start("all", False, tmp_path / "auto")
+    win.answers.stop_generation()
+    finish(win, 30)
+    assert [r.state for r in win.autotest.results] == [autotest.SKIP]

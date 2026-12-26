@@ -16,6 +16,10 @@ SHOWN = 15          # lines of a KiCad report put into the chat
 
 
 class Boards(Component):
+    def __init__(self, app):
+        super().__init__(app)
+        self.pending = 0                 # boards and pictures being made in the background
+
     def build(self, rel, source):
         """Only parses data, so it runs without asking."""
         out = self.app.projects.project.root / "pcb" / source.stem
@@ -62,11 +66,16 @@ class Boards(Component):
 
         def done(result, error):
             if not self.app.chats.session or self.app.chats.session.id != sid:
+                self.pending -= 1
                 return
             if self.app.switches.busy:                                 # not into the middle of an answer
                 QTimer.singleShot(1000, lambda: done(result, error))
                 return
-            then(result, error)
+            try:
+                then(result, error)
+            finally:
+                self.pending -= 1
+        self.pending += 1
         background(self.app, done, work)
 
     def board_ready(self, rel, target, found: dict):

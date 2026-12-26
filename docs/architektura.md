@@ -90,6 +90,9 @@ Czat rysuje `render`: `ChatView.parts()` dzieli rozmowę na starsze wymiany i os
 - `workkind.py` – rozpoznaje kod / prop / UI / PCB
 - `props.py` – prop 3D w Blenderze
 - `blender_prop.py` – skrypt działający w Blenderze
+- `blender_obj.py` – FBX na OBJ w Blenderze
+- `model3d.py` – czyta OBJ i STL
+- `catalog.py` – co projekt ma do pokazania
 - `uimode.py` – makiety UI
 - `ui_shot.py` – zrzut makiety w osobnym procesie
 - `comfy.py` – połączenie z ComfyUI
@@ -101,6 +104,7 @@ Czat rysuje `render`: `ChatView.parts()` dzieli rozmowę na starsze wymiany i os
 - `pcb/drawings.py` – obrazy SVG płytki i schematu, ERC i DRC po zrobieniu płytki
 - `pcb/check.py` – ERC i DRC
 - `pcb/symbols.py` – piny z bibliotek KiCad i kontrola połączeń
+- `pcb/production.py` – gerbery, pozycje części, lista zakupów
 
 ### `extensions/` – to, co z zewnątrz
 - `plugins.py` – komendy, umiejętności, miejsca pluginów
@@ -138,6 +142,7 @@ Czat rysuje `render`: `ChatView.parts()` dzieli rozmowę na starsze wymiany i os
 - `testplan.py` – lista testów z `docs/testy.md`
 - `testproject.py` – projekt testowy
 - `autotest.py` – zadania testów automatycznych, sprawdzenia i raport
+- `taskqueue.py` – kolejka zadań na dysku i jej raport
 
 ### `ui/` – wszystko, co widać
 - `main_window.py` – start i zamknięcie okna, tworzy części z `window/`
@@ -151,6 +156,8 @@ Czat rysuje `render`: `ChatView.parts()` dzieli rozmowę na starsze wymiany i os
 - `modelhub.py` – pobrane modele jako karty
 - `modelcards.py` – nazwa modelu, karta, przełącznik, pasek potwierdzenia
 - `zoomview.py` – powiększany podgląd obrazów i SVG
+- `meshview.py` – obracany widok 3D
+- `autotests/` – testy automatyczne: `app_cases`, `model_cases`, `pcb_cases`
 - `modelpage.py` – suwaki i podsumowanie pamięci
 - `modelpanel.py` – wybór modelu pod polem czatu
 - `hubparts.py` – wspólne elementy kart
@@ -187,6 +194,8 @@ Czat rysuje `render`: `ChatView.parts()` dzieli rozmowę na starsze wymiany i os
 - `restore_page.py` – lista punktów przywracania
 - `backup_page.py` – strona kopii
 - `testing_page.py` – strona testów
+- `preview_page.py` – widok „Podgląd”
+- `queue_page.py` – strona kolejki zadań
 - `voice_page.py` – strona dyktowania
 - `update_panel.py` – aktualizacje w ustawieniach
 
@@ -206,6 +215,8 @@ Czat rysuje `render`: `ChatView.parts()` dzieli rozmowę na starsze wymiany i os
 - `actions.py` – testy, propy, podgląd UI
 - `boards.py` – PCB: pliki, płytka, podglądy, ERC i DRC
 - `autotest.py` – przebieg testów automatycznych
+- `driver.py` – wykonuje scenariusz bez człowieka (testy i kolejka)
+- `tasks.py` – przebieg kolejki zadań
 - `component.py` – podstawa każdej części
 - `pages.py` – strony ustawień, pobierania, pomocy
 - `images.py` – tworzenie obrazów

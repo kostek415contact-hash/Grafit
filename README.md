@@ -39,6 +39,8 @@ made for modest VRAM and RAM.
 | **Safety** | Unity scenes, prefabs, `.meta`, `.asset` and `ProjectSettings` are never writable by the model |
 | **Docs of your project** | `CLAUDE.md`, `ROADMAP.md`, `GAME_DESIGN.md` go into the prompt; `API_SUMMARY.md` updates itself |
 | **PCB** | KiCad netlist, **schematic**, BOM and a draft routed board; ready-made blocks (USB-C, USB to serial, auto reset, 3.3 V supply, LED, button) |
+| **Preview** | boards, schematics, pictures and rotatable 3D models in the same window; Gerbers and a parts order list |
+| **Unattended** | a task queue the model works through while you are away; automatic self-tests |
 | **3D, UI, pictures** | Blender props exported to FBX, HTML mockups with preview, pictures through ComfyUI |
 | **Extensions** | Claude Code style plugins, MCP servers and hooks, sandboxed with `bwrap` |
 | **Tools** | Git page, terminal, GPU/RAM monitor, diagnostics, backup, updates |

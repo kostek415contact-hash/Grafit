@@ -108,8 +108,9 @@ class View(Component):
         self.ui.btn_play.setVisible(bool(not self.app.switches.busy and self.app.projects.project and self.app.projects.unity_project))
         self.ui.btn_send.setEnabled(not self.app.switches.busy)
         self.ui.btn_send.setVisible(not self.app.switches.busy)
-        self.ui.btn_stop.setEnabled(self.app.switches.busy)
-        self.ui.btn_stop.setVisible(self.app.switches.busy)          # shown only when there is something to stop
+        working = self.app.switches.busy or self.app.driver.running
+        self.ui.btn_stop.setEnabled(working)
+        self.ui.btn_stop.setVisible(working)                         # shown only when there is something to stop
         self.ui.btn_cont.setEnabled(not self.app.switches.busy and not self.app.switches.use_remote
                                  and bool(self.app.chats.session and self.app.chats.session.has_partial))
         self.ui.btn_cont.setVisible(self.ui.btn_cont.isEnabled())
