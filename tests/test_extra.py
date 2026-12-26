@@ -3,8 +3,11 @@ import os
 import stat
 import sys
 
-from grafit import codeindex, news, restore, updater, voice
-from .test_agent import app, ask, env, roles, wait          # noqa: F401
+from grafit.ui.pages.update_panel import UpdatePanel
+from grafit.workspace import codeindex, restore
+from grafit.ui import news
+from grafit.system import updater, voice
+from .test_agent import app, ask, env, roles, wait  # noqa: F401
 
 
 def script_file(path, text):
@@ -30,7 +33,7 @@ def test_changelog_and_cards(env):
 def test_update_button_opens_updates(env, monkeypatch):
     win, _proj, _H = env
     ran = []
-    monkeypatch.setattr(updater.UpdatePanel, "run_install", lambda self: ran.append(self.latest))
+    monkeypatch.setattr(UpdatePanel, "run_install", lambda self: ran.append(self.latest))
     win.show_new_version("99.0.0", "")
     win.news_card.buttons[-1].click()
     assert ran == ["99.0.0"]

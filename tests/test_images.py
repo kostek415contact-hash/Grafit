@@ -3,10 +3,11 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
 
-from grafit import comfy, server as srv
-from grafit.images_page import ImagesPage
+from grafit.modes import comfy
+from grafit.llm import server as srv
+from grafit.ui.pages.images_page import ImagesPage
 from . import fake_comfy
-from .test_agent import app, env, ask, wait          # noqa: F401
+from .test_agent import app, env, ask, wait  # noqa: F401
 from .test_diag import fake_launch
 
 

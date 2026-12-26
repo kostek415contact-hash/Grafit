@@ -1,9 +1,9 @@
 """Settings lie on the current page and give it back; "Auto" picks the kind of work."""
-from grafit.dialogs import SettingsDialog
-from grafit.overlay import Overlay
-from grafit.workkind import PCB
+from grafit.ui.pages.app_settings import SettingsDialog
+from grafit.ui.overlay import Overlay
+from grafit.modes.workkind import PCB
 
-from .test_agent import app, env, wait          # noqa: F401
+from .test_agent import app, env, wait  # noqa: F401
 
 
 def test_settings_return_to_where_you_were(env):

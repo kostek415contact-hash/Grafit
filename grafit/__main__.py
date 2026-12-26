@@ -5,10 +5,11 @@ import traceback
 
 from PyQt6.QtWidgets import QApplication
 
-from . import report, theme
-from .config import Config
-from .main_window import MainWindow
-from .sessions import SessionStore
+from .system import report
+from .ui import theme
+from .core.config import Config
+from .ui.main_window import MainWindow
+from .chat.sessions import SessionStore
 
 
 def log_error(kind, value, tb):

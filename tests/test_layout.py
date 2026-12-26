@@ -4,10 +4,11 @@ import pytest
 pytest.importorskip("PyQt6")
 from PyQt6.QtWidgets import QApplication
 
-from grafit import server as srv, sidepanel
-from grafit.config import Config
-from grafit.main_window import MainWindow
-from grafit.sessions import SessionStore
+from grafit.llm import server as srv
+from grafit.ui import sidepanel
+from grafit.core.config import Config
+from grafit.ui.main_window import MainWindow
+from grafit.chat.sessions import SessionStore
 
 app = QApplication.instance() or QApplication([])
 FAKE = os.path.join(os.path.dirname(__file__), "fake_server_bin.py")
@@ -26,8 +27,8 @@ def wait(cond, secs=10):
 @pytest.fixture
 def win(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
-    monkeypatch.setattr("grafit.discovery.MIN_MODEL_BYTES", 1)
-    monkeypatch.setattr("grafit.discovery.default_model_roots", lambda d: [tmp_path / "models"])
+    monkeypatch.setattr("grafit.llm.discovery.MIN_MODEL_BYTES", 1)
+    monkeypatch.setattr("grafit.llm.discovery.default_model_roots", lambda d: [tmp_path / "models"])
     (tmp_path / "models").mkdir()
     for name in ("alpha.gguf", "beta.gguf"):
         (tmp_path / "models" / name).write_bytes(b"x")

@@ -1,10 +1,11 @@
 import os, shutil, stat, subprocess
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
-from grafit import attach, props
-from grafit.project import Project
-from grafit.tools import ToolBox
-from .test_agent import app, env, ask, wait          # noqa: F401
+from grafit.workspace import attach
+from grafit.modes import props
+from grafit.workspace.project import Project
+from grafit.workspace.tools import ToolBox
+from .test_agent import app, env, ask, wait  # noqa: F401
 
 SPACED = "Server room/Assets/Scripts/Networking/Players/NetworkPlayer.cs"
 

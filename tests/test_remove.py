@@ -1,6 +1,6 @@
 import os
 
-from grafit import remove
+from grafit.system import remove
 
 
 def _file(path, size=10):

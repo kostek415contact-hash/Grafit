@@ -3,12 +3,13 @@ import os
 import struct
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-from grafit import attach, estimate
-from grafit.client import sampling_params
-from grafit.config import Config, DEFAULT_PROFILE
-from grafit.discovery import find_mmproj
-from grafit.project import Project
-from grafit.server import build_args
+from grafit.workspace import attach
+from grafit.llm import estimate
+from grafit.llm.client import sampling_params
+from grafit.core.config import Config, DEFAULT_PROFILE
+from grafit.llm.discovery import find_mmproj
+from grafit.workspace.project import Project
+from grafit.llm.server import build_args
 
 
 def gguf(path, meta, tensors):

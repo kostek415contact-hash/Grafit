@@ -2,8 +2,9 @@
 import json
 import time
 
-from grafit import comfy, market
-from grafit.images_page import ImagesPage
+from grafit.modes import comfy
+from grafit.extensions import market
+from grafit.ui.pages.images_page import ImagesPage
 
 from .test_agent import app, env  # noqa: F401  (fixture)
 

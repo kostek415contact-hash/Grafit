@@ -3,10 +3,11 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PyQt6.QtCore import QEvent, Qt
 from PyQt6.QtGui import QKeyEvent
 
-from grafit import attach, server as srv
-from grafit.project import Project
-from grafit.sessions import Session
-from .test_agent import app, env, ask, wait          # noqa: F401
+from grafit.workspace import attach
+from grafit.llm import server as srv
+from grafit.workspace.project import Project
+from grafit.chat.sessions import Session
+from .test_agent import app, env, ask, wait  # noqa: F401
 from .test_tools import mk
 
 PLAYER = "Assets/Scripts/Player.cs"

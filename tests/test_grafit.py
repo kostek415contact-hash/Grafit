@@ -5,10 +5,11 @@ import pytest
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QApplication
 
-from grafit import tasks, updater
-from grafit.config import Config
-from grafit.runner import CommandRunner
-from .test_agent import env, ask, wait, roles          # noqa: F401  (fixture)
+from grafit.workspace import tasks
+from grafit.system import updater
+from grafit.core.config import Config
+from grafit.workspace.runner import CommandRunner
+from .test_agent import env, ask, wait, roles  # noqa: F401  (fixture)
 
 app = QApplication.instance() or QApplication([])
 ROOT = Path(__file__).resolve().parent.parent
@@ -157,7 +158,7 @@ def test_install_script_and_migration(tmp_path):
     environ.pop("XDG_DATA_HOME", None)
     subprocess.run(["sh", str(ROOT / "install.sh")], check=True, env=environ, capture_output=True)
     assert (home / ".local/bin/grafit").exists() and (home / ".local/share/grafit/app/grafit/__main__.py").exists()
-    code = ("import sys; sys.path.insert(0, %r); from grafit.paths import config_dir, data_dir; "
+    code = ("import sys; sys.path.insert(0, %r); from grafit.core.paths import config_dir, data_dir; "
             "print((config_dir()/'config.json').read_text()); print((data_dir()/'sessions/a.json').exists())"
             % str(home / ".local/share/grafit/app"))
     out = subprocess.run(["python3", "-c", code], env=environ, capture_output=True, text=True, check=True).stdout

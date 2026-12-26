@@ -1,9 +1,9 @@
 import re
 import json
-from grafit.client import iter_sse, chat_body, continue_body
-from grafit.config import Config, DEFAULT_PROFILE
-from grafit.sessions import Session, SessionStore
-from grafit.textfmt import md_to_html
+from grafit.llm.client import iter_sse, chat_body, continue_body
+from grafit.core.config import Config, DEFAULT_PROFILE
+from grafit.chat.sessions import Session, SessionStore
+from grafit.ui.textfmt import md_to_html
 
 
 def test_iter_sse():

@@ -1,0 +1,250 @@
+{
+ "usb_c": {
+  "about": "USB-C socket for a USB 2.0 device (5 V in and data), with both 5.1k CC resistors",
+  "ports": ["VBUS", "GND", "DP", "DM"],
+  "components": [
+   {
+    "ref": "J1",
+    "value": "USB_C_Receptacle_USB2.0",
+    "footprint": "Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12",
+    "description": "USB-C socket"
+   },
+   {
+    "ref": "R1",
+    "value": "5.1k",
+    "footprint": "Resistor_SMD:R_0805_2012Metric",
+    "description": "CC1 pull-down"
+   },
+   {
+    "ref": "R2",
+    "value": "5.1k",
+    "footprint": "Resistor_SMD:R_0805_2012Metric",
+    "description": "CC2 pull-down"
+   }
+  ],
+  "nets": {
+   "VBUS": ["J1.A4", "J1.A9", "J1.B4", "J1.B9"],
+   "GND": ["J1.A1", "J1.A12", "J1.B1", "J1.B12", "J1.S1", "R1.2", "R2.2"],
+   "DP": ["J1.A6", "J1.B6"],
+   "DM": ["J1.A7", "J1.B7"],
+   "~CC1": ["J1.A5", "R1.1"],
+   "~CC2": ["J1.B5", "R2.1"]
+  },
+  "no_connect": ["J1.A8", "J1.B8"]
+ },
+ "usb_uart": {
+  "about": [
+   "U",
+   "S",
+   "B",
+   " ",
+   "t",
+   "o",
+   " ",
+   "s",
+   "e",
+   "r",
+   "i",
+   "a",
+   "l",
+   " ",
+   "c",
+   "o",
+   "n",
+   "v",
+   "e",
+   "r",
+   "t",
+   "e",
+   "r",
+   " ",
+   "C",
+   "H",
+   "3",
+   "4",
+   "0",
+   "C",
+   " ",
+   "p",
+   "o",
+   "w",
+   "e",
+   "r",
+   "e",
+   "d",
+   " ",
+   "f",
+   "r",
+   "o",
+   "m",
+   " ",
+   "3",
+   ".",
+   "3",
+   " ",
+   "V",
+   " ",
+   "(",
+   "n",
+   "o",
+   " ",
+   "c",
+   "r",
+   "y",
+   "s",
+   "t",
+   "a",
+   "l",
+   ")",
+   ";",
+   " ",
+   "T",
+   "X",
+   "D",
+   " ",
+   "g",
+   "o",
+   "e",
+   "s",
+   " ",
+   "t",
+   "o",
+   " ",
+   "t",
+   "h",
+   "e",
+   " ",
+   "R",
+   "X",
+   " ",
+   "o",
+   "f",
+   " ",
+   "t",
+   "h",
+   "e",
+   " ",
+   "t",
+   "a",
+   "r",
+   "g",
+   "e",
+   "t",
+   ",",
+   " ",
+   "R",
+   "X",
+   "D",
+   " ",
+   "t",
+   "o",
+   " ",
+   "i",
+   "t",
+   "s",
+   " ",
+   "T",
+   "X"
+  ],
+  "ports": ["3V3", "GND", "DP", "DM", "TXD", "RXD", "DTR", "RTS"],
+  "components": [
+   {
+    "ref": "U1",
+    "value": "CH340C",
+    "footprint": "Package_SO:SOIC-16_3.9x9.9mm_P1.27mm",
+    "description": "USB to UART"
+   },
+   {
+    "ref": "C1",
+    "value": "100nF",
+    "footprint": "Capacitor_SMD:C_0805_2012Metric",
+    "description": "decoupling VCC"
+   },
+   {
+    "ref": "C2",
+    "value": "100nF",
+    "footprint": "Capacitor_SMD:C_0805_2012Metric",
+    "description": "decoupling V3"
+   }
+  ],
+  "nets": {
+   "3V3": ["U1.16", "U1.4", "C1.1", "C2.1"],
+   "GND": ["U1.1", "C1.2", "C2.2"],
+   "DP": ["U1.5"],
+   "DM": ["U1.6"],
+   "TXD": ["U1.2"],
+   "RXD": ["U1.3"],
+   "DTR": ["U1.13"],
+   "RTS": ["U1.14"]
+  },
+  "no_connect": ["U1.7", "U1.8", "U1.9", "U1.10", "U1.11", "U1.12", "U1.15"]
+ },
+ "auto_reset": {
+  "about": "automatic reset into the serial bootloader of ESP-style chips: two NPN transistors driven by DTR and RTS",
+  "ports": ["DTR", "RTS", "EN", "IO0"],
+  "components": [
+   {"ref": "Q1", "value": "MMBT3904", "footprint": "Package_TO_SOT_SMD:SOT-23", "description": "pulls EN low"},
+   {
+    "ref": "Q2",
+    "value": "MMBT3904",
+    "footprint": "Package_TO_SOT_SMD:SOT-23",
+    "description": "pulls IO0 low"
+   },
+   {"ref": "R1", "value": "10k", "footprint": "Resistor_SMD:R_0805_2012Metric", "description": "base of Q1"},
+   {"ref": "R2", "value": "10k", "footprint": "Resistor_SMD:R_0805_2012Metric", "description": "base of Q2"}
+  ],
+  "nets": {
+   "DTR": ["R1.1", "Q2.2"],
+   "RTS": ["R2.1", "Q1.2"],
+   "EN": ["Q1.3"],
+   "IO0": ["Q2.3"],
+   "~B1": ["R1.2", "Q1.1"],
+   "~B2": ["R2.2", "Q2.1"]
+  }
+ },
+ "ldo_3v3": {
+  "about": "3.3 V supply from 5 V (AMS1117-3.3, up to about 500 mA without heating much)",
+  "ports": ["VIN", "3V3", "GND"],
+  "components": [
+   {
+    "ref": "U1",
+    "value": "AMS1117-3.3",
+    "footprint": "Package_TO_SOT_SMD:SOT-223-3_TabPin2",
+    "description": "3.3 V regulator"
+   },
+   {"ref": "C1", "value": "10uF", "footprint": "Capacitor_SMD:C_0805_2012Metric", "description": "input"},
+   {"ref": "C2", "value": "22uF", "footprint": "Capacitor_SMD:C_0805_2012Metric", "description": "output"},
+   {
+    "ref": "C3",
+    "value": "100nF",
+    "footprint": "Capacitor_SMD:C_0805_2012Metric",
+    "description": "output, high frequency"
+   }
+  ],
+  "nets": {"VIN": ["U1.3", "C1.1"], "3V3": ["U1.2", "C2.1", "C3.1"], "GND": ["U1.1", "C1.2", "C2.2", "C3.2"]}
+ },
+ "led": {
+  "about": "indicator LED with its resistor, lit when IN is high",
+  "ports": ["IN", "GND"],
+  "components": [
+   {"ref": "R1", "value": "1k", "footprint": "Resistor_SMD:R_0805_2012Metric", "description": "LED resistor"},
+   {"ref": "D1", "value": "LED", "footprint": "LED_SMD:LED_0805_2012Metric", "description": "indicator"}
+  ],
+  "nets": {"IN": ["R1.1"], "~A": ["R1.2", "D1.2"], "GND": ["D1.1"]}
+ },
+ "button_reset": {
+  "about": "reset/boot button to GND with a 10k pull-up and 100nF on the signal",
+  "ports": ["SIG", "3V3", "GND"],
+  "components": [
+   {
+    "ref": "SW1",
+    "value": "SW_Push",
+    "footprint": "Button_Switch_SMD:SW_SPST_B3U-1000P",
+    "description": "button"
+   },
+   {"ref": "R1", "value": "10k", "footprint": "Resistor_SMD:R_0805_2012Metric", "description": "pull-up"},
+   {"ref": "C1", "value": "100nF", "footprint": "Capacitor_SMD:C_0805_2012Metric", "description": "debounce"}
+  ],
+  "nets": {"SIG": ["SW1.1", "R1.2", "C1.1"], "3V3": ["R1.1"], "GND": ["SW1.2", "C1.2"]}
+ }
+}

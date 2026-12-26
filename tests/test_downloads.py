@@ -1,7 +1,8 @@
 """The download queue and history (no network: the download thread is replaced)."""
 from PyQt6.QtCore import QObject, pyqtSignal
 
-from grafit import market, store
+from grafit.extensions import market
+from grafit.extensions import downloads
 
 
 class Fake(QObject):
@@ -38,6 +39,10 @@ class Win:
         self.notes.append(text)
 
 
+def queue(win):
+    return downloads.Downloads(win.cfg, win._notify, win.lbl_stats.setText)
+
+
 def _file(name):
     return {"label": name, "files": [{"path": name, "size": 100}]}
 
@@ -46,7 +51,7 @@ def test_queue_then_history(monkeypatch):
     monkeypatch.setattr(market, "Download", Fake)
     Fake.made = []
     cfg = Cfg()
-    d = store.Downloads(Win(cfg))
+    d = queue(Win(cfg))
     for name in ("a", "b", "c", "b"):
         d.start("me/Repo", _file(name))
     assert d.active["name"] == "a" and [i["name"] for i in d.queue] == ["b", "c"]
@@ -57,7 +62,7 @@ def test_queue_then_history(monkeypatch):
     Fake.made[-1].done.emit("", "no network")
     assert d.history[0]["status"] == "failed" and d.active["name"] == "b"
     # closed in the middle: offered again after the next start
-    again = store.Downloads(Win(cfg))
+    again = queue(Win(cfg))
     assert again.history[0]["name"] == "b" and again.history[0]["status"] == "cancelled"
     again.retry(again.history[0])
     assert again.active["name"] == "b" and all(e["name"] != "b" for e in again.history)

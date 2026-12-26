@@ -8,10 +8,11 @@ import sys
 import pytest
 from PyQt6.QtGui import QColor, QImage
 
-from grafit import agents, ext, gitrepo, keyring, plugins, unitycheck
-from grafit.config import Config
-from grafit.git_page import GitPage
-from .test_agent import app, ask, env, roles, wait          # noqa: F401
+from grafit.extensions import agents, ext, keyring, plugins
+from grafit.workspace import gitrepo, unitycheck
+from grafit.core.config import Config
+from grafit.ui.pages.git_page import GitPage
+from .test_agent import app, ask, env, roles, wait  # noqa: F401
 
 needs_git = pytest.mark.skipif(not shutil.which("git"), reason="no git")
 

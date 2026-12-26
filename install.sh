@@ -11,7 +11,7 @@ if [ "$src" != "$app" ]; then
   rm -rf "$app/docs"
   cp -r "$src/docs" "$app/"
   cp "$src/CHANGELOG.md" "$src/CHANGELOG.en.md" "$app/"
-  cp "$src/install.sh" "$src/README.md" "$src/ROADMAP.md" "$app/"
+  cp "$src/install.sh" "$src/README.md" "$src/README.pl.md" "$src/ROADMAP.md" "$app/"
 fi
 cat > "$HOME/.local/bin/grafit" <<LAUNCH
 #!/bin/sh

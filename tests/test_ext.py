@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from grafit import ext, plugins
-from grafit.config import Config
-from .test_agent import ask, env, roles, wait          # noqa: F401
+from grafit.extensions import ext, plugins
+from grafit.core.config import Config
+from .test_agent import ask, env, roles, wait  # noqa: F401
 
 needs_box = pytest.mark.skipif(not ext.can_sandbox(), reason="no working bwrap")
 

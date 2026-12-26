@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from grafit import kicad_symbols, pcb, pcb_board
+from grafit.modes.pcb import symbols as kicad_symbols, design as pcb, board as pcb_board
 
 R = "Resistor_SMD:R_0805_2012Metric"
 
@@ -41,7 +41,7 @@ def test_board_with_tracks(tmp_path):
 
 
 def test_old_complaint_goes_away(monkeypatch):
-    from grafit import testplan
+    from grafit.system import testplan
     testplan.mark("T10", "bad", "lista pusta")
     monkeypatch.setattr(testplan, "__version__", "99")
     testplan.mark("T10", "ok", "lista pusta")

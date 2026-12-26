@@ -4,11 +4,11 @@ import json
 from PyQt6.QtCore import QUrl
 from PyQt6.QtWidgets import QApplication
 
-from grafit import theme
-from grafit.chatview import ChatView
-from grafit.config import Config
-from grafit.main_window import MainWindow
-from grafit.sessions import Session, SessionStore
+from grafit.ui import theme
+from grafit.ui.chatview import ChatView
+from grafit.core.config import Config
+from grafit.ui.main_window import MainWindow
+from grafit.chat.sessions import Session, SessionStore
 
 app = QApplication.instance() or QApplication([])
 

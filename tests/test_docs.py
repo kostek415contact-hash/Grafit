@@ -1,7 +1,7 @@
-from grafit import docs
-from grafit.apisummary import Summarizer, file_symbols, START, END
-from grafit.project import Project
-from grafit.tools import ToolBox
+from grafit.workspace import docs
+from grafit.workspace.apisummary import Summarizer, file_symbols, START, END
+from grafit.workspace.project import Project
+from grafit.workspace.tools import ToolBox
 
 CS = '''using UnityEngine;
 namespace Game {

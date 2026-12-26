@@ -2,11 +2,11 @@
 from PyQt6.QtCore import QUrl
 from PyQt6.QtWidgets import QLabel
 
-from grafit import chatview
-from grafit.sessions import Session
-from grafit.tools import PendingEdit
+from grafit.ui import chatview
+from grafit.chat.sessions import Session
+from grafit.workspace.tools import PendingEdit
 
-from .test_agent import app, env, wait          # noqa: F401
+from .test_agent import app, env, wait  # noqa: F401
 
 
 def test_the_thinking_box_keeps_its_height():

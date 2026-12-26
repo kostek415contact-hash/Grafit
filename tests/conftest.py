@@ -1,7 +1,7 @@
 """No test may replace the application's own files with a download."""
 import pytest
 
-from grafit import updater
+from grafit.system import updater
 
 
 @pytest.fixture(autouse=True)

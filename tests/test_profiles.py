@@ -4,10 +4,11 @@ import pytest
 pytest.importorskip("PyQt6")
 from PyQt6.QtWidgets import QApplication
 
-from grafit.config import Config, DEFAULT_PROFILE
-from grafit.dialogs import HELP, ModelSettingsDialog
-from grafit.main_window import MainWindow
-from grafit.sessions import SessionStore
+from grafit.core.config import Config, DEFAULT_PROFILE
+from grafit.ui.pages.model_settings import ModelSettingsDialog
+from grafit.ui.pages.settings_fields import HELP
+from grafit.ui.main_window import MainWindow
+from grafit.chat.sessions import SessionStore
 
 app = QApplication.instance() or QApplication([])
 
@@ -86,8 +87,8 @@ def test_the_list_offers_each_models_profiles(tmp_path, monkeypatch):
     models.mkdir()
     (models / "alpha.gguf").write_bytes(b"x")
     path = str(models / "alpha.gguf")
-    monkeypatch.setattr("grafit.discovery.MIN_MODEL_BYTES", 1)
-    monkeypatch.setattr("grafit.discovery.default_model_roots", lambda d: [models])
+    monkeypatch.setattr("grafit.llm.discovery.MIN_MODEL_BYTES", 1)
+    monkeypatch.setattr("grafit.llm.discovery.default_model_roots", lambda d: [models])
     cfg = Config(tmp_path / "c.json")
     cfg.data["check_updates"] = False
     cfg.select_model(path)

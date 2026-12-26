@@ -4,11 +4,11 @@ import pytest
 pytest.importorskip("PyQt6")
 from PyQt6.QtWidgets import QApplication
 
-from grafit import sysstats
-from grafit.config import Config
-from grafit.main_window import MainWindow
-from grafit.monitor import MonitorPage
-from grafit.sessions import SessionStore
+from grafit.system import sysstats
+from grafit.core.config import Config
+from grafit.ui.main_window import MainWindow
+from grafit.ui.pages.monitor import MonitorPage
+from grafit.chat.sessions import SessionStore
 
 app = QApplication.instance() or QApplication([])
 

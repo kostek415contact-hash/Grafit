@@ -6,9 +6,9 @@ import threading
 
 import pytest
 
-from grafit import health, report, testplan, testproject, voice
+from grafit.system import health, report, testplan, testproject, voice
 from grafit.__main__ import log_error
-from .test_agent import app, ask, env, roles, wait          # noqa: F401
+from .test_agent import app, ask, env, roles, wait  # noqa: F401
 
 
 def test_every_case_is_complete():

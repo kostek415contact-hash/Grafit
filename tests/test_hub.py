@@ -6,11 +6,11 @@ import pytest
 pytest.importorskip("PyQt6")
 from PyQt6.QtWidgets import QApplication
 
-from grafit import updater
-from grafit.config import Config
-from grafit.main_window import MainWindow
-from grafit.modelhub import ModelHub, group, quant_of
-from grafit.sessions import SessionStore
+from grafit.system import updater
+from grafit.core.config import Config
+from grafit.ui.main_window import MainWindow
+from grafit.ui.modelhub import ModelHub, group, quant_of
+from grafit.chat.sessions import SessionStore
 from .test_agent import wait
 
 app = QApplication.instance() or QApplication([])

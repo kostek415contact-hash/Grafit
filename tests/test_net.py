@@ -3,9 +3,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
 
-from grafit import plugins, remote, server as srv, web
-from grafit.project import ToolError
-from .test_agent import app, env, ask, wait          # noqa: F401
+from grafit.extensions import plugins, web
+from grafit.llm import remote, server as srv
+from grafit.workspace.project import ToolError
+from .test_agent import app, env, ask, wait  # noqa: F401
 
 
 class Site(BaseHTTPRequestHandler):

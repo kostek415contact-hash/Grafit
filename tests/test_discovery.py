@@ -1,7 +1,7 @@
 import os, stat
-from grafit import discovery
-from grafit.config import DEFAULT_PROFILE
-from grafit.server import build_args
+from grafit.llm import discovery
+from grafit.core.config import DEFAULT_PROFILE
+from grafit.llm.server import build_args
 
 MB = 1024 * 1024
 

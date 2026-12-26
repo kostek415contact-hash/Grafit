@@ -1,4 +1,4 @@
-from grafit import client, loopguard
+from grafit.llm import client, loopguard
 
 LINE = "ICSP: 1 = MOSI (PB3? no PB2... wait ICSP1 = MOSI = PB3? no). "
 

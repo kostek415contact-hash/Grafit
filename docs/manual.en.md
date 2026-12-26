@@ -71,6 +71,8 @@ The **Model hub** lists models on this computer and searches Hugging Face. It sh
 
 The **gear** next to a model opens its settings. Each model has its own **profiles** (for example “Coding”, “Long context”) which can be added, copied, renamed and deleted. ⓘ explains every field.
 
+**Export and import:** the **⋯** button next to the profile writes it to `Documents/Grafit/Profile/` or adds one from there as a new profile (click **Save** to keep it). A file never carries extra `llama-server` arguments, the address, the port or paths on your computer.
+
 | Field | Meaning |
 |---|---|
 | Context | how much text the model sees at once; more = more memory |
@@ -87,6 +89,7 @@ The **gear** next to a model opens its settings. Each model has its own **profil
 
 ## Chat
 - **@** adds a project file, **/** lists commands.
+- **⧉ copy** above a code block puts the code on the clipboard.
 - Drop or paste (Ctrl+V) files and pictures. Pictures need a model with vision.
 - The chat shows what the model thinks, what it uses and what it changes. Arrows fold the blocks.
 - **edit** under your message, **answer again** under a reply. Earlier file changes stay.
@@ -130,11 +133,24 @@ A list in the file **replaces** the default one, so keep the earlier entries you
 - **Code** – ordinary work with files.
 - **3D prop** – the model writes a Blender script (`Tools/Props/`). With your consent it produces an FBX and a preview; for Unity also a script that builds prefabs.
 - **UI** – an HTML mockup in `Tools/UI/` previewed in the chat (no JavaScript, no network).
-- **PCB** – the model describes the circuit in `Tools/PCB/*.json`. Grafit checks footprints, pads and pin names against the KiCad libraries, then writes a netlist, parts list, connection table and a routed `.kicad_pcb` to `pcb/`.
+- **PCB** – the model describes the circuit in `Tools/PCB/*.json`. Grafit checks footprints, pads and pin names against the KiCad libraries, then writes a netlist, a schematic (`.kicad_sch`), parts list, connection table and a routed `.kicad_pcb` to `pcb/`.
+
+**Schematic:** parts are joined by labels with the net names. Once you save it in KiCad, Grafit no longer overwrites it.
+
+**Ready-made blocks**, which the model adds instead of designing them again:
+
+| Block | What it is | Ports |
+|---|---|---|
+| `usb_c` | USB-C socket (USB 2.0) with CC resistors | VBUS, GND, DP, DM |
+| `usb_uart` | CH340C USB to serial at 3.3 V | 3V3, GND, DP, DM, TXD, RXD, DTR, RTS |
+| `auto_reset` | automatic reset into the bootloader (ESP) | DTR, RTS, EN, IO0 |
+| `ldo_3v3` | 3.3 V supply (AMS1117-3.3) | VIN, 3V3, GND |
+| `led` | LED with its resistor | IN, GND |
+| `button_reset` | button with pull-up and capacitor | SIG, 3V3, GND |
 
 **Important for PCB:** the check catches only clear mistakes (a net `IO5` on pin `IO16`, swapped D+ and D−, a backwards LED). It does not say the circuit works. Before ordering, compare the schematic with the datasheets and run DRC. With 230 V you route the tracks yourself.
 
-**Check in KiCad** runs ERC and DRC when the project has KiCad files.
+**Check in KiCad** runs ERC and DRC (KiCad 8+) when the project has KiCad files, the generated ones included.
 
 ## Images
 - **Create:** describe the picture in English and click **Generate**. The language model is put to sleep meanwhile.

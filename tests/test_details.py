@@ -7,12 +7,12 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PyQt6.QtWidgets import QApplication
 
-from grafit import market
-from grafit.config import Config
-from grafit.dialogs import ModelSettingsDialog
-from grafit.discovery import MIN_MODEL_BYTES, find_models
-from grafit.main_window import MainWindow
-from grafit.sessions import SessionStore
+from grafit.extensions import market
+from grafit.core.config import Config
+from grafit.ui.pages.model_settings import ModelSettingsDialog
+from grafit.llm.discovery import MIN_MODEL_BYTES, find_models
+from grafit.ui.main_window import MainWindow
+from grafit.chat.sessions import SessionStore
 
 app = QApplication.instance() or QApplication([])
 
@@ -100,7 +100,7 @@ def test_plugin_has_a_description_page(tmp_path, monkeypatch):
 
 
 def test_project_page_cards(tmp_path):
-    from grafit.project_dialog import ProjectDialog
+    from grafit.ui.pages.project_dialog import ProjectDialog
     for name in ("one", "two"):
         (tmp_path / name).mkdir()
     cfg = Config(tmp_path / "c.json")

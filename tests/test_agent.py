@@ -4,10 +4,10 @@ import pytest
 pytest.importorskip("PyQt6")
 from PyQt6.QtWidgets import QApplication
 
-from grafit import server as srv
-from grafit.config import Config
-from grafit.main_window import MainWindow
-from grafit.sessions import SessionStore
+from grafit.llm import server as srv
+from grafit.core.config import Config
+from grafit.ui.main_window import MainWindow
+from grafit.chat.sessions import SessionStore
 from . import fake_llama
 from .test_tools import mk
 

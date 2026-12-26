@@ -5,8 +5,8 @@ import sys
 
 import pytest
 
-from grafit import kicad
-from .test_agent import ask, env, roles, wait          # noqa: F401
+from grafit.modes.pcb import check as kicad
+from .test_agent import ask, env, roles, wait  # noqa: F401
 
 FAKE = """#!%s
 import json, sys

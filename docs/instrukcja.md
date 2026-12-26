@@ -70,6 +70,8 @@ Ustawienia i inne strony otwierają się w tym samym oknie. **Esc** je zamyka.
 
 **Koło zębate** przy modelu otwiera jego ustawienia. Każdy model ma własne **profile** (np. „Kodowanie”, „Długi kontekst”). Profil można dodać, skopiować, przemianować i usunąć. Pod ⓘ jest opis każdego pola.
 
+**Eksport i import:** przycisk **⋯** obok profilu zapisuje go w `Dokumenty/Grafit/Profile/` albo dodaje stamtąd jako nowy profil (kliknij **Zapisz**, żeby został). Plik nigdy nie przenosi dodatkowych argumentów `llama-server`, adresu, portu ani ścieżek z komputera.
+
 Najważniejsze pola:
 
 | Pole | Znaczenie |
@@ -88,6 +90,7 @@ Najważniejsze pola:
 
 ## Czat
 - **@** dodaje plik z projektu, **/** pokazuje komendy.
+- **⧉ kopiuj** nad blokiem kodu wkłada kod do schowka.
 - Pliki i obrazy można przeciągnąć albo wkleić (Ctrl+V). Do obrazów model musi mieć wizję.
 - Czat pokazuje, co model myśli, czego używa i co zmienia. Strzałka zwija bloki.
 - **edytuj** pod Twoją wiadomością, **odpowiedz jeszcze raz** pod odpowiedzią. Zmiany w plikach z poprzedniej próby zostają.
@@ -131,11 +134,24 @@ Lista w pliku **zastępuje** domyślną, więc zostaw w niej potrzebne wcześnie
 - **Kod** – zwykła praca z plikami.
 - **Prop 3D** – model pisze skrypt Blendera (`Tools/Props/`). Po Twojej zgodzie powstaje FBX i podgląd; dla Unity także skrypt tworzący prefaby.
 - **UI** – makieta HTML w `Tools/UI/` z podglądem w czacie (bez JavaScriptu i sieci).
-- **PCB** – model opisuje układ w `Tools/PCB/*.json`. Grafit sprawdza footprinty, pady i nazwy pinów w bibliotekach KiCad, a potem zapisuje w `pcb/` netlistę, listę części, tabelę połączeń i płytkę `.kicad_pcb` ze ścieżkami.
+- **PCB** – model opisuje układ w `Tools/PCB/*.json`. Grafit sprawdza footprinty, pady i nazwy pinów w bibliotekach KiCad, a potem zapisuje w `pcb/` netlistę, schemat (`.kicad_sch`), listę części, tabelę połączeń i płytkę `.kicad_pcb` ze ścieżkami.
+
+**Schemat:** części łączą etykiety z nazwami sieci. Gdy zapiszesz go w KiCad, Grafit już go nie nadpisze.
+
+**Gotowe bloki**, które model dodaje zamiast projektować je od nowa:
+
+| Blok | Co to jest | Porty |
+|---|---|---|
+| `usb_c` | gniazdo USB-C (USB 2.0) z rezystorami CC | VBUS, GND, DP, DM |
+| `usb_uart` | konwerter USB–UART CH340C na 3,3 V | 3V3, GND, DP, DM, TXD, RXD, DTR, RTS |
+| `auto_reset` | automatyczne wejście w bootloader (ESP) | DTR, RTS, EN, IO0 |
+| `ldo_3v3` | zasilanie 3,3 V (AMS1117-3.3) | VIN, 3V3, GND |
+| `led` | dioda LED z rezystorem | IN, GND |
+| `button_reset` | przycisk z podciągnięciem i kondensatorem | SIG, 3V3, GND |
 
 **Ważne przy PCB:** sprawdzanie wyłapuje tylko oczywiste błędy (np. sieć `IO5` na pinie `IO16`, zamienione D+ i D−, odwróconą diodę LED). Nie mówi, czy układ działa. Przed zamówieniem sprawdź schemat z kartami katalogowymi i uruchom DRC. Przy 230 V ścieżki prowadzisz sam.
 
-Przycisk **Sprawdź w KiCad** uruchamia ERC i DRC, gdy w projekcie są pliki KiCad.
+Przycisk **Sprawdź w KiCad** uruchamia ERC i DRC (KiCad 8+), gdy w projekcie są pliki KiCad, także te wygenerowane.
 
 ## Obrazy
 - **Tworzenie:** opis po angielsku i **Generuj**. Model językowy jest na ten czas usypiany.

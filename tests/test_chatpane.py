@@ -2,10 +2,10 @@
 import pytest
 from PyQt6.QtWidgets import QApplication, QTextBrowser
 
-from grafit import theme
-from grafit.chatpane import ChatPane
-from grafit.chatview import ChatView
-from grafit.sessions import Session
+from grafit.ui import theme
+from grafit.ui.chatpane import ChatPane
+from grafit.ui.chatview import ChatView
+from grafit.chat.sessions import Session
 
 
 @pytest.fixture

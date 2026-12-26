@@ -1,6 +1,6 @@
 """Screw terminals on the edges, wide tracks only where there is room, a search engine that says no."""
-from grafit import pcb_board as b
-from grafit import web
+from grafit.modes.pcb import board as b
+from grafit.extensions import web
 
 
 def test_terminals_go_to_the_edges_with_their_relays_behind():

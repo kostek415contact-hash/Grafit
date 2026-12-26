@@ -3,8 +3,8 @@ import subprocess
 
 from PyQt6.QtGui import QColor, QImage
 
-from grafit import attach, gitrepo
-from grafit.sessions import Session
+from grafit.workspace import attach, gitrepo
+from grafit.chat.sessions import Session
 
 from .test_agent import app, env  # noqa: F401  (fixture)
 

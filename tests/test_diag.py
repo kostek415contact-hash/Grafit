@@ -1,10 +1,11 @@
 import os, time
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-from grafit import diagnostics, server as srv
-from grafit.config import DEFAULT_PROFILE
-from grafit.diag_page import DiagnosticsPage
-from grafit.server import build_args
-from .test_agent import app, env, ask, wait          # noqa: F401
+from grafit.system import diagnostics
+from grafit.llm import server as srv
+from grafit.core.config import DEFAULT_PROFILE
+from grafit.ui.pages.diag_page import DiagnosticsPage
+from grafit.llm.server import build_args
+from .test_agent import app, env, ask, wait  # noqa: F401
 
 XML = """<nvidia_smi_log><gpu><processes>
 <process_info><pid>10</pid><type>G</type><process_name>/usr/bin/kwin_wayland</process_name><used_memory>135 MiB</used_memory></process_info>
@@ -116,7 +117,7 @@ def test_benchmark_and_page(env):
 
 def test_rpm_download_checks_content(tmp_path, monkeypatch):
     import pytest
-    from grafit import updater
+    from grafit.system import updater
     monkeypatch.setattr(updater, "fetch", lambda url, limit=0: b"\xed\xab\xee\xdbdata")
     p = updater.download_rpm("0.9.0", tmp_path)
     assert p.name == "grafit-0.9.0-1.noarch.rpm" and p.exists()

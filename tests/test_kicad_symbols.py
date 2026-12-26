@@ -1,6 +1,6 @@
 """Pinouts are read from KiCad's libraries, for any part, instead of being written into the prompt."""
-from grafit import kicad_symbols as k
-from grafit import pcb
+from grafit.modes.pcb import symbols as k
+from grafit.modes.pcb import design as pcb
 
 LIB = '''(kicad_symbol_lib (version 20220914)
   (symbol "ABC1234" (in_bom yes)

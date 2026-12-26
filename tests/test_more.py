@@ -7,9 +7,10 @@ import zipfile
 
 import pytest
 
-from grafit import backup, gitrepo, playlog
-from grafit.highlight import colorize, diff_line
-from .test_agent import app, ask, env, roles, wait          # noqa: F401
+from grafit.system import backup
+from grafit.workspace import gitrepo, playlog
+from grafit.ui.highlight import colorize, diff_line
+from .test_agent import app, ask, env, roles, wait  # noqa: F401
 
 
 def plain(html):

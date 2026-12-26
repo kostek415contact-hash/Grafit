@@ -1,5 +1,14 @@
 # Zmiany w Grafit
 
+## 0.21.0
+- Przycisk „kopiuj” przy blokach kodu w czacie
+- Eksport i import profili modeli (przycisk ⋯ przy profilu)
+- PCB: powstaje schemat KiCad (`.kicad_sch`)
+- PCB: gotowe bloki (USB-C, USB–UART, auto-reset, zasilanie 3,3 V, LED, przycisk)
+- Pełna przebudowa kodu na pakiety warstwowe; pętla agenta działa osobno od okna (opis w `docs/architektura.md`)
+- Poprawione: po zatrzymaniu pętli narzędzi przy kilku wywołaniach naraz czat mógł zostać zajęty
+- Nowe README, angielskie jako główne (`README.pl.md` po polsku)
+
 ## 0.20.1
 - Pełna dokumentacja po polsku i angielsku: instrukcja, budowa kodu i README
 - Podzielone pozostałe duże pliki (modele, pluginy, ustawienia)

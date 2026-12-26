@@ -1,6 +1,6 @@
 import pytest
 
-from grafit import workkind as w
+from grafit.modes import workkind as w
 
 
 @pytest.mark.parametrize("text,kind", [

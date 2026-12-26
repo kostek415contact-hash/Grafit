@@ -3,7 +3,7 @@ import ast
 import re
 from pathlib import Path
 
-from grafit.en import EN
+from grafit.core.en import EN
 
 HOLE = re.compile(r"%[-+ #0]*\d*(?:\.\d+)?[sdifr%]|\{\w*\}")
 

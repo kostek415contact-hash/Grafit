@@ -3,9 +3,9 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
 pytest.importorskip("PyQt6")
 from PyQt6.QtWidgets import QApplication
-from grafit.config import Config
-from grafit.dialogs import ModelSettingsDialog, ProbeWorker, ModelPickerDialog
-from grafit import discovery
+from grafit.core.config import Config
+from grafit.ui.pages.model_settings import ModelSettingsDialog, ProbeWorker, ModelPickerDialog
+from grafit.llm import discovery
 from .test_discovery import fake_binary, make
 import time
 
@@ -45,7 +45,7 @@ def test_probe_worker_and_picker(tmp_path):
 
 
 def test_project_dialog_generic(tmp_path):
-    from grafit.project_dialog import ProjectDialog
+    from grafit.ui.pages.project_dialog import ProjectDialog
     (tmp_path / "p").mkdir()
     (tmp_path / "p/Cargo.toml").write_text("")
     d = ProjectDialog(Config(tmp_path / "c.json"), None)

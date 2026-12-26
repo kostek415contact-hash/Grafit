@@ -5,9 +5,9 @@ pytest.importorskip("PyQt6")
 from PyQt6.QtCore import QEventLoop, QTimer
 from PyQt6.QtWidgets import QApplication
 
-from grafit.client import StreamWorker
-from grafit.config import DEFAULT_PROFILE
-from grafit.server import build_args
+from grafit.llm.client import StreamWorker
+from grafit.core.config import DEFAULT_PROFILE
+from grafit.llm.server import build_args
 from . import fake_llama
 
 app = QApplication.instance() or QApplication([])

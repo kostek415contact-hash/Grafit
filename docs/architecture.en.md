@@ -4,59 +4,54 @@
 
 Python + PyQt6, no other dependencies. One window; pages are shown by `show_page`, no pop-ups.
 
-## Layout
-`main_window.py` only starts and closes the window. The rest is in `window/`, one file per subject. Each file is a mixin class and `MainWindow` combines them, so they all share the same `self.…`.
-This is a split into files, not into independent components: state changed in one part can affect another.
+## Layers
+```
+core  →  llm, workspace, chat  →  modes  →  extensions  →  agent  →  system  →  ui
+```
+Read from the left: a package may use only the packages to its left. Widgets live only in `ui/`
+(one exception: `modes/ui_shot.py`, its own process). `tests/test_architecture.py` keeps it that way.
 
-`store.py` and `dialogs.py` are thin entry points: the classes live in their own files and old imports still work.
-
-Code comments are in English; the interface text in the code is Polish, translated in `en.py`.
+Everything below `ui/` works without the window and can be tested on its own. The window itself is still one class,
+`MainWindow`, put together from parts (mixins) in `ui/window/`: they share the same `self.…`, so state changed in one
+part can affect another.
 
 ## The path of a request
-`send` → `_new_answer` → `_start_worker` → `client.StreamWorker` (stream from llama-server or a network model) → `on_done` → `_next_tool` → `tools.ToolBox` (project folder only) → proposed edit → `_decide` → write, `restore`, chat history.
+1. `send` → `_new_answer` → `_start_worker`: `agent/request.py` builds the system prompt and the tool list.
+2. `llm/client.StreamWorker` reads the stream from llama-server or a network model.
+3. `on_done` → `agent/loop.ToolLoop.start`: the loop refuses broken and repeated calls.
+4. The loop's host (`run` in `ui/window/agent.py`) carries a call out: files through `agent/builtin.py` and `workspace/tools.py`.
+5. A file change is a proposal → `_decide` → write, restore point, chat history.
 
-`render` draws the chat: `ChatView.parts()` splits it into older turns and the last one, and `ChatPane` replaces only the last one on screen.
+`render` draws the chat: `ChatView.parts()` splits it into older turns and the last one, and `ChatPane` replaces only the last one.
 
 ## Rules that must not be broken
 1. Model tools never leave the project folder (`Project.resolve`).
 2. Protected files are refused by `Project.check_write`; restoring uses the same check.
-3. Tests, builds, plugin programs and the internet need the user's consent.
+3. Tests, builds, plugin programs and the internet need the user's consent (`agent/policy.py`, `ui/window/`).
 4. No pop-up windows.
 
 ## How to change things
-- **A new model tool:** schema in `tools.SCHEMAS`, behaviour in `ToolBox` (or `_next_tool` in `window/agent.py`), label in `tools.describe_call`. If it only reads, add it to `PLAN_TOOLS`.
-- **A new model setting:** default in `config.DEFAULT_PROFILE`, field and help in `settings_fields.py`, argument in `server.py`.
-- **A new page:** a widget in its own file, an entry in `window/pages.py`.
-- **A new text:** `tr("in Polish")` plus the translation in `en.py`.
-- **A new subfolder in `grafit/`:** add it to `packaging/grafit.spec`, or it will be missing from the RPM.
+- **A new model tool:** schema in `workspace/tools.py`, behaviour in `ToolBox` (if it cannot answer at once: in `run` in `ui/window/agent.py`), label in `tools.describe_call`. If it only reads, add it to `PLAN_TOOLS` in `agent/prompts.py`.
+- **A new model setting:** default in `core/config.DEFAULT_PROFILE`, field and help in `ui/pages/settings_fields.py`, argument in `llm/server.py`.
+- **A new PCB block:** an entry in `modes/pcb/blocks.json` (ports, parts, nets). The tests check pads and power.
+- **A new page:** a widget in `ui/pages/`, an entry in `ui/window/pages.py`.
+- **A new text:** `tr("in Polish")` plus the translation in `core/en.py`.
 
 ## Tests and releases
-`python3 -m pytest` (fake llama, MCP and ComfyUI servers; updates are blocked in `conftest.py`). Board tests are skipped without KiCad. `test_i18n.py` guards the translations, `test_chatpane.py` checks that partial drawing matches a full redraw.
+`python3 -m pytest` (fake llama, MCP and ComfyUI servers; updates are blocked in `conftest.py`). Board tests are skipped without the KiCad libraries.
 
 A `git push` to `main` runs the tests and builds the RPM. A new number in `grafit/__init__.py` (and `pyproject.toml`) makes a release; add a section to `CHANGELOG.md` and `CHANGELOG.en.md`.
 
 ## Modules
 
-### Start and window
-- `__main__.py` – program start
-- `main_window.py` – start and close of the window, combines `window/`
-- `window/build.py` – widgets: sidebar, pages, chat
-- `window/modes.py` – switches and which chat is shown
-- `window/server.py` – llama-server start/stop, sleep, benchmark
-- `window/models.py` – choosing, loading and deleting models
-- `window/generation.py` – one answer: request, stream, end
-- `window/agent.py` – tool loop, hooks, MCP, subagents, web
-- `window/changes.py` – approving and undoing changes, tasks
-- `window/actions.py` – tests, props, PCB, UI preview
-- `window/chats.py` – projects and chat list
-- `window/composer.py` – attachments, pictures, @, dictation, shortcuts
-- `window/pages.py` – settings, downloads and help pages
-- `window/images.py` – picture generation
-- `window/view.py` – drawing the chat, status line, theme
-- `window/common.py` – limits and prompts
-- `window/inputbox.py` – the message box
+### `core/` – settings and language (needs nothing else from Grafit)
+- `config.py` – settings and model profiles
+- `paths.py` – data folders
+- `profile_files.py` – profile export and import
+- `i18n.py` – language choice
+- `en.py` – English texts
 
-### Model and server
+### `llm/` – the model and its server
 - `server.py` – llama-server process: arguments, start, health, stop
 - `client.py` – streaming client
 - `remote.py` – network model (OpenAI API)
@@ -66,100 +61,127 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 - `gguf.py` – GGUF header reader
 - `discovery.py` – finds llama-server and models
 - `loopguard.py` – notices a model repeating itself
-- `config.py` – settings and profiles
-- `paths.py` – data folders
 
-### Chat and sessions
-- `chatview.py` – the chat as HTML
-- `chatpane.py` – replaces only the changed end on screen
-- `textfmt.py` – minimal markdown
-- `highlight.py` – code colouring
-- `sessions.py` – chat storage
-- `attach.py` – `@file` mentions
-- `pictures.py` – thumbnails and preview
-- `statspop.py` – statistics card
-- `voice.py` – recording and speech to text
-- `voice_page.py` – dictation page
-
-### Tools, project, protection
-- `tools.py` – model tools; edits are proposals
+### `workspace/` – your project folder and its protection
 - `project.py` – project folder, rules, blocks
+- `tools.py` – file tools; edits are proposals
 - `restore.py` – restore points
-- `restore_page.py` – restore point list
 - `codeindex.py` – code search index
 - `apisummary.py` – builds `API_SUMMARY.md`
 - `docs.py` – project documents
 - `tasks.py` – tasks from `ROADMAP.md`
+- `attach.py` – `@file` mentions
 - `runner.py` – tests and build
 - `gitrepo.py` – Git commands
-- `git_page.py` – Git page
-- `terminal.py` – your terminal
 - `unitycheck.py` – Unity compile errors
 - `playlog.py` – Play mode errors
 
-### Plugins and internet
-- `plugins.py` – commands, skills, plugin folders
-- `ext.py` – MCP servers and hooks
-- `agents.py` – plugin agents (read only)
-- `runpanel.py` – switching plugin programs on
-- `market.py` – where plugins and models come from
-- `web.py` – search and pages
-- `keyring.py` – tokens in the system keyring
+### `chat/` – saved conversations
+- `sessions.py` – chat storage
 
-### Kinds of work
+### `modes/` – kinds of work
 - `workkind.py` – detects code / prop / UI / PCB
 - `props.py` – 3D prop with Blender
 - `blender_prop.py` – runs inside Blender
 - `uimode.py` – UI mockups
 - `ui_shot.py` – renders a mockup in its own process
-- `pcb.py` – design check, netlist, BOM
-- `pcb_board.py` – placement and routing (KiCad's Python)
-- `kicad.py` – ERC and DRC
-- `kicad_symbols.py` – pinouts from KiCad and wiring check
 - `comfy.py` – ComfyUI connection
-- `images_page.py` – Images page
-- `imagehub.py` – image model hub
+- `pcb/design.py` – design check, netlist, BOM
+- `pcb/blocks.py` – ready-made blocks (data in `blocks.json`)
+- `pcb/schematic.py` – draws `.kicad_sch`
+- `pcb/board.py` – placement and routing (KiCad's Python)
+- `pcb/check.py` – ERC and DRC
+- `pcb/symbols.py` – pinouts from KiCad and wiring check
 
-### Pages and widgets
-- `store.py` – entry to model and plugin pages
-- `model_list.py` – model search and description
-- `modelhub.py` – downloaded models as cards
-- `modelpage.py` – sliders and memory summary
-- `modelpanel.py` – model picker under the chat box
+### `extensions/` – what is added from outside
+- `plugins.py` – commands, skills, plugin folders
+- `ext.py` – MCP servers and hooks
+- `agents.py` – plugin agents (read only)
+- `market.py` – where plugins and models come from
 - `downloads.py` – download queue
-- `downloads_page.py` – Downloads page
-- `plugin_page.py` – plugins page
-- `hubparts.py` – shared card parts
-- `dialogs.py` – entry to settings pages
-- `settings_fields.py` – model setting fields and help
-- `model_settings.py` – one model's settings
-- `app_settings.py` – app settings and logs
-- `appearance.py` – theme and chat look
-- `project_dialog.py` – projects page
-- `sidepanel.py` – right-hand panel
-- `monitor.py` – graphs
-- `diag_page.py` – diagnostics
-- `help_page.py` – in-app manual
-- `widgets.py` – inline widgets instead of pop-ups
-- `rows.py` – switches and setting rows
-- `overlay.py` – settings overlay
-- `icons.py` – icons drawn in code
-- `theme.py` – colours and styles
+- `keyring.py` – tokens in the system keyring
+- `web.py` – search and pages
 
-### The rest
-- `i18n.py` – language choice
-- `en.py` – English texts
-- `news.py` – “What's new”
-- `updater.py` – updates from GitHub
-- `backup.py` – settings and chats backup
-- `backup_page.py` – backup page
-- `remove.py` – model deletion
-- `notify.py` – tray and notifications
+### `agent/` – the agent loop (no widgets)
+- `loop.py` – tool loop, guard against repeats, plan mode
+- `builtin.py` – tools answered at once
+- `policy.py` – what needs your consent
+- `request.py` – system prompt and tool list
+- `prompts.py` – limits and prompts
+
+### `system/` – the computer and the app itself
 - `sysinfo.py` – RAM and VRAM
 - `sysstats.py` – monitor readouts
 - `diagnostics.py` – GPU processes and usage
 - `health.py` – what is missing on the system
 - `report.py` – fault report
-- `testing_page.py` – test page
+- `updater.py` – updates from GitHub
+- `backup.py` – settings and chats backup
+- `remove.py` – model deletion
+- `voice.py` – recording and speech to text
 - `testplan.py` – test list from `docs/testy.md`
 - `testproject.py` – throw-away test project
+
+### `ui/` – everything you see
+- `main_window.py` – start and close of the window, combines `window/`
+- `chatview.py` – the chat as HTML
+- `chatpane.py` – replaces only the changed end on screen
+- `textfmt.py` – minimal markdown, copy button
+- `highlight.py` – code colouring
+- `pictures.py` – thumbnails and preview
+- `statspop.py` – statistics card
+- `sidepanel.py` – right-hand panel
+- `modelhub.py` – downloaded models as cards
+- `modelpage.py` – sliders and memory summary
+- `modelpanel.py` – model picker under the chat box
+- `hubparts.py` – shared card parts
+- `widgets.py` – inline widgets instead of pop-ups
+- `rows.py` – switches and setting rows
+- `overlay.py` – settings overlay
+- `news.py` – “What's new”
+- `notify.py` – tray and notifications
+- `icons.py` – icons drawn in code
+- `theme.py` – colours and styles
+
+### `ui/pages/` – pages
+- `app_settings.py` – app settings and logs
+- `appearance.py` – theme and chat look
+- `model_settings.py` – one model's settings
+- `settings_fields.py` – setting fields and help
+- `model_list.py` – model search and description
+- `plugin_page.py` – plugins page
+- `runpanel.py` – switching plugin programs on
+- `imagehub.py` – image model hub
+- `images_page.py` – Images page
+- `downloads_page.py` – Downloads page
+- `git_page.py` – Git page
+- `terminal.py` – your terminal
+- `monitor.py` – graphs
+- `diag_page.py` – diagnostics
+- `help_page.py` – in-app manual
+- `project_dialog.py` – projects page
+- `restore_page.py` – restore point list
+- `backup_page.py` – backup page
+- `testing_page.py` – test page
+- `voice_page.py` – dictation page
+- `update_panel.py` – updates in the settings
+
+### `ui/window/` – parts of the main window
+- `build.py` – widgets: sidebar, pages, chat
+- `modes.py` – switches and which chat is shown
+- `server.py` – llama-server start/stop, sleep, benchmark
+- `models.py` – choosing, loading and deleting models
+- `composer.py` – attachments, pictures, @, dictation, shortcuts
+- `chats.py` – chat list and sending
+- `projects.py` – open project, right panel, Unity
+- `generation.py` – one answer: request, stream, end
+- `agent.py` – the window's side of the agent loop
+- `plugin_runs.py` – MCP, hooks and subagents while working
+- `outside.py` – internet and KiCad checks
+- `changes.py` – approving and undoing changes, tasks
+- `actions.py` – tests, props, PCB, UI preview
+- `pages.py` – settings, downloads and help pages
+- `images.py` – picture generation
+- `view.py` – drawing the chat, status line, theme
+- `common.py` – shared labels and limits
+- `inputbox.py` – the message box

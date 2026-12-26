@@ -9,10 +9,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 from PyQt6.QtWidgets import QApplication
 
-from grafit import market, plugins
-from grafit.config import Config
-from grafit.main_window import MainWindow
-from grafit.sessions import SessionStore
+from grafit.extensions import market, plugins
+from grafit.core.config import Config
+from grafit.ui.main_window import MainWindow
+from grafit.chat.sessions import SessionStore
 
 app = QApplication.instance() or QApplication([])
 MODEL = bytes(range(256)) * 4096                 # 1 MiB

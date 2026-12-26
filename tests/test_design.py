@@ -1,8 +1,9 @@
 import json, os, shutil, subprocess
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
-from grafit import pcb, props, uimode
-from .test_agent import app, env, ask, wait          # noqa: F401
+from grafit.modes.pcb import design as pcb
+from grafit.modes import props, uimode
+from .test_agent import app, env, ask, wait  # noqa: F401
 
 LIB = "Resistor_SMD:R_0805_2012Metric"
 

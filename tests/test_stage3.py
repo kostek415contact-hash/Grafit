@@ -1,10 +1,10 @@
 import os, struct
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
-from grafit import budget, gguf
-from grafit.config import Config, DEFAULT_PROFILE
-from grafit.server import build_args
-from grafit.sessions import Session, trim_tool_results, TRIMMED
+from grafit.llm import budget, gguf
+from grafit.core.config import Config, DEFAULT_PROFILE
+from grafit.llm.server import build_args
+from grafit.chat.sessions import Session, trim_tool_results, TRIMMED
 
 
 def s(x):
@@ -83,7 +83,8 @@ def test_dialog_budget_tab_and_window_memory(tmp_path):
     pytest.importorskip("PyQt6")
     from PyQt6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])
-    from grafit.dialogs import ModelSettingsDialog, ModelPickerDialog, model_rows
+    from grafit.ui.pages.model_settings import ModelSettingsDialog, ModelPickerDialog
+    from grafit.ui.pages.settings_fields import model_rows
     cfg = Config(tmp_path / "c.json")
     cfg.active_profile()["model_path"] = "/m/a.gguf"
     d = ModelSettingsDialog(cfg)

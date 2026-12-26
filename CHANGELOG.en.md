@@ -1,5 +1,14 @@
 # Grafit changes
 
+## 0.21.0
+- “Copy” button on code blocks in the chat
+- Export and import of model profiles (the ⋯ button next to the profile)
+- PCB: a KiCad schematic (`.kicad_sch`) is written
+- PCB: ready-made blocks (USB-C, USB to serial, auto reset, 3.3 V supply, LED, button)
+- The code is rebuilt into layered packages; the agent loop works without the window (see `docs/architecture.en.md`)
+- Fixed: when the tool loop was stopped with several calls waiting, the chat could stay busy
+- New README, English first (`README.pl.md` in Polish)
+
 ## 0.20.1
 - Full documentation in Polish and English: manual, code layout and README
 - The other large files are split too (models, plugins, settings)
