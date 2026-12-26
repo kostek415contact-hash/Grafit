@@ -83,6 +83,7 @@ class View(Component):
             else:
                 self.ui.lbl_stats.setText(tr("Ta zmiana jest z wcześniejszego uruchomienia; różnicę widać w czacie."))
     def _tick(self):
+        self.app.answers.tell_when_ready()
         self.ui.festive.hold(self.app.switches.busy and self.app.cfg.data.get("festive_pause", False))
         cfg = self.app.cfg.data
         if self.hinting and not self.app.switches.busy:

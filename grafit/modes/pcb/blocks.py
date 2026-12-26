@@ -22,6 +22,26 @@ def catalogue() -> str:
                      for name, b in library().items())
 
 
+def _twice(own: list, every: list) -> list:
+    """Chips and USB sockets written by hand although a block of the design already brings them."""
+    plain = lambda text: re.sub(r"[^a-z0-9]", "", str(text).lower())
+    brought = {}
+    for c in every:
+        if isinstance(c, dict) and c.get("group") and (str(c.get("ref", "")).startswith("U")
+                                                       or "USB_C_Receptacle" in str(c.get("footprint", ""))):
+            key = "usbc" if "USB_C_Receptacle" in str(c.get("footprint", "")) else plain(c.get("value"))
+            brought[key] = (c["ref"], str(c.get("group", "")).rstrip("0123456789"))
+    errors = []
+    for c in own:
+        if not isinstance(c, dict) or c.get("group"):
+            continue
+        key = "usbc" if "USB_C_Receptacle" in str(c.get("footprint", "")) else plain(c.get("value"))
+        if key in brought:
+            errors.append("%s is the part that block %s already contains (as %s): remove %s from 'components' and "
+                          "its pins from 'nets'." % (c.get("ref"), brought[key][1], brought[key][0], c.get("ref")))
+    return errors
+
+
 def fixable(errors: list, design) -> list:
     """The ERC errors the model can do something about: not the ones that only name parts of ready-made blocks."""
     if not isinstance(design, dict):
@@ -82,4 +102,5 @@ def expand(design: dict) -> tuple:
                 continue
             nets[name] += [moved(n) for n in nodes]
         no_connect += [moved(n) for n in block.get("no_connect", [])]
+    errors += _twice(design.get("components") or [], comps)
     return dict(design, components=comps, nets=nets, no_connect=no_connect), errors

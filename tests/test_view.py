@@ -97,7 +97,7 @@ def test_too_much_thinking_is_asked_again_without_it(env):
     win, _proj, _H = env
     begun, stopped = [], []
     win.answers._begin = begun.append
-    win.cfg.data["chat"] = {"think_limit": 5}
+    win.cfg.active_profile()["think_limit"] = 5
     win.ui.input.setPlainText("zrób")
     win.chats.send()
     win.answers.worker = type("W", (), {"stop": lambda self: stopped.append(1), "wait": lambda self, ms: None,

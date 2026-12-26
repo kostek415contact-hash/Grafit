@@ -97,6 +97,7 @@ The **gear** next to a model opens its settings. Each model has its own **profil
 | KV cache type | `q8_0` saves memory |
 | Temperature | 0.1–0.4 for predictable code |
 | Reasoning budget | server-side limit on thinking |
+| Thinking limit (tokens) | next to the context: after this much thinking on one step Grafit asks again, without it |
 | Vision, mmproj file | reading pictures |
 | Extra arguments | any `llama-server` option |
 
@@ -257,7 +258,7 @@ ComfyUI is required (`~/ComfyUI` by default, change in **Settings → Tools**).
 |---|---|
 | General | `llama-server`, notifications, tray, commit descriptions |
 | Context | summarizing long chats |
-| Appearance | theme, colours, font, language, how steps and thinking are shown, thinking limit |
+| Appearance | theme, colours, font, language, how steps and thinking are shown |
 | Tools | paths to Blender and ComfyUI |
 | Internet, Network model | network access |
 | Updates, What's new | new versions and the change list |

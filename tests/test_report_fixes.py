@@ -180,3 +180,30 @@ def test_work_that_ends_without_words_asks_once_for_a_summary(env, monkeypatch):
     assert "kopiuj odpowiedź" in shown
     win.agent.loop.reset()
     assert not win.agent.loop.wrapped
+
+
+def test_a_part_that_a_block_already_has_is_an_error():
+    from grafit.modes.pcb import blocks, design
+    twice = {"components": [{"ref": "U9", "value": "CH340C", "footprint": "A:B"}], "nets": {},
+             "blocks": [{"type": "usb_uart"}]}
+    assert any("U9 is the part that block usb_uart" in e for e in blocks.expand(twice)[1])
+    assert not blocks.expand(dict(twice, components=[{"ref": "R9", "value": "100nF", "footprint": "A:B"}]))[1]
+    comps = {"J1": {"footprint": "Connector_USB:X", "pads": {"1"}},
+             "H1": {"footprint": "MountingHole:M3", "pads": {"1"}}}
+    said = design.check_unwired(comps, {})
+    assert len(said) == 1 and said[0].startswith("J1:")
+
+
+def test_ready_is_said_only_when_nothing_else_is_running(env, monkeypatch):
+    win, proj, H = env
+    said = []
+    monkeypatch.setattr(win.offers, "_notify", said.append)
+    win.answers.ready_due = True
+    win.boards.pending = 1                                   # the board is still being made
+    for _ in range(20):
+        win.answers.tell_when_ready()
+    assert not said
+    win.boards.pending = 0
+    for _ in range(20):
+        win.answers.tell_when_ready()
+    assert len(said) == 1

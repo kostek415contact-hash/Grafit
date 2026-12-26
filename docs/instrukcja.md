@@ -98,6 +98,7 @@ Najważniejsze pola:
 | Typ cache KV | `q8_0` oszczędza pamięć |
 | Temperatura | 0,1–0,4 dla przewidywalnego kodu |
 | Budżet rozumowania | limit myślenia po stronie serwera |
+| Limit myślenia (tokeny) | przy kontekście: po tylu tokenach myślenia nad jednym krokiem Grafit pyta jeszcze raz, bez myślenia |
 | Wizja, plik mmproj | czytanie obrazów |
 | Dodatkowe argumenty | dowolne opcje `llama-server` |
 
@@ -260,7 +261,7 @@ Potrzebne jest ComfyUI (domyślnie `~/ComfyUI`, zmiana w **Ustawienia → Narzę
 |---|---|
 | Ogólne | `llama-server`, powiadomienia, zasobnik, opisy commitów |
 | Kontekst | streszczanie długich czatów |
-| Wygląd | motyw, kolory, czcionka, język, widok kroków i myślenia, limit myślenia |
+| Wygląd | motyw, kolory, czcionka, język, widok kroków i myślenia |
 | Narzędzia | ścieżki Blendera i ComfyUI |
 | Internet, Model sieciowy | dostęp do sieci |
 | Aktualizacje, Co nowego | nowe wersje i lista zmian |

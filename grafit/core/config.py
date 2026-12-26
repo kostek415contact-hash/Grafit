@@ -50,6 +50,7 @@ DEFAULT_PROFILE = {
     "mmproj": "",                    # empty = the mmproj file next to the model
     "reasoning_budget": -1,          # -1 = no limit
     "reasoning_message": "",
+    "think_limit": 6000,             # tokens of thinking for one step before it is asked again without; 0 = none
     "chat_template": "",             # empty = the model's own
     "load_mode": "auto",
     "ctx_checkpoints": -1,           # -1 = server default
@@ -81,7 +82,7 @@ MEMORY_KEYS = ("ctx", "ngl", "n_cpu_moe", "memory_mode", "vram_budget_gb", "ram_
                "ubatch", "extra_args", "temperature", "top_p", "top_k", "min_p",
                "max_tokens", "repeat_penalty", "presence_penalty", "seed", "parallel", "spec",
                "tensor_split", "vision", "mmproj", "reasoning_budget", "reasoning_message",
-               "chat_template", "load_mode", "ctx_checkpoints", "cache_ram", "lora")
+               "think_limit", "chat_template", "load_mode", "ctx_checkpoints", "cache_ram", "lora")
 
 
 class Config:

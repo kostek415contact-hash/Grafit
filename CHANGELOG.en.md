@@ -1,5 +1,10 @@
 # Grafit changes
 
+## 0.32.10
+- **Settings:** "Thinking limit" is next to the context in the model settings (per profile)
+- **Notification:** "The answer is ready" comes only after the board, the checks and their fixes are done too
+- **PCB:** a part listed again beside a ready-made block, or a part with no connection at all, is an error the model has to fix
+
 ## 0.32.9
 - **Chat:** a long answer is redrawn less often so the window does not stall. The list of changes no longer folds during the work, and the text to copy does not fill the memory
 

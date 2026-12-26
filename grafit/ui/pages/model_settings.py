@@ -16,7 +16,7 @@ from ...llm.server import command_text
 from ...core.i18n import tr
 from . import param_widgets
 from .profile_actions import ProfileActions
-from .settings_fields import BudgetSlider, CONTEXT_FIELD, GENERATION_GROUPS, HELP, LOAD_GROUPS, SAMPLING_FIELDS
+from .settings_fields import BudgetSlider, CONTEXT_FIELD, GENERATION_GROUPS, HELP, LOAD_GROUPS, SAMPLING_FIELDS, THINK_FIELD
 
 
 class ModelSettingsDialog(ProfileActions, QDialog):
@@ -157,6 +157,7 @@ class ModelSettingsDialog(ProfileActions, QDialog):
         self.memory_panel = MemoryPanel()
         form.addWidget(self.memory_panel)
         self._row(form, "ctx", tr("Kontekst"), self._make(CONTEXT_FIELD))
+        self._row(form, THINK_FIELD[0], THINK_FIELD[1], self._make(THINK_FIELD))
         titles = {"PAMIĘĆ": tr("PAMIĘĆ")}
         for title, specs in LOAD_GROUPS:
             if title == "SERWER":

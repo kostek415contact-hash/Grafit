@@ -159,16 +159,6 @@ class AppearancePanel(QWidget):
         f.addRow(tr("Pokazuj całe myślenie"), self.thinking,
                  tr("Wyłączone: myślenie widać w czasie pracy, potem zwija się do jednego wiersza."))
 
-        self.think_limit = QSpinBox()
-        self.think_limit.setRange(0, 100000)
-        self.think_limit.setSingleStep(1000)
-        self.think_limit.setSpecialValueText(tr("bez limitu"))
-        self.think_limit.setValue(int(chat.get("think_limit", 6000)))
-        f.addRow(tr("Limit myślenia (tokeny)"), self.think_limit,
-                 tr("Gdy model myśli dłużej nad jednym krokiem, Grafit przerywa i pyta jeszcze raz bez myślenia. "
-                    "Chroni przed kręceniem się w kółko."))
-        self.think_limit.valueChanged.connect(self.apply)
-
         self.name.currentIndexChanged.connect(lambda _i: self._preset(self.name.currentData()))
         self.steps.currentIndexChanged.connect(self.apply)
         self.thinking.toggled.connect(self.apply)
@@ -221,8 +211,7 @@ class AppearancePanel(QWidget):
         if data["name"] == theme.CUSTOM:
             data.update({key: row.value() for key, row in self.colors.items()})
         self.cfg.data["theme"] = data
-        self.cfg.data["chat"] = {"steps": self.steps.currentData(), "thinking": self.thinking.isChecked(),
-                                 "think_limit": self.think_limit.value()}
+        self.cfg.data["chat"] = {"steps": self.steps.currentData(), "thinking": self.thinking.isChecked()}
         if self.preview:
             self.preview(data)
 

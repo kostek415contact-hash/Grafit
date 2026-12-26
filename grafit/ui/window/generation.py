@@ -17,6 +17,7 @@ from .component import Component
 class Answers(Component):
     def __init__(self, app):
         super().__init__(app)
+        self.ready_due, self.calm = False, 0    # the "answer is ready" notification, held back
         self.worker = None
         self.loop_guard, self.looped, self.loop_retried = loopguard.LoopGuard(), False, False
         self.summary_worker = None
@@ -180,10 +181,19 @@ class Answers(Component):
         self.dirty = True
     def on_progress(self, data: dict):
         self.prompt_progress = data
+    def tell_when_ready(self):
+        """Say "ready" once the board, the checks and whatever they start have all finished."""
+        if not self.ready_due:
+            return
+        self.calm = self.calm + 1 if self.app.driver.quiet() else 0
+        if self.calm >= 8:                                  # a moment of nothing at all
+            self.ready_due = False
+            self.app.offers._notify(tr("Odpowiedź gotowa."))
+
     @property
     def think_limit(self) -> int:
         """Tokens of thinking allowed for one step; 0 = no limit."""
-        return int((self.app.cfg.data.get("chat") or {}).get("think_limit", THINK_LIMIT))
+        return int(self.app.switches.profile().get("think_limit", THINK_LIMIT))
     def _progress_text(self) -> str:
         """How far the model is with reading the prompt ("" when unknown or done)."""
         d = self.prompt_progress
@@ -303,8 +313,10 @@ class Answers(Component):
         self.app.view.render()
         self.app.view._update_buttons()
         self.app.changes._refresh_tasks()
-        if not info["stopped"] and time.monotonic() - self.t_start > 20:
-            self.app.offers._notify(tr("Odpowiedź gotowa."))
+        if info["stopped"]:
+            self.ready_due = False
+        elif time.monotonic() - self.t_start > 20:
+            self.ready_due, self.calm = True, 0             # said later: a check may still send the model back
         if not info["stopped"]:
             self.app.projects._unity_wait()
         if not info["stopped"] and info["finish"] != "length" and not self.app.plugins._stop_hooks():

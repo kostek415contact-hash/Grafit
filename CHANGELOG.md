@@ -1,5 +1,10 @@
 # Zmiany w Grafit
 
+## 0.32.10
+- **Ustawienia:** „Limit myślenia” jest przy kontekście w ustawieniach modelu (osobno dla każdego profilu)
+- **Powiadomienie** „Odpowiedź gotowa” pojawia się dopiero, gdy skończą się też płytka, sprawdzenia i poprawki
+- **PCB:** części dopisane drugi raz obok gotowego bloku oraz części bez żadnego połączenia to błąd, który model musi poprawić
+
 ## 0.32.9
 - **Czat:** długa odpowiedź jest odświeżana rzadziej, żeby okno nie stawało. Lista zmian nie zwija się w trakcie pracy, a tekst do kopiowania nie zapełnia pamięci
 

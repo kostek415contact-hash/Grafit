@@ -20,6 +20,7 @@ SAMPLING_FIELDS = [
 
 
 CONTEXT_FIELD = ("ctx", tr("Kontekst"), "slider", (0, 262144, 1024, "Auto", 0, 1048576))
+THINK_FIELD = ("think_limit", tr("Limit myślenia (tokeny)"), "int", (0, 100000, 1000, tr("bez limitu")))
 
 
 LOAD_GROUPS = [
@@ -161,6 +162,8 @@ HELP = {
     # memory
     "ctx": tr("Ile tekstu (rozmowy i plików) model widzi naraz, w tokenach. Większy kontekst zajmuje więcej "
            "pamięci. „Auto” bierze wartość z modelu."),
+    "think_limit": tr("Gdy model myśli dłużej nad jednym krokiem, Grafit przerywa i pyta jeszcze raz bez myślenia. "
+                      "Chroni przed kręceniem się w kółko."),
     "cache_k": tr("Dokładność pamięci podręcznej rozmowy (klucze). q8_0 zajmuje mniej więcej połowę f16, q4_0 "
                "około ćwierć, ale może lekko pogorszyć odpowiedzi."),
     "cache_v": tr("Dokładność pamięci podręcznej rozmowy (wartości). Działa jak typ K; zwykle ustawia się oba "

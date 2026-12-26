@@ -139,6 +139,7 @@ def check(design: dict, dirs: list | None = None, symbols: list | None = None) -
         for c in comps.values():
             errors += kicad_symbols.check_pins(c, used, lib)
         errors += kicad_symbols.check_names(comps, nets, lib)
+    errors += check_unwired(comps, used)
     errors += check_two_pin(comps, used, no_connect)
     errors += check_relay_coils(comps, nets, used)
     for ref, c in comps.items():
@@ -154,6 +155,15 @@ def check(design: dict, dirs: list | None = None, symbols: list | None = None) -
         warnings.append("KiCad footprint libraries not found: footprints and pad numbers were NOT checked.")
     return errors, warnings, {"title": str(design.get("title", "")), "components": comps, "nets": nets,
                               "no_connect": sorted(no_connect)}
+
+
+def check_unwired(comps: dict, used: dict) -> list:
+    """A part with no pin in any net does nothing: usually a second copy of what a block already has."""
+    alone = ("MountingHole", "Fiducial", "TestPoint")
+    return ["%s: none of its pads is in any net. Remove it, or wire it. A ready-made block brings its own parts, "
+            "do not list them again." % ref for ref, c in comps.items()
+            if c["pads"] and not c["footprint"].startswith(alone)
+            and not any(key.startswith(ref + ".") for key in used)]
 
 
 GROUND = re.compile(r"^(?:[ADP]?GND|VSS)(?:_|$)", re.I)
