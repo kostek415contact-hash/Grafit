@@ -255,6 +255,8 @@ ComfyUI is required (`~/ComfyUI` by default, change in **Settings → Tools**).
 
 **Dictation:** `sudo dnf install python3-pywhispercpp pipewire-utils`, then **Settings → Dictation → download the speech model** (about 500 MB). Recordings stay on your computer and are deleted after transcription.
 
+**Christmas decorations** (snow, lights, a sleigh) in "Automatic" mode run from 1 December to 6 January. They stop when the window is minimized or you work in another program, and clicks go through them. Pick the **Święta** theme in **+ → Theme**.
+
 ## Shortcuts, data, backup
 | Keys | Action |
 |---|---|

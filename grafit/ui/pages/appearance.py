@@ -5,7 +5,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor, QPainter, QPen
 from PyQt6.QtWidgets import QAbstractButton, QHBoxLayout, QLabel, QLineEdit, QSlider, QSpinBox, QWidget
 
-from .. import theme
+from .. import festive, theme
 from ..rows import Combo, Form, Switch
 from ...core.i18n import tr
 
@@ -13,6 +13,10 @@ SWATCHES = {"accent": ("#6f8fb0", "#4f97d8", "#7fa86b", "#e0313f", "#d9822b", "#
             "bg": ("#1a1a1a", "#000000", "#0e141d", "#0c1a12", "#18121d", "#20252b", "#f7f7f5"),
             "fg": ("#e4e4e4", "#ffffff", "#f5efe2", "#cfd6de", "#e2e8de", "#1e2022", "#3a3f45")}
 STEPS = (("auto", tr("Zwijaj długie")), ("open", tr("Zawsze rozwinięte")), ("closed", tr("Zawsze zwinięte")))
+
+
+DECORATIONS = ((festive.AUTO, tr("Automatycznie (grudzień)")), (festive.ON, tr("Zawsze")),
+               (festive.OFF, tr("Wyłączone")))
 
 
 class Swatch(QAbstractButton):
@@ -74,6 +78,7 @@ class AppearancePanel(QWidget):
         super().__init__()
         self.cfg, self.preview = cfg, preview
         self.before = dict(cfg.data.get("theme") or {}), dict(cfg.data.get("chat") or {})
+        self.decorations_before = cfg.data.get("festive", festive.AUTO)
         chat = cfg.data.get("chat") or {}
         now = theme.palette(cfg.data.get("theme"))
         f = Form(self)
@@ -96,6 +101,14 @@ class AppearancePanel(QWidget):
         f.addRow(tr("Kontrast"), self.contrast, tr("Jak mocno karty i ramki odcinają się od tła."))
         self.font = self._slider(12, 19, int(now["font"]))
         f.addRow(tr("Wielkość liter"), self.font, tr("Tekst w całej aplikacji."))
+
+        self.decorations = Combo()
+        for value, label in DECORATIONS:
+            self.decorations.addItem(label, value)
+        self.decorations.setCurrentIndex(max(0, self.decorations.findData(self.decorations_before)))
+        f.addRow(tr("Dekoracje świąteczne"), self.decorations,
+                 tr("Padający śnieg, lampki i co jakiś czas sanie. Nie przeszkadzają w klikaniu. "
+                    "Pasuje do nich motyw Święta."))
 
         f.addRow(QLabel(tr("Czat"), objectName="group"))
         self.language = Combo()
@@ -127,6 +140,14 @@ class AppearancePanel(QWidget):
         self.name.currentIndexChanged.connect(lambda _i: self._preset(self.name.currentData()))
         self.steps.currentIndexChanged.connect(self.apply)
         self.thinking.toggled.connect(self.apply)
+        self.decorations.currentIndexChanged.connect(self._decorate)
+
+    def _decorate(self, *_):
+        self.cfg.data["festive"] = self.decorations.currentData()
+        window = getattr(self.preview, "__self__", None)          # the window part that repaints the theme
+        layer = getattr(getattr(window, "ui", None), "festive", None)
+        if layer:
+            layer.set_choice(self.cfg.data["festive"])
 
     def _language(self, _i):
         self.cfg.data["language"] = self.language.currentData()
@@ -165,5 +186,6 @@ class AppearancePanel(QWidget):
 
     def revert(self):
         self.cfg.data["theme"], self.cfg.data["chat"] = dict(self.before[0]), dict(self.before[1])
+        self.decorations.setCurrentIndex(self.decorations.findData(self.decorations_before))
         if self.preview:
             self.preview(self.cfg.data["theme"])

@@ -107,6 +107,12 @@ class Composer(Component):
         self.app.cfg.save()
         self.app.view.apply_theme(self.app.cfg.data["theme"])
 
+    def toggle_festive(self):
+        choice = "off" if self.ui.festive.enabled else "on"
+        self.app.cfg.data["festive"] = choice
+        self.app.cfg.save()
+        self.ui.festive.set_choice(choice)
+
     def add_file(self):
         if not self.app.projects.project:
             self.app.projects.open_project_dialog()

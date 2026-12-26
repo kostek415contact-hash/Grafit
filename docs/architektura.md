@@ -162,6 +162,7 @@ Czat rysuje `render`: `ChatView.parts()` dzieli rozmowę na starsze wymiany i os
 - `modelcards.py` – nazwa modelu, karta, przełącznik, pasek potwierdzenia
 - `plusmenu.py` – menu pod „+” przy polu wiadomości
 - `zoomview.py` – powiększany podgląd obrazów i SVG
+- `festive.py` – śnieg, lampki i sanie nad oknem
 - `meshview.py` – obracany widok 3D
 - `autotests/` – testy automatyczne: `app_cases`, `model_cases`, `pcb_cases`
 - `modelpage.py` – suwaki i podsumowanie pamięci

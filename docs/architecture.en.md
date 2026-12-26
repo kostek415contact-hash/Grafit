@@ -162,6 +162,7 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 - `modelcards.py` – model name, card, segmented switch, confirm bar
 - `plusmenu.py` – the menu under “+” next to the message box
 - `zoomview.py` – zoomable preview of pictures and SVG
+- `festive.py` – snow, lights and a sleigh over the window
 - `meshview.py` – the rotatable 3D view
 - `autotests/` – the automatic tests: `app_cases`, `model_cases`, `pcb_cases`
 - `modelpage.py` – sliders and memory summary

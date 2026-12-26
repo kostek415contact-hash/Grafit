@@ -2800,4 +2800,10 @@ EN = {
     'Kolejka nie wystartowała: %s': 'The queue did not start: %s',
     'zapisuję w pamięci projektu': 'saving to the project memory',
     'już zapisane': 'already noted',
+    'Automatycznie (grudzień)': 'Automatic (December)',
+    'Zawsze': 'Always',
+    'Dekoracje świąteczne': 'Christmas decorations',
+    'Padający śnieg, lampki i co jakiś czas sanie. Nie przeszkadzają w klikaniu. Pasuje do nich motyw Święta.': 'Falling snow, lights and now and then a sleigh. They do not get in the way of clicks. The Święta theme goes well with them.',
+    'Śnieg i lampki': 'Snow and lights',
+    'Wesołych Świąt! Od czego zaczynamy?': 'Merry Christmas! Where do we start?',
 }

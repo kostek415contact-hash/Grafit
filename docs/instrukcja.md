@@ -258,6 +258,8 @@ Potrzebne jest ComfyUI (domyślnie `~/ComfyUI`, zmiana w **Ustawienia → Narzę
 
 **Dyktowanie:** `sudo dnf install python3-pywhispercpp pipewire-utils`, potem **Ustawienia → Dyktowanie → Pobierz model mowy** (ok. 500 MB). Nagranie nie wychodzi z komputera i jest kasowane po zamianie na tekst.
 
+**Dekoracje świąteczne** (śnieg, lampki, sanie) w trybie „Automatycznie” działają od 1 grudnia do 6 stycznia. Stają, gdy okno jest zminimalizowane albo pracujesz w innym programie. Nie przeszkadzają w klikaniu. Motyw **Święta** wybierzesz w **+ → Motyw**.
+
 ## Skróty, dane, kopia zapasowa
 | Klawisze | Działanie |
 |---|---|

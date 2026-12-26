@@ -1,5 +1,8 @@
 # Zmiany w Grafit
 
+## 0.25.0
+- **Święta:** padający śnieg, lampki i przelatujące sanie. W grudniu włączają się same; wyłączysz je w **+ → Motyw → Śnieg i lampki** albo w Ustawieniach → Wygląd
+
 ## 0.24.0
 - PCB: ścieżki może prowadzić **Freerouting** (Ustawienia → Narzędzia); widok **Płytka w 3D** w Podglądzie
 - PCB: schemat ma narysowane przewody, a etykiety zostają tam, gdzie tak czytelniej

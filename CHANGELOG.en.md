@@ -1,5 +1,8 @@
 # Grafit changes
 
+## 0.25.0
+- **Christmas:** falling snow, lights and a sleigh flying by. On by itself in December; switch off with **+ → Theme → Snow and lights** or in Settings → Appearance
+
 ## 0.24.0
 - PCB: tracks can be laid by **Freerouting** (Settings → Tools); **Board in 3D** in the Preview view
 - PCB: the schematic has drawn wires, with labels where that reads better

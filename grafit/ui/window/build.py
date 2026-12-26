@@ -7,6 +7,7 @@ from PyQt6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QListWidget, QLineEdit, QPushButton, QSplitter, QStackedWidget,
     QTextBrowser, QVBoxLayout, QWidget)
 
+from ..festive import Festive
 from ..pictures import PictureStrip
 from ... import __version__
 from ..modelpanel import ModelPanel
@@ -28,6 +29,7 @@ class Layout(Component):
     def _build_ui(self):
         root = QWidget()
         self.app.setCentralWidget(root)
+        self.festive = Festive(self.app, self.app.cfg.data.get("festive", "auto"))
         self.model_panel = ModelPanel(self.app)
         outer = QVBoxLayout(root)
         outer.setContentsMargins(0, 0, 0, 0)
