@@ -1,5 +1,11 @@
 # Grafit changes
 
+## 1.0.3
+- **The message box** has the right height with other fonts too (it was a line short, which failed the build on GitHub)
+
+## 1.0.2
+- **A chat opens at its end.** After a start the view sometimes stayed at the top
+
 ## 1.0.1
 - **The message box** grows with the text (up to about 40% of the window height), so a long request is visible as a whole
 

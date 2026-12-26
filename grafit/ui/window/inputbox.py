@@ -1,4 +1,6 @@
 """The box you type the message in."""
+import math
+
 from PyQt6.QtCore import QEvent, Qt, pyqtSignal
 from PyQt6.QtWidgets import QPlainTextEdit
 
@@ -17,13 +19,13 @@ class InputBox(QPlainTextEdit):
 
     def fit(self):
         """As tall as the text, up to about 40 % of the window; past that it scrolls."""
-        line, lines, block = self.fontMetrics().lineSpacing(), 0, self.document().begin()
-        while block.isValid() and lines < 200:
-            lines += max(1, block.layout().lineCount())
+        text, block = 0.0, self.document().begin()     # as laid out: other letters can make a line taller
+        while block.isValid() and text < 4000:
+            text += self.blockBoundingRect(block).height()
             block = block.next()
         around = self.height() - self.viewport().height() + 2 * int(self.document().documentMargin())
         high = max(self.LOW, int(self.window().height() * .4))
-        wanted = min(high, max(self.LOW, lines * line + around + 2))
+        wanted = min(high, max(self.LOW, math.ceil(text) + around + 2))
         if wanted != self.height():
             self.setFixedHeight(wanted)
 

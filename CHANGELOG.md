@@ -1,5 +1,11 @@
 # Zmiany w Grafit
 
+## 1.0.3
+- **Pole wiadomości** ma właściwą wysokość także przy innej czcionce (było o linię za niskie i nie przeszło budowanie na GitHubie)
+
+## 1.0.2
+- **Czat otwiera się na końcu rozmowy.** Zdarzało się, że po uruchomieniu widok stawał na początku
+
 ## 1.0.1
 - **Pole wiadomości** rośnie razem z tekstem (do około 40% wysokości okna), więc długie polecenie widać w całości
 

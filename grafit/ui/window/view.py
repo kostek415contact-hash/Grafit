@@ -1,7 +1,7 @@
 """Drawing the chat, its links, status line, buttons and theme."""
 import time
 
-from PyQt6.QtCore import QTimer
+from PyQt6.QtCore import QTimer, Qt
 from PyQt6.QtGui import QCursor
 from PyQt6.QtWidgets import QApplication
 
@@ -29,6 +29,7 @@ class View(Component):
         self.render_timer.timeout.connect(self._tick)
         self.render_timer.start()
         self.follow = True
+        self.by_user = False         # you are scrolling the chat right now
         self.rendering = False
         self.rendered = None
         self.view_note = ''
@@ -143,10 +144,30 @@ class View(Component):
             if not self.app.switches.busy and self.ui.ask.isHidden():
                 QTimer.singleShot(0, self.app.switches._adopt_view)
         self.app.changes._update_edit_buttons()
+    def _chat_action(self, _action):
+        """The wheel, the keys or the slider: the next move of the chat is yours."""
+        self.by_user = True
+        QTimer.singleShot(0, lambda: setattr(self, "by_user", False))
+
     def _chat_scrolled(self, value):
-        """Only your own scrolling decides whether the chat follows the answer."""
-        if not self.rendering:
-            self.follow = value >= self.ui.chat.verticalScrollBar().maximum() - 4
+        """Your scrolling decides whether the chat follows the answer. Qt also throws it to the very top
+        by itself while a window that has just opened is being laid out: that is not you."""
+        if self.rendering:
+            return
+        bar = self.ui.chat.verticalScrollBar()
+        at_end = value >= bar.maximum() - 4
+        thrown = self.follow and not at_end and value <= self.ui.chat.document().documentMargin() \
+            and not self.by_user and QApplication.mouseButtons() == Qt.MouseButton.NoButton
+        if thrown:
+            QTimer.singleShot(0, self._back_to_end)
+        else:
+            self.follow = at_end
+
+    def _back_to_end(self):
+        if self.follow:
+            bar = self.ui.chat.verticalScrollBar()
+            bar.setValue(bar.maximum())
+
     def _chat_grew(self, _low, high):
         if self.follow and not self.ui.chat.verticalScrollBar().isSliderDown():   # long blocks are measured later
             self.ui.chat.verticalScrollBar().setValue(high)

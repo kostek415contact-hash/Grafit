@@ -78,6 +78,7 @@ class Layout(Component):
         self.pane = ChatPane(self.chat)
         c.addWidget(self.chat, 100)
         bar = self.chat.verticalScrollBar()
+        bar.actionTriggered.connect(self.app.view._chat_action)
         bar.valueChanged.connect(self.app.view._chat_scrolled)
         bar.rangeChanged.connect(self.app.view._chat_grew)
         bar.sliderReleased.connect(self.app.view._chat_released)

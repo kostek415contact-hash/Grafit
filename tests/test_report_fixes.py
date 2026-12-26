@@ -1,3 +1,5 @@
+import pytest
+
 from grafit.modes import comfy, workkind
 from grafit.modes.pcb import symbols
 
@@ -209,12 +211,14 @@ def test_ready_is_said_only_when_nothing_else_is_running(env, monkeypatch):
     assert len(said) == 1
 
 
-def test_the_message_box_grows_with_the_text(env):
+@pytest.mark.parametrize("font", ["", "font-size: 17px;", "font-family: serif; font-size: 15px;"])
+def test_the_message_box_grows_with_the_text(env, font):
     from PyQt6.QtWidgets import QApplication
     win, proj, H = env
     win.resize(1200, 800)
     win.show()
     box = win.ui.input
+    box.setStyleSheet("QPlainTextEdit {%s}" % font)
     QApplication.processEvents()
     assert box.height() == box.LOW
     box.setPlainText("Przeprowadź przegląd i naprawę warstwy sieciowej projektu. " * 12)
@@ -230,3 +234,30 @@ def test_the_message_box_grows_with_the_text(env):
     for _ in range(20):
         QApplication.processEvents()
     assert win.ui.btn_add.mapTo(win, win.ui.btn_add.rect().topLeft()).y() >= box.mapTo(win, box.rect().bottomLeft()).y()
+
+
+def test_a_chat_opens_at_its_end_and_your_own_scrolling_stays(env):
+    from PyQt6.QtWidgets import QAbstractSlider, QApplication
+    from grafit.chat.sessions import Session
+
+    def pump():
+        for _ in range(40):
+            QApplication.processEvents()
+    win, proj, H = env
+    chat = Session.new(str(proj))
+    chat.add_user("pytanie")
+    for i in range(60):
+        chat.messages.append({"role": "assistant", "content": "Akapit %d. " % i + "tekst " * 60})
+    win.store.save(chat)
+    win.resize(1400, 900)
+    win.switches._view(win.store.load(chat.id))          # opened before the window is on screen
+    win.show()
+    pump()
+    bar = win.ui.chat.verticalScrollBar()
+    assert bar.maximum() > 0 and bar.value() == bar.maximum() and win.view.follow
+    bar.triggerAction(QAbstractSlider.SliderAction.SliderPageStepSub)         # you scroll up
+    pump()
+    assert bar.value() < bar.maximum() and not win.view.follow
+    win.view.render()
+    pump()
+    assert bar.value() < bar.maximum()
