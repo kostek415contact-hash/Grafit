@@ -7,8 +7,8 @@ from PyQt6.QtGui import QImage, QPainter, QPainterPath, QPixmap, QTextDocument
 from PyQt6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout,
                              QTextBrowser, QWidget)
 
-from ..extensions import market
-from .modelhub import AVATARS, Card
+from ..extensions import hubnet, model_pages
+from .modelcards import AVATARS, Card
 
 
 def label(text: str, name: str = "", wrap: bool = False) -> QLabel:
@@ -35,7 +35,7 @@ def scroller() -> QScrollArea:
 
 def background(owner, then, fn, *args):
     """Run fn in a thread; `then(result, error)` only if the widget asking is still there."""
-    task = market.Task(fn, *args)
+    task = hubnet.Task(fn, *args)
     task.done.connect(lambda result, error: None if sip.isdeleted(owner) else then(result, error))
     task.start()
 
@@ -61,7 +61,7 @@ class Avatar(QLabel):
         queue = self.waiting.setdefault(org, [])
         queue.append(self)
         if len(queue) == 1:
-            task = market.Task(market.avatar, org)
+            task = hubnet.Task(model_pages.avatar, org)
             task.done.connect(lambda path, _error, org=org: Avatar.arrived(org, path))
             task.start()
 
@@ -159,9 +159,9 @@ class Readme(QTextBrowser):
     def show_markdown(self, text: str):
         self.text = text
         self._render()
-        for url in market.pictures(text):
+        for url in model_pages.pictures(text):
             if url not in self.cache:
-                background(self, lambda data, error, url=url: self._arrived(url, data), market.picture, url)
+                background(self, lambda data, error, url=url: self._arrived(url, data), model_pages.picture, url)
 
     def _arrived(self, url: str, data):
         img = QImage.fromData(data) if data else QImage()

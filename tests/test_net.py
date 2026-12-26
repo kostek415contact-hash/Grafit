@@ -82,17 +82,17 @@ def test_web_needs_permission_but_auto_edits_stay_auto(env, monkeypatch):
     win, proj, H = env
     monkeypatch.setattr(web, "run", fake_run)
     win.cfg.data["web"] = {"mode": "ask", "allowed": [], "searx": ""}
-    win.mode_box.setCurrentIndex(1)
+    win.ui.mode_box.setCurrentIndex(1)
     edit = {"name": "edit_file", "arguments": {"path": "Assets/Scripts/Player.cs", "old_str": "Move", "new_str": "Run"}}
     H.script = [fetch("https://docs.python.org/3/"), {"tool_calls": [edit]}, {"text": ["ok"]}]
     ask(win, "sprawdź dokumentację")
-    assert wait(lambda: not win.ask.isHidden() and win.web_call is not None)
-    assert "docs.python.org" in win.ask.label.text() and win.web_worker is None and win.busy
-    win.ask.buttons[1].click()                                   # always for this domain
-    assert wait(lambda: not win.busy), "the internet is asked about; file changes in auto mode are not"
-    assert win.awaiting is None and "Run" in (proj.root / "Assets/Scripts/Player.cs").read_text()
-    assert "docs.python.org" in win.cfg.data["web"]["allowed"] and win.web_tainted
-    assert "PAGE https://docs.python.org/3/" in [m for m in win.session.messages if m["role"] == "tool"][0]["content"]
+    assert wait(lambda: not win.ui.ask.isHidden() and win.outside.web_call is not None)
+    assert "docs.python.org" in win.ui.ask.label.text() and win.outside.web_worker is None and win.switches.busy
+    win.ui.ask.buttons[1].click()                                   # always for this domain
+    assert wait(lambda: not win.switches.busy), "the internet is asked about; file changes in auto mode are not"
+    assert win.agent.awaiting is None and "Run" in (proj.root / "Assets/Scripts/Player.cs").read_text()
+    assert "docs.python.org" in win.cfg.data["web"]["allowed"] and win.switches.web_tainted
+    assert "PAGE https://docs.python.org/3/" in [m for m in win.chats.session.messages if m["role"] == "tool"][0]["content"]
 
 
 def test_web_refused_off_and_stop(env, monkeypatch):
@@ -100,21 +100,21 @@ def test_web_refused_off_and_stop(env, monkeypatch):
     monkeypatch.setattr(web, "run", fake_run)
     H.script = [fetch("https://a.com/"), {"text": ["bez sieci"]}]
     ask(win, "x")                                                # mode off
-    assert wait(lambda: not win.busy)
-    assert "turned off" in win.session.messages[2]["content"]
+    assert wait(lambda: not win.switches.busy)
+    assert "turned off" in win.chats.session.messages[2]["content"]
     assert all(t["function"]["name"] != "web_fetch" for t in H.log[0][1]["tools"])
     win.cfg.data["web"] = {"mode": "allowed", "allowed": ["ok.com"], "searx": ""}
     H.script = [fetch("https://a.com/"), {"text": ["nie"]}]
     ask(win, "y")
-    assert wait(lambda: not win.busy) and win.ask.isHidden()
-    assert "not on the user's list" in [m for m in win.session.messages if m["role"] == "tool"][-1]["content"]
+    assert wait(lambda: not win.switches.busy) and win.ui.ask.isHidden()
+    assert "not on the user's list" in [m for m in win.chats.session.messages if m["role"] == "tool"][-1]["content"]
     win.cfg.data["web"]["mode"] = "ask"
     H.script = [fetch("https://a.com/")]
     ask(win, "z")
-    assert wait(lambda: win.web_call is not None)
-    win.stop_generation()
-    assert not win.busy and win.ask.isHidden()
-    assert "cancelled" in win.session.messages[-1]["content"]
+    assert wait(lambda: win.outside.web_call is not None)
+    win.answers.stop_generation()
+    assert not win.switches.busy and win.ui.ask.isHidden()
+    assert "cancelled" in win.chats.session.messages[-1]["content"]
 
 
 def test_remote_validation():
@@ -130,15 +130,15 @@ def test_remote_model_needs_confirmation_and_no_local_server(env, site):
     win, proj, H = env
     win.server.state = srv.STOPPED
     win.cfg.data["remote"] = {"url": site + "/v1", "model": "duzy", "key": "tajny", "context": 32768}
-    win._update_option_chips()
-    assert not win.where_box.isHidden()
-    win.where_box.setCurrentIndex(1)
-    win._where_picked(1)
-    assert not win.use_remote and not win.ask.isHidden()         # still local until confirmed
-    win.ask.buttons[0].click()
-    assert win.use_remote
+    win.models._update_option_chips()
+    assert not win.ui.where_box.isHidden()
+    win.ui.where_box.setCurrentIndex(1)
+    win.models._where_picked(1)
+    assert not win.switches.use_remote and not win.ui.ask.isHidden()         # still local until confirmed
+    win.ui.ask.buttons[0].click()
+    assert win.switches.use_remote
     ask(win, "hej")
-    assert wait(lambda: not win.busy and win.session.messages[-1].get("content") == "z sieci")
+    assert wait(lambda: not win.switches.busy and win.chats.session.messages[-1].get("content") == "z sieci")
     path, headers, body = Site.log[0]
     assert path == "/v1/chat/completions" and headers["Authorization"] == "Bearer tajny" and body["model"] == "duzy"
     assert not {"cache_prompt", "id_slot", "top_k", "min_p"} & set(body) and win.server.state == srv.STOPPED
@@ -166,28 +166,28 @@ def test_command_and_skill_in_window(env):
     (proj.root / ".claude/commands/testuj.md").write_text("Sprawdź $ARGUMENTS dokładnie")
     (proj.root / ".claude/skills/s1").mkdir(parents=True)
     (proj.root / ".claude/skills/s1/SKILL.md").write_text("---\nname: s1\ndescription: opis\n---\nINSTRUKCJA\n")
-    win.input.insertPlainText("/tes")
-    assert win.mentions.item(0).text() == "/testuj"
-    win._insert_mention("/testuj")
-    win.input.insertPlainText("skok")
+    win.ui.input.insertPlainText("/tes")
+    assert win.ui.mentions.item(0).text() == "/testuj"
+    win.composer._insert_mention("/testuj")
+    win.ui.input.insertPlainText("skok")
     H.script = [{"tool_calls": [{"name": "use_skill", "arguments": {"name": "s1"}}]}, {"text": ["ok"]}]
-    win.send()
-    assert wait(lambda: not win.busy)
+    win.chats.send()
+    assert wait(lambda: not win.switches.busy)
     first = H.log[0][1]["messages"]
     assert first[-1]["content"] == "Sprawdź skok dokładnie" and "- s1: opis" in first[0]["content"]
-    assert any("INSTRUKCJA" in m["content"] for m in win.session.messages if m["role"] == "tool")
-    assert "/testuj skok" in win.chat.toPlainText()
+    assert any("INSTRUKCJA" in m["content"] for m in win.chats.session.messages if m["role"] == "tool")
+    assert "/testuj skok" in win.ui.chat.toPlainText()
 
 
 def test_tests_never_run_by_themselves_after_web(env):
     win, proj, H = env
     win.cfg.data["commands"][str(proj.root)] = {"test": "touch ran.txt"}
-    win.auto_check = "test"
+    win.offers.auto_check = "test"
     H.script = [{"tool_calls": [{"name": "edit_file", "arguments": {"path": "Assets/Scripts/Player.cs", "old_str": "Move", "new_str": "Run"}}]},
                 {"text": ["ok"]}]
     ask(win, "x")
-    assert wait(lambda: win.awaiting is not None)
-    win.session.data["web"] = True
-    win.approve_edit()
-    assert wait(lambda: not win.busy and not win.ask.isHidden())
-    assert not (proj.root / "ran.txt").exists() and win.ask.check.isHidden()
+    assert wait(lambda: win.agent.awaiting is not None)
+    win.chats.session.data["web"] = True
+    win.changes.approve_edit()
+    assert wait(lambda: not win.switches.busy and not win.ui.ask.isHidden())
+    assert not (proj.root / "ran.txt").exists() and win.ui.ask.check.isHidden()

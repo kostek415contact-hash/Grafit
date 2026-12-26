@@ -2,16 +2,17 @@
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, QUrl
-from PyQt6.QtGui import QDesktopServices, QPixmap
-from PyQt6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton,
+from PyQt6.QtGui import QDesktopServices
+from PyQt6.QtWidgets import (QFrame, QHBoxLayout, QListWidget, QListWidgetItem, QPushButton, QSplitter,
                              QStackedWidget, QTextBrowser, QVBoxLayout, QWidget)
 
 from ..modes import comfy
 from ..core.i18n import tr
+from .zoomview import ZoomView
 
 TABS = (tr("Roadmapa"), tr("Zmiany"), tr("Podglądy"))
 ROADMAP, CHANGES, PREVIEWS = range(3)
-PICTURES = (".png", ".jpg", ".jpeg", ".webp")
+PICTURES = (".png", ".jpg", ".jpeg", ".webp", ".svg")
 
 
 def outputs(root) -> list:
@@ -28,32 +29,6 @@ def outputs(root) -> list:
         except OSError:
             continue
     return sorted(set(found), key=lambda p: p.stat().st_mtime, reverse=True)[:60]
-
-
-class Preview(QLabel):
-    """A picture scaled to the width of the panel."""
-
-    def __init__(self):
-        super().__init__()
-        self.picture = QPixmap()
-        self.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
-        self.setMinimumSize(100, 180)
-
-    def show_file(self, path):
-        self.picture = QPixmap(str(path)) if path else QPixmap()
-        self._scale()
-
-    def _scale(self):
-        if self.picture.isNull():
-            self.setText(tr("Brak podglądu"))
-        else:
-            self.setPixmap(self.picture.scaled(self.width(), self.height(), Qt.AspectRatioMode.KeepAspectRatio,
-                                               Qt.TransformationMode.SmoothTransformation))
-
-    def resizeEvent(self, e):
-        super().resizeEvent(e)
-        if not self.picture.isNull():
-            self._scale()
 
 
 class SidePanel(QFrame):
@@ -91,20 +66,60 @@ class SidePanel(QFrame):
         self.files.currentItemChanged.connect(self._picked)
         self.files.setMaximumHeight(180)
         o.addWidget(self.files)
-        self.preview = Preview()
+        self.preview = ZoomView()
         o.addWidget(self.preview, 1)
+        zoom = QHBoxLayout()
+        for text, tip, slot in (("−", tr("Pomniejsz"), lambda _=False: self.preview.zoom_by(1 / 1.5)),
+                                ("+", tr("Powiększ"), lambda _=False: self.preview.zoom_by(1.5)),
+                                ("▢", tr("Całość"), lambda _=False: self.preview.fit())):
+            b = QPushButton(text, objectName="iconbtn")
+            b.setToolTip(tip)
+            b.clicked.connect(slot)
+            zoom.addWidget(b)
+        self.btn_wide = QPushButton("⤢", objectName="iconbtn", checkable=True)
+        self.btn_wide.setToolTip(tr("Podgląd na całe okno (w miejscu czatu)"))
+        self.btn_wide.toggled.connect(self.widen)
+        zoom.addWidget(self.btn_wide)
+        zoom.addStretch(1)
         self.btn_open = QPushButton(tr("Otwórz plik"))
         self.btn_open.clicked.connect(self._open)
-        o.addWidget(self.btn_open)
+        zoom.addWidget(self.btn_open)
+        o.addLayout(zoom)
         self.stack.addWidget(out)
         self.show_tab(ROADMAP)
 
     def show_tab(self, index: int):
+        if index != PREVIEWS and hasattr(self, "btn_wide"):
+            self.narrow()
         self.stack.setCurrentIndex(index)
         for i, b in enumerate(self.tabs):
             b.setChecked(i == index)
         if index == PREVIEWS:
             self.refresh_files()
+
+    def widen(self, on: bool):
+        """The drawing takes the place of the chat until switched back (or until something else needs the chat)."""
+        split = self.parentWidget()
+        if isinstance(split, QSplitter):
+            chat = split.widget(split.indexOf(self) - 1)
+            chat.setVisible(not on)
+
+    def narrow(self):
+        self.btn_wide.setChecked(False)
+
+    def hideEvent(self, e):
+        super().hideEvent(e)
+        if not e.spontaneous():           # minimising the window does not count
+            self.narrow()
+
+    def show_picture(self, path):
+        """Open the previews tab on one file."""
+        self.show_tab(PREVIEWS)
+        for i in range(self.files.count()):
+            if self.files.item(i).data(Qt.ItemDataRole.UserRole) == str(path):
+                self.files.setCurrentRow(i)
+                self.preview.show_file(path)        # it may have been drawn anew under the same name
+                return
 
     def set_project(self, root):
         self.root = Path(root) if root else None

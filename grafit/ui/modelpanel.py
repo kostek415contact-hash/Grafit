@@ -9,7 +9,7 @@ from PyQt6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QLineEdi
 
 from ..llm import server as srv
 from .pages.model_settings import ModelSettingsDialog
-from .modelhub import AVATARS, Card, NameLabel, group, quant_of
+from .modelcards import AVATARS, Card, NameLabel, group, quant_of
 from ..core.i18n import tr
 
 WIDTH = 660
@@ -41,12 +41,12 @@ class ModelPanel(QFrame):
         p.addWidget(self.area, 1)
         foot = QHBoxLayout()
         self.btn_hub = QPushButton(tr("Centrum modeli"), objectName="chip")
-        self.btn_hub.clicked.connect(lambda _=False: (self.close_panel(), win.open_library()))
+        self.btn_hub.clicked.connect(lambda _=False: (self.close_panel(), win.models.open_library()))
         self.btn_reload = QPushButton(tr("Wczytaj ponownie"), objectName="chip")
         self.btn_reload.clicked.connect(lambda _=False: self._run(
-            lambda: win.load_model(win.profile().get("model_path", ""), reload=True)))
+            lambda: win.models.load_model(win.switches.profile().get("model_path", ""), reload=True)))
         self.btn_unload = QPushButton(tr("Zwolnij z pamięci"), objectName="chip")
-        self.btn_unload.clicked.connect(lambda _=False: self._run(win.toggle_server))
+        self.btn_unload.clicked.connect(lambda _=False: self._run(win.serving.toggle_server))
         foot.addWidget(self.btn_hub)
         foot.addStretch(1)
         foot.addWidget(self.btn_reload)
@@ -75,7 +75,7 @@ class ModelPanel(QFrame):
         d.setWindowFlags(Qt.WindowType.Widget)
         for b in d.findChildren(QPushButton):
             b.setAutoDefault(False)
-        d.applied.connect(lambda mode, d=d: self.win.apply_model_settings(d, mode))
+        d.applied.connect(lambda mode, d=d: self.win.pages.apply_model_settings(d, mode))
         d.finished.connect(lambda _=0, d=d: self._back(d))
         self.settings = d
         self.stack.addWidget(d)
@@ -86,7 +86,7 @@ class ModelPanel(QFrame):
     def _back(self, d):
         if d is self.settings:
             self._drop_settings()
-            self.open_list(self.rows or self.win.model_files(), self.anchor)
+            self.open_list(self.rows or self.win.models.model_files(), self.anchor)
 
     def _drop_settings(self):
         d, self.settings = self.settings, None
@@ -139,7 +139,7 @@ class ModelPanel(QFrame):
         elif kind == QEvent.Type.MouseButtonPress and isinstance(obj, QWidget) and obj.window() is self.win \
                 and QApplication.activePopupWidget() is None:
             inside = obj is self or self.isAncestorOf(obj)
-            if not inside and obj is not self.win.btn_model:
+            if not inside and obj is not self.win.ui.btn_model:
                 self.close_panel()
         return False
 
@@ -174,7 +174,7 @@ class ModelPanel(QFrame):
 
     def _row(self, g: dict, variant: dict, favorite: bool) -> Card:
         win, cfg, path = self.win, self.win.cfg, variant["path"]
-        active = win.profile().get("model_path") == path and win.server.state in (srv.LOADING, srv.READY)
+        active = win.switches.profile().get("model_path") == path and win.server.state in (srv.LOADING, srv.READY)
         row = Card(objectName="mrow")
         row.path = path
         row.name = g["name"]
@@ -211,7 +211,7 @@ class ModelPanel(QFrame):
         h.addWidget(star)
         row.gear = QPushButton("⚙", objectName="iconbtn")
         row.gear.setToolTip(tr("Ustawienia i profile tego modelu"))
-        row.gear.clicked.connect(lambda _=False: win.open_model_settings(path))
+        row.gear.clicked.connect(lambda _=False: win.pages.open_model_settings(path))
         h.addWidget(row.gear)
         self.cards.append(row)
         return row
@@ -230,16 +230,16 @@ class ModelPanel(QFrame):
             menu.addAction(tr("Ustawienia domyślne")).triggered.connect(lambda _=False: self.pick(path))
         menu.addSeparator()
         menu.addAction(tr("Nowy profil i ustawienia…")).triggered.connect(
-            lambda _=False: self.win.open_model_settings(path))
+            lambda _=False: self.win.pages.open_model_settings(path))
         menu.aboutToHide.connect(menu.deleteLater)
         return menu
 
     def pick(self, path: str, profile: str = ""):
         self.close_panel()
         if profile:
-            self.win.use_profile(path, profile)
+            self.win.pages.use_profile(path, profile)
         else:
-            self.win.load_model(path)
+            self.win.models.load_model(path)
 
     def toggle_favorite(self, key: str):
         fav = self.win.cfg.data.setdefault("favorites", [])

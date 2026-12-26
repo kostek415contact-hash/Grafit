@@ -5,7 +5,8 @@ from grafit.agent import builtin, policy, request
 from grafit.agent.loop import ToolLoop
 from grafit.agent.prompts import MAX_STEPS
 from grafit.workspace.project import Project
-from grafit.workspace.tools import PendingEdit, ToolBox
+from grafit.workspace.tool_types import PendingEdit
+from grafit.workspace.tools import ToolBox
 
 
 class Host:

@@ -3,7 +3,8 @@ import json
 
 import pytest
 
-from grafit.modes.pcb import symbols as kicad_symbols, design as pcb, board as pcb_board
+from grafit.modes.pcb import symbols as kicad_symbols, design as pcb
+from grafit.modes.pcb.boardlib import placing, router, rules
 
 R = "Resistor_SMD:R_0805_2012Metric"
 
@@ -14,14 +15,14 @@ def pad(net, x, y, layers=(0,)):
 
 def test_crossing_nets_are_both_routed():
     pads = [pad("A", 3, 3), pad("A", 17, 17), pad("B", 17, 3), pad("B", 3, 17)]
-    routed, failed = pcb_board.route(20, 20, pads, ["A", "B"])
+    routed, failed = router.route(20, 20, pads, ["A", "B"])
     assert not failed and len(routed) == 2
     assert any(vias for _n, _s, vias, _t in routed)              # one of them has to use the other side
 
 
 def test_rows_do_not_overlap():
     sizes = {"R%d" % i: (4.0, 2.0) for i in range(7)}
-    centres, width, height = pcb_board.place(sizes, list(sizes), 2.0)
+    centres, width, height = placing.place(sizes, list(sizes), 2.0)
     for a in sizes:
         x, y = centres[a]
         assert 2 <= x <= width - 2 and 1 <= y <= height - 1
@@ -49,16 +50,16 @@ def test_old_complaint_goes_away(monkeypatch):
 
 
 def test_fine_pitch_is_noticed():
-    assert pcb_board.fine_pitch([[("1", 0, 0), ("2", 0, 0.5)]])
-    assert not pcb_board.fine_pitch([[("1", 0, 0), ("2", 0, 1.27)], [("39", 0, 0), ("39", 0, 0.1)]])
+    assert rules.fine_pitch([[("1", 0, 0), ("2", 0, 0.5)]])
+    assert not rules.fine_pitch([[("1", 0, 0), ("2", 0, 1.27)], [("39", 0, 0), ("39", 0, 0.1)]])
 
 
 def test_a_keepout_is_not_crossed():
     pads = [{"net": "A", "layers": [0], "box": (2, 5, 3, 6)}, {"net": "A", "layers": [0], "box": (17, 5, 18, 6)}]
-    routed, failed = pcb_board.route(20, 12, pads, ["A"], [(9, 0, 11, 9)])
+    routed, failed = router.route(20, 12, pads, ["A"], [(9, 0, 11, 9)])
     assert not failed
     cells = [(a, b) for a, b, _ in routed[0][1]]
-    assert max(max(a[1], b[1]) for a, b in cells) * pcb_board.PITCH > 9        # went around
+    assert max(max(a[1], b[1]) for a, b in cells) * rules.PITCH > 9        # went around
 
 
 def test_known_parts_are_checked_against_the_kicad_symbols():

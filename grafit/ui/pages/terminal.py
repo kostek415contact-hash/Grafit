@@ -89,10 +89,10 @@ class Shell(QObject):
 class TerminalPage(QDialog):
     def __init__(self, win):
         super().__init__(win)
-        self.win, self.shell, self.at = win, win.shell, len(win.shell.history)
+        self.win, self.shell, self.at = win, win.pages.shell, len(win.pages.shell.history)
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
-        folder = str(win.project.root) if win.project else os.path.expanduser("~")
+        folder = str(win.projects.project.root) if win.projects.project else os.path.expanduser("~")
         self.folder = folder
         v.addWidget(label(tr("Folder: %s. To Twój terminal, model nie ma do niego dostępu.") % folder, "muted", True))
         self.view = QPlainTextEdit(objectName="term")
@@ -144,6 +144,6 @@ class TerminalPage(QDialog):
             return
         text = tr("Wynik polecenia `%s`:\n```\n%s\n```\n") % (self.shell.history[-1], self.shell.last.strip()[-6000:])
         win = self.win
-        win.close_page()
-        win.input.setPlainText(text)
-        win.input.setFocus()
+        win.pages.close_page()
+        win.ui.input.setPlainText(text)
+        win.ui.input.setFocus()

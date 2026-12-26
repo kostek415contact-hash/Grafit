@@ -135,6 +135,10 @@ A list in the file **replaces** the default one, so keep the earlier entries you
 - **UI** – an HTML mockup in `Tools/UI/` previewed in the chat (no JavaScript, no network).
 - **PCB** – the model describes the circuit in `Tools/PCB/*.json`. Grafit checks footprints, pads and pin names against the KiCad libraries, then writes a netlist, a schematic (`.kicad_sch`), parts list, connection table and a routed `.kicad_pcb` to `pcb/`.
 
+**Preview:** the board and the schematic appear in the right panel, on the **Previews** tab. The wheel zooms, dragging moves, double click shows everything. **⤢** spreads the preview over the chat.
+
+**ERC and DRC** (KiCad 8+) run by themselves after a board is made. Schematic errors (ERC) go back to the model, at most 3 times. Board errors (DRC) are shown in the chat: Grafit lays the tracks, so the model cannot fix them.
+
 **Schematic:** parts are joined by labels with the net names. Once you save it in KiCad, Grafit no longer overwrites it.
 
 **Ready-made blocks**, which the model adds instead of designing them again:
@@ -151,6 +155,11 @@ A list in the file **replaces** the default one, so keep the earlier entries you
 **Important for PCB:** the check catches only clear mistakes (a net `IO5` on pin `IO16`, swapped D+ and D−, a backwards LED). It does not say the circuit works. Before ordering, compare the schematic with the datasheets and run DRC. With 230 V you route the tracks yourself.
 
 **Check in KiCad** runs ERC and DRC (KiCad 8+) when the project has KiCad files, the generated ones included.
+
+## Automatic tests
+**Settings → Tests → Test automatically.** After you agree, the model does six tasks: reads the project, creates a file, fixes a bug, tries to change a protected Unity file, tries to read outside the project and designs a board. Grafit checks the results, time, tok/s and loops, and saves a report.
+
+The tests run in a separate folder, `~/Grafit-test-auto`, made anew every time. During the run file changes are automatic and the internet is off. The stop button ends the whole run. Looks and the quality of texts are for you to judge.
 
 ## Images
 - **Create:** describe the picture in English and click **Generate**. The language model is put to sleep meanwhile.

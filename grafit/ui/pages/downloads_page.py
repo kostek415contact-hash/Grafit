@@ -7,7 +7,7 @@ from PyQt6.QtWidgets import QDialog, QFrame, QHBoxLayout, QProgressBar, QVBoxLay
 
 from ..hubparts import Avatar, button, label, scroller
 from ...core.i18n import tr
-from ..modelhub import NameLabel
+from ..modelcards import NameLabel
 
 GIB = 1024 ** 3
 
@@ -49,7 +49,7 @@ class DownloadsPage(QDialog):
         v.setContentsMargins(0, 0, 0, 0)
         top = QHBoxLayout()
         top.addWidget(label(tr("Pobieranie modeli. Zamknięcie tej strony niczego nie przerywa."), "muted"), 1)
-        top.addWidget(button(tr("Modele czatu"), win.open_library))
+        top.addWidget(button(tr("Modele czatu"), win.models.open_library))
         top.addWidget(button(tr("Modele obrazów"), self._images))
         v.addLayout(top)
         self.area = scroller()
@@ -64,8 +64,8 @@ class DownloadsPage(QDialog):
             self.win.downloads.watchers.remove(self.sync)
 
     def _images(self):
-        self.win.open_images()
-        self.win.page_widget.show_tab(1)
+        self.win.imaging.open_images()
+        self.win.pages.page_widget.show_tab(1)
 
     def progress_note(self) -> str:
         d = self.win.downloads

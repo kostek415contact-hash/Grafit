@@ -109,4 +109,4 @@ wersji publikuje wydanie.
 
 ## Licencja
 
-GPL-3.0-or-later.
+GPL-3.0-or-later, zobacz [LICENSE](LICENSE).

@@ -37,12 +37,12 @@ def main() -> int:
     app.setStyleSheet(theme.stylesheet())
     win = MainWindow(cfg, SessionStore())
     win.show()
-    win.start_tray()
-    win.show_whats_new()
+    win.view.start_tray()
+    win.pages.show_whats_new()
     if len(sys.argv) > 1:
-        win.open_project(sys.argv[1])
+        win.projects.open_project(sys.argv[1])
     if win.cfg.data.get("check_updates", True):
-        win.check_updates_quietly()
+        win.pages.check_updates_quietly()
     return app.exec()
 
 

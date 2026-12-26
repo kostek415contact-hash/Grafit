@@ -1,5 +1,12 @@
 # Zmiany w Grafit
 
+## 0.22.0
+- Testy automatyczne z prawdziwym modelem: **Ustawienia → Testy → Testuj automatycznie** (sześć zadań, sprawdzenie wyników, raport)
+- PCB: podgląd płytki i schematu w panelu **Podglądy**, z powiększaniem i przesuwaniem
+- PCB: ERC i DRC uruchamiają się same po zrobieniu płytki (KiCad 8+); błędy schematu wracają do modelu
+- Pełna modułowość: okno to osobne części z własnym stanem, duże pliki podzielone (żaden ponad 400 linii), testy tego pilnują
+- Dodany plik `LICENSE` (GPL-3.0)
+
 ## 0.21.0
 - Przycisk „kopiuj” przy blokach kodu w czacie
 - Eksport i import profili modeli (przycisk ⋯ przy profilu)

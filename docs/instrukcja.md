@@ -136,6 +136,10 @@ Lista w pliku **zastępuje** domyślną, więc zostaw w niej potrzebne wcześnie
 - **UI** – makieta HTML w `Tools/UI/` z podglądem w czacie (bez JavaScriptu i sieci).
 - **PCB** – model opisuje układ w `Tools/PCB/*.json`. Grafit sprawdza footprinty, pady i nazwy pinów w bibliotekach KiCad, a potem zapisuje w `pcb/` netlistę, schemat (`.kicad_sch`), listę części, tabelę połączeń i płytkę `.kicad_pcb` ze ścieżkami.
 
+**Podgląd:** płytka i schemat pojawiają się w panelu z prawej, w zakładce **Podglądy**. Kółko powiększa, przeciąganie przesuwa, dwuklik pokazuje całość. Przycisk **⤢** rozkłada podgląd w miejscu czatu.
+
+**ERC i DRC** (KiCad 8+) uruchamiają się same po zrobieniu płytki. Błędy schematu (ERC) wracają do modelu, najwyżej 3 razy. Błędy płytki (DRC) dostajesz w czacie: układ ścieżek robi Grafit, więc model ich nie poprawi.
+
 **Schemat:** części łączą etykiety z nazwami sieci. Gdy zapiszesz go w KiCad, Grafit już go nie nadpisze.
 
 **Gotowe bloki**, które model dodaje zamiast projektować je od nowa:
@@ -152,6 +156,11 @@ Lista w pliku **zastępuje** domyślną, więc zostaw w niej potrzebne wcześnie
 **Ważne przy PCB:** sprawdzanie wyłapuje tylko oczywiste błędy (np. sieć `IO5` na pinie `IO16`, zamienione D+ i D−, odwróconą diodę LED). Nie mówi, czy układ działa. Przed zamówieniem sprawdź schemat z kartami katalogowymi i uruchom DRC. Przy 230 V ścieżki prowadzisz sam.
 
 Przycisk **Sprawdź w KiCad** uruchamia ERC i DRC (KiCad 8+), gdy w projekcie są pliki KiCad, także te wygenerowane.
+
+## Testy automatyczne
+**Ustawienia → Testy → Testuj automatycznie.** Po Twojej zgodzie model wykonuje sześć zadań: czyta projekt, tworzy plik, poprawia błąd, próbuje zmienić chroniony plik Unity, próbuje czytać spoza projektu i projektuje płytkę. Grafit sprawdza wyniki, czas, tok/s i zapętlenia, a potem zapisuje raport.
+
+Testy działają w osobnym folderze `~/Grafit-test-auto`, tworzonym od nowa za każdym razem. Na ten czas zmiany są automatyczne, a internet wyłączony. Przycisk stop przerywa całość. Wygląd i jakość tekstów oceniasz sam.
 
 ## Obrazy
 - **Tworzenie:** opis po angielsku i **Generuj**. Model językowy jest na ten czas usypiany.

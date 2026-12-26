@@ -31,38 +31,38 @@ def test_full_flow(tmp_path):
     p["model_path"] = str(model)
     p["port"] = 18791
     win = MainWindow(cfg, SessionStore(tmp_path / "s"))
-    assert not win.btn_stop.isEnabled() and not win.btn_cont.isEnabled()
+    assert not win.ui.btn_stop.isEnabled() and not win.ui.btn_cont.isEnabled()
 
     # sending with the model stopped starts it and waits for readiness
-    win.input.setPlainText("hello")
-    win.send()
-    assert win.pending == "chat" and win.server.state == srv.LOADING
-    assert wait(lambda: win.worker is not None, 10)
-    assert wait(lambda: win.worker is None, 10)
-    s = win.session
+    win.ui.input.setPlainText("hello")
+    win.chats.send()
+    assert win.serving.pending == "chat" and win.server.state == srv.LOADING
+    assert wait(lambda: win.answers.worker is not None, 10)
+    assert wait(lambda: win.answers.worker is None, 10)
+    s = win.chats.session
     assert [m["role"] for m in s.messages] == ["user", "assistant"]
     assert s.messages[1]["content"] == "Hello world" and not s.has_partial
-    assert "tok/s" in win.lbl_stats.text()
+    assert "tok/s" in win.ui.lbl_stats.text()
     assert any("fake llama-server starting" in l for l in win.server.lines)
 
     # simulate an interrupted answer and continue it
     s.add_user("again")
     s.start_assistant()
     s.append_assistant("content", "Hello")
-    win._save_now()
-    win._update_buttons()
-    assert win.btn_cont.isEnabled()
-    win.continue_generation()
-    assert wait(lambda: win.worker is None and not win.pending, 10)
+    win.chats._save_now()
+    win.view._update_buttons()
+    assert win.ui.btn_cont.isEnabled()
+    win.answers.continue_generation()
+    assert wait(lambda: win.answers.worker is None and not win.serving.pending, 10)
     assert s.messages[-1]["content"] == "Hello and more" and not s.has_partial
 
     # persisted to disk
     assert SessionStore(tmp_path / "s").load(s.id).messages[-1]["content"] == "Hello and more"
 
     # stop model
-    win.toggle_server()
+    win.serving.toggle_server()
     assert wait(lambda: win.server.state == srv.STOPPED, 10)
-    assert win.pill.text() == "Zatrzymany" and "Wybierz model" in win.btn_model.text()
+    assert win.ui.pill.text() == "Zatrzymany" and "Wybierz model" in win.ui.btn_model.text()
     win.close()
 
 
@@ -70,6 +70,6 @@ def test_missing_binary_shows_error(tmp_path):
     cfg = Config(tmp_path / "c.json")
     cfg.data["server_binary"] = "/nonexistent/llama-server"
     win = MainWindow(cfg, SessionStore(tmp_path / "s"))
-    win.toggle_server()
-    assert win.server.state == srv.ERROR and "llama-server" in win.lbl_stats.text()
+    win.serving.toggle_server()
+    assert win.server.state == srv.ERROR and "llama-server" in win.ui.lbl_stats.text()
     win.close()

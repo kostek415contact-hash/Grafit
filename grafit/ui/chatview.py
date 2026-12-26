@@ -12,7 +12,7 @@ from ..extensions import web
 from .highlight import diff_line, lang_of
 from .textfmt import md_to_html
 from .theme import c
-from ..workspace.tools import describe_call
+from ..workspace.tool_schemas import describe_call
 from ..workspace import attach
 from . import pictures
 from ..core.i18n import tr

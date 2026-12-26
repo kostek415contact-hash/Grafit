@@ -15,8 +15,16 @@ class TestingPage(QDialog):
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
 
+        self.btn_auto = button(tr("Testuj automatycznie"), lambda _=False: self.win.autotest.ask_to_start(), "primary",
+                               tr("Model sam wykonuje sześć zadań w osobnym folderze, a Grafit sprawdza wyniki."))
+        first = QHBoxLayout()
+        first.addWidget(self.btn_auto)
+        first.addStretch(1)
+        self.count = label("", "muted")
+        first.addWidget(self.count)
+        v.addLayout(first)
         top = QHBoxLayout()
-        self.btn_check = button(tr("Sprawdź wszystko"), self.check, "primary")
+        self.btn_check = button(tr("Sprawdź wszystko"), self.check, "chip")
         top.addWidget(self.btn_check)
         top.addWidget(button(tr("Otwórz projekt testowy"), self.open_test_project, "chip",
                              tr("Folder ~/Grafit-test. Istniejący nie jest zmieniany.")))
@@ -24,8 +32,6 @@ class TestingPage(QDialog):
                                  tr("Jeden plik z logami i wersjami, bez czatów, haseł i tokenów."))
         top.addWidget(self.btn_report)
         top.addStretch(1)
-        self.count = label("", "muted")
-        top.addWidget(self.count)
         v.addLayout(top)
         self.status = label("", "", True)
         self.status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -54,7 +60,7 @@ class TestingPage(QDialog):
         self.refresh()
         done = testplan.results()
         first = next((i for i, c in enumerate(self.cases) if c.ident not in done), 0)
-        wanted = next((i for i, c in enumerate(self.cases) if c.ident == getattr(win, "test_case", "")), first)
+        wanted = next((i for i, c in enumerate(self.cases) if c.ident == win.pages.test_case), first)
         if self.cases:
             self.list.setCurrentRow(wanted)
         else:
@@ -76,7 +82,7 @@ class TestingPage(QDialog):
         if not 0 <= row < len(self.cases):
             return
         case = self.cases[row]
-        self.win.test_case = case.ident
+        self.win.pages.test_case = case.ident
         box = QWidget()
         v = QVBoxLayout(box)
         v.setContentsMargins(8, 0, 8, 0)
@@ -100,10 +106,10 @@ class TestingPage(QDialog):
 
     def insert(self, prompt: str):
         win = self.win
-        win.close_page()
-        win.input.setPlainText(prompt)
-        win.input.moveCursor(win.input.textCursor().MoveOperation.End)
-        win.input.setFocus()
+        win.pages.close_page()
+        win.ui.input.setPlainText(prompt)
+        win.ui.input.moveCursor(win.ui.input.textCursor().MoveOperation.End)
+        win.ui.input.setFocus()
 
     def mark(self, result: str):
         row = self.list.currentRow()
@@ -143,7 +149,7 @@ class TestingPage(QDialog):
         self.check(then=write)
 
     def open_test_project(self):
-        if self.win.busy:
+        if self.win.switches.busy:
             self._say(tr("Poczekaj, aż model skończy pracę."))
             return
         try:
@@ -152,10 +158,10 @@ class TestingPage(QDialog):
             self._say(tr("Nie utworzono projektu testowego: %s") % e)
             return
         win = self.win
-        win.open_project(str(path))                        # this closes the page
+        win.projects.open_project(str(path))                        # this closes the page
         commands = win.cfg.data["commands"]
-        if win.project and not commands.get(win._proj_key()):
-            commands[win._proj_key()] = {"test": "python3 check.py", "build": ""}
+        if win.projects.project and not commands.get(win.switches._proj_key()):
+            commands[win.switches._proj_key()] = {"test": "python3 check.py", "build": ""}
             win.cfg.save()
-        win.open_testing()
-        win.lbl_stats.setText(tr("Otwarty projekt testowy: %s") % path)
+        win.pages.open_testing()
+        win.ui.lbl_stats.setText(tr("Otwarty projekt testowy: %s") % path)

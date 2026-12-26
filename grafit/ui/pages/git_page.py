@@ -21,7 +21,7 @@ def diff_html(text: str, path: str = "") -> str:
 class GitPage(QDialog):
     def __init__(self, win):
         super().__init__(win)
-        self.win, self.root = win, win.project.root if win.project else None
+        self.win, self.root = win, win.projects.project.root if win.projects.project else None
         self.armed = ""                       # file waiting for the second click on "discard"
         self.busy = False
         self.armed_branch = ""
@@ -204,9 +204,9 @@ class GitPage(QDialog):
             self.status.setText(str(e))
 
     def _blocked(self) -> bool:
-        if self.win.busy:
+        if self.win.switches.busy:
             self.status.setText(tr("Poczekaj, aż model skończy pracę."))
-        return self.win.busy
+        return self.win.switches.busy
 
     def commit(self):
         if self._blocked():
@@ -302,9 +302,9 @@ class GitPage(QDialog):
 
     def _files_changed(self):
         self.refresh()
-        if self.win.project:
-            self.win._update_summary()
-            self.win._refresh_tasks()
+        if self.win.projects.project:
+            self.win.projects._update_summary()
+            self.win.changes._refresh_tasks()
 
     def discard(self):
         rel = self.current()

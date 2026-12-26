@@ -21,7 +21,7 @@ mkdir -p %{buildroot}/usr/share/grafit/grafit %{buildroot}/usr/bin
 mkdir -p %{buildroot}/usr/share/applications %{buildroot}/usr/share/icons/hicolor/scalable/apps
 # every package of grafit/, with its data files
 (cd %{srcroot}/grafit && find . -type f \( -name '*.py' -o -name '*.json' \) -exec install -D -m 644 {} %{buildroot}/usr/share/grafit/grafit/{} \;)
-install -m 644 %{srcroot}/CHANGELOG.md %{srcroot}/CHANGELOG.en.md %{buildroot}/usr/share/grafit/
+install -m 644 %{srcroot}/LICENSE %{srcroot}/CHANGELOG.md %{srcroot}/CHANGELOG.en.md %{buildroot}/usr/share/grafit/
 mkdir -p %{buildroot}/usr/share/grafit/docs
 install -m 644 %{srcroot}/docs/*.md %{buildroot}/usr/share/grafit/docs/
 install -m 755 %{srcroot}/packaging/grafit %{buildroot}/usr/bin/grafit

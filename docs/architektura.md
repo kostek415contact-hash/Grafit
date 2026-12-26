@@ -11,8 +11,14 @@ core  →  llm, workspace, chat  →  modes  →  extensions  →  agent  →  s
 Strzałka czytana od lewej: pakiet może korzystać tylko z pakietów po swojej lewej stronie. Widżety są tylko w `ui/`
 (wyjątek: `modes/ui_shot.py`, osobny proces). Pilnuje tego `tests/test_architecture.py`.
 
-Wszystko poniżej `ui/` działa bez okna i można to testować osobno. Samo okno to nadal jedna klasa `MainWindow`
-złożona z części (mixinów) w `ui/window/`: części widzą te same `self.…`, więc zmiana stanu w jednej może wpływać na inną.
+Wszystko poniżej `ui/` działa bez okna i można to testować osobno.
+
+## Części okna
+`MainWindow` trzyma tylko wspólne usługi (ustawienia, czaty, serwer, pobieranie, statystyki) i części z `ui/window/`.
+Każda część to osobny obiekt (`Component`) z własnym stanem, zadeklarowanym w `__init__`. Po innej części sięga się
+przez okno (`self.app.serving.load_model()`), po widżety przez `self.ui`. `tests/test_components.py` sprawdza, że każda
+używana nazwa istnieje u właściciela, a okno nie zbiera własnego stanu. Żaden plik nie ma więcej niż 400 linii
+(`tests/test_architecture.py`).
 
 ## Przebieg polecenia
 1. `send` → `_new_answer` → `_start_worker`: `agent/request.py` buduje instrukcję i listę narzędzi.
@@ -30,7 +36,7 @@ Czat rysuje `render`: `ChatView.parts()` dzieli rozmowę na starsze wymiany i os
 4. Żadnych wyskakujących okien.
 
 ## Jak coś zmienić
-- **Nowe narzędzie modelu:** schemat w `workspace/tools.py`, działanie w `ToolBox` (bez odpowiedzi od ręki: w `run` w `ui/window/agent.py`), opis w `tools.describe_call`. Jeśli tylko czyta, dopisz do `PLAN_TOOLS` w `agent/prompts.py`.
+- **Nowe narzędzie modelu:** schemat w `workspace/tool_schemas.py`, działanie w `ToolBox` (bez odpowiedzi od ręki: w `run` w `ui/window/agent.py`), opis w `tool_schemas.describe_call`. Jeśli tylko czyta, dopisz do `PLAN_TOOLS` w `agent/prompts.py`.
 - **Nowe pole modelu:** domyślna wartość w `core/config.DEFAULT_PROFILE`, pole i opis w `ui/pages/settings_fields.py`, argument w `llm/server.py`.
 - **Nowy blok PCB:** wpis w `modes/pcb/blocks.json` (porty, części, sieci). Testy sprawdzą pady i zasilanie.
 - **Nowa strona:** widżet w `ui/pages/`, wpis w `ui/window/pages.py`.
@@ -64,6 +70,8 @@ Czat rysuje `render`: `ChatView.parts()` dzieli rozmowę na starsze wymiany i os
 ### `workspace/` – folder projektu i ochrona
 - `project.py` – folder projektu, reguły, blokady
 - `tools.py` – narzędzia plików; zmiany są propozycjami
+- `tool_schemas.py` – opisy narzędzi dla modelu i dla czatu
+- `tool_types.py` – wynik narzędzia i zmiana czekająca na zgodę
 - `restore.py` – punkty przywracania
 - `codeindex.py` – indeks do szukania w kodzie
 - `apisummary.py` – tworzy `API_SUMMARY.md`
@@ -88,15 +96,24 @@ Czat rysuje `render`: `ChatView.parts()` dzieli rozmowę na starsze wymiany i os
 - `pcb/design.py` – sprawdzanie projektu, netlista, BOM
 - `pcb/blocks.py` – gotowe bloki (dane w `blocks.json`)
 - `pcb/schematic.py` – rysuje `.kicad_sch`
-- `pcb/board.py` – rozmieszczenie i ścieżki (w Pythonie KiCad)
+- `pcb/board.py` – buduje płytkę w Pythonie KiCad
+- `pcb/boardlib/` – rozmieszczenie (`placing`), ścieżki (`router`), geometria, wymiary (`rules`)
+- `pcb/drawings.py` – obrazy SVG płytki i schematu, ERC i DRC po zrobieniu płytki
 - `pcb/check.py` – ERC i DRC
 - `pcb/symbols.py` – piny z bibliotek KiCad i kontrola połączeń
 
 ### `extensions/` – to, co z zewnątrz
 - `plugins.py` – komendy, umiejętności, miejsca pluginów
-- `ext.py` – serwery MCP i hooki
+- `ext_config.py` – co deklaruje plugin i na co się zgodziłeś
+- `mcp.py` – serwery MCP
+- `hook_runs.py` – hooki
+- `sandbox.py` – piaskownica
 - `agents.py` – agenci z pluginów (tylko czytają)
-- `market.py` – pobieranie pluginów i modeli
+- `hubnet.py` – połączenie z Hugging Face i GitHubem
+- `model_search.py` – szukanie modeli
+- `model_pages.py` – opisy modeli i obrazy
+- `model_download.py` – pliki modelu i pobieranie
+- `plugins_hub.py` – katalog i instalacja pluginów
 - `downloads.py` – kolejka pobierania
 - `keyring.py` – tokeny w portfelu systemowym
 - `web.py` – wyszukiwanie i strony
@@ -120,9 +137,10 @@ Czat rysuje `render`: `ChatView.parts()` dzieli rozmowę na starsze wymiany i os
 - `voice.py` – nagrywanie i zamiana na tekst
 - `testplan.py` – lista testów z `docs/testy.md`
 - `testproject.py` – projekt testowy
+- `autotest.py` – zadania testów automatycznych, sprawdzenia i raport
 
 ### `ui/` – wszystko, co widać
-- `main_window.py` – start i zamknięcie okna, składa części z `window/`
+- `main_window.py` – start i zamknięcie okna, tworzy części z `window/`
 - `chatview.py` – rozmowa jako HTML
 - `chatpane.py` – podmienia tylko zmieniony koniec czatu
 - `textfmt.py` – prosty markdown, przycisk kopiowania
@@ -131,6 +149,8 @@ Czat rysuje `render`: `ChatView.parts()` dzieli rozmowę na starsze wymiany i os
 - `statspop.py` – karta statystyk
 - `sidepanel.py` – panel z prawej
 - `modelhub.py` – pobrane modele jako karty
+- `modelcards.py` – nazwa modelu, karta, przełącznik, pasek potwierdzenia
+- `zoomview.py` – powiększany podgląd obrazów i SVG
 - `modelpage.py` – suwaki i podsumowanie pamięci
 - `modelpanel.py` – wybór modelu pod polem czatu
 - `hubparts.py` – wspólne elementy kart
@@ -147,7 +167,12 @@ Czat rysuje `render`: `ChatView.parts()` dzieli rozmowę na starsze wymiany i os
 - `appearance.py` – motyw i wygląd czatu
 - `model_settings.py` – ustawienia jednego modelu
 - `settings_fields.py` – pola ustawień i ich opisy
-- `model_list.py` – wyszukiwanie i opis modeli
+- `model_list.py` – wyszukiwanie modeli
+- `model_detail.py` – strona jednego modelu i jego pliki
+- `model_text.py` – krótkie opisy modelu (rozmiar, czy się zmieści)
+- `model_picker.py`, `probe.py` – wybór pliku, pytanie llama-server
+- `param_widgets.py`, `profile_actions.py` – kontrolki ustawień i profile
+- `charts.py` – rysowane wykresy
 - `plugin_page.py` – strona pluginów
 - `runpanel.py` – włączanie programów pluginu
 - `imagehub.py` – centrum modeli obrazów
@@ -178,7 +203,10 @@ Czat rysuje `render`: `ChatView.parts()` dzieli rozmowę na starsze wymiany i os
 - `plugin_runs.py` – MCP, hooki i podagenci w trakcie pracy
 - `outside.py` – internet i sprawdzanie KiCad
 - `changes.py` – zatwierdzanie i cofanie zmian, zadania
-- `actions.py` – testy, propy, PCB, podgląd UI
+- `actions.py` – testy, propy, podgląd UI
+- `boards.py` – PCB: pliki, płytka, podglądy, ERC i DRC
+- `autotest.py` – przebieg testów automatycznych
+- `component.py` – podstawa każdej części
 - `pages.py` – strony ustawień, pobierania, pomocy
 - `images.py` – tworzenie obrazów
 - `view.py` – rysowanie czatu, pasek stanu, motyw

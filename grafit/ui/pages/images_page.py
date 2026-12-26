@@ -9,7 +9,7 @@ from PyQt6.QtWidgets import (QDialog, QDoubleSpinBox, QFrame, QGridLayout, QHBox
 from ...modes import comfy
 from ..hubparts import button, label, scroller
 from .imagehub import ImageModels
-from ..modelhub import Segmented
+from ..modelcards import Segmented
 from ..rows import Combo
 from ..widgets import PathField
 from ...core.i18n import tr
@@ -129,7 +129,7 @@ class ImagesPage(QDialog):
         lv.addWidget(area, 1)
         row = QHBoxLayout()
         self.btn_go = button(tr("Generuj"), self.generate, "primary")
-        self.btn_stop = button("Stop", win.stop_image)
+        self.btn_stop = button("Stop", win.imaging.stop_image)
         row.addWidget(self.btn_go, 1)
         row.addWidget(self.btn_stop)
         lv.addLayout(row)
@@ -157,7 +157,7 @@ class ImagesPage(QDialog):
         self.listed = None
         self.sync()
         self.finished.connect(lambda _: self.stop())
-        if comfy.alive(win.comfy_url):
+        if comfy.alive(win.imaging.comfy_url):
             self.load_checkpoints()
         else:
             self.list_from_disk()
@@ -202,7 +202,7 @@ class ImagesPage(QDialog):
         self.cfg_scale.setValue(cfg)
 
     def refresh_models(self):
-        if comfy.alive(self.win.comfy_url):
+        if comfy.alive(self.win.imaging.comfy_url):
             self.load_checkpoints()
         else:
             self.list_from_disk()
@@ -219,7 +219,7 @@ class ImagesPage(QDialog):
             self.checkpoint.setCurrentText(wanted)
 
     def folder(self) -> Path:
-        return comfy.output_dir(self.win.project.root if self.win.project else None)
+        return comfy.output_dir(self.win.projects.project.root if self.win.projects.project else None)
 
     def recent(self) -> list:
         found = []
@@ -269,7 +269,7 @@ class ImagesPage(QDialog):
 
     def load_checkpoints(self):
         try:
-            names = comfy.checkpoints(self.win.comfy_url)
+            names = comfy.checkpoints(self.win.imaging.comfy_url)
         except (OSError, ValueError, KeyError, IndexError):
             self.status.setText(tr("Nie udało się pobrać listy modeli (czy ComfyUI działa?)."))
             return []
@@ -297,17 +297,17 @@ class ImagesPage(QDialog):
             return
         self.win.cfg.data["image"] = p
         self.win.cfg.save()
-        self.win.generate_image(dict(p))
+        self.win.imaging.generate_image(dict(p))
 
     def sync(self):
         """Reflect the window's job state (the job goes on when the page is closed)."""
-        running = self.win.image_job is not None
+        running = self.win.imaging.image_job is not None
         self.btn_go.setEnabled(not running)
         self.btn_stop.setEnabled(running)
-        if self.win.image_status:
-            self.status.setText(self.win.image_status)
+        if self.win.imaging.image_status:
+            self.status.setText(self.win.imaging.image_status)
         self._fill_gallery()
-        last = self.win.last_image
+        last = self.win.imaging.last_image
         if last and Path(last).is_file():
             if last != self.shown:
                 self.show_image(last)

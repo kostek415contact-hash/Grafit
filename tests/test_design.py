@@ -63,18 +63,18 @@ def test_pcb_flow_sends_errors_back_and_builds(env, monkeypatch, tmp_path):
     win, proj, H = env
     dirs = lib(tmp_path)
     monkeypatch.setattr(pcb, "footprint_dirs", lambda: dirs)
-    win.kind_box.setCurrentIndex(4)
-    win.mode_box.setCurrentIndex(1)
+    win.ui.kind_box.setCurrentIndex(4)
+    win.ui.mode_box.setCurrentIndex(1)
     wrong = json.dumps(design(nets={"A": ["R1.1", "R2.7"]}, no_connect=["R1.2", "R2.2"]))
     H.script = [{"tool_calls": [{"name": "create_file", "arguments": {"path": "Tools/PCB/div.json", "content": wrong}}]},
                 {"text": ["gotowe"]},
                 {"tool_calls": [{"name": "edit_file", "arguments": {"path": "Tools/PCB/div.json", "old_str": '"R2.7"', "new_str": '"R2.1"'}}]},
                 {"text": ["poprawione"]}]
     ask(win, "dzielnik napięcia")
-    assert wait(lambda: not win.busy and (proj.root / "pcb/div/div.net").exists(), 15)
+    assert wait(lambda: not win.switches.busy and (proj.root / "pcb/div/div.net").exists(), 15)
     sent = [b for p, b in H.log if p == "/v1/chat/completions"][2]["messages"][-1]["content"]
     assert "no pad 7" in sent
-    assert win.session.messages[-1]["role"] == "note" and "Netlista gotowa" in win.session.messages[-1]["content"]
+    assert win.chats.session.messages[-1]["role"] == "note" and "Netlista gotowa" in win.chats.session.messages[-1]["content"]
 
 
 @pytest.mark.skipif(not uimode.engine_available(), reason="QtWebEngine not installed")
@@ -98,10 +98,10 @@ def test_ui_flow_shows_preview(env, monkeypatch):
     monkeypatch.setattr(uimode, "command", fake)
     monkeypatch.setattr(uimode, "engine_available", lambda: True)
     monkeypatch.setattr(props, "sandbox_works", lambda: True)
-    win.kind_box.setCurrentIndex(3)
-    win.mode_box.setCurrentIndex(1)
+    win.ui.kind_box.setCurrentIndex(3)
+    win.ui.mode_box.setCurrentIndex(1)
     H.script = [{"tool_calls": [{"name": "create_file", "arguments": {"path": "Tools/UI/menu.html", "content": "<p>x</p>"}}]},
                 {"text": ["ok"]}]
     ask(win, "menu gry")
-    assert wait(lambda: not win.busy and win.session.messages[-1]["role"] == "note", 15)
-    assert win.session.messages[-1]["image"].endswith("menu.png")
+    assert wait(lambda: not win.switches.busy and win.chats.session.messages[-1]["role"] == "note", 15)
+    assert win.chats.session.messages[-1]["image"].endswith("menu.png")

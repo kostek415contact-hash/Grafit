@@ -2,7 +2,7 @@
 from PyQt6.QtCore import QTimer
 from PyQt6.QtWidgets import QFrame, QLineEdit, QVBoxLayout, QWidget
 
-from ...extensions import ext, keyring
+from ...extensions import keyring, ext_config, mcp, sandbox
 from ..hubparts import background, button, label, scroller
 from ..rows import Switch
 from ...core.i18n import tr
@@ -23,13 +23,13 @@ class RunPanel(QWidget):
     def show_for(self, pid: str):
         """Empty ("") or a plugin without programs hides the panel."""
         self.pid, self.switches, self.fields, self.tools = pid, {}, {}, {}
-        info = ext.declared(pid) if pid else {"servers": {}, "hooks": {}}
+        info = ext_config.declared(pid) if pid else {"servers": {}, "hooks": {}}
         if not info["servers"] and not info["hooks"]:
             self.hide()
             return
         cfg = self.win.cfg
-        may = ext.allowed(cfg, pid)
-        safe = ext.can_sandbox()
+        may = ext_config.allowed(cfg, pid)
+        safe = sandbox.can_sandbox()
         card = QFrame(objectName="setcard")
         v = QVBoxLayout(card)
         v.setContentsMargins(14, 11, 14, 12)
@@ -48,11 +48,11 @@ class RunPanel(QWidget):
             s.toggled.connect(lambda on, n=name: self._allow(server=n, on=on))
             v.addWidget(s)
             v.addWidget(label((tr("Uruchamia: %s (ma internet)") if local else tr("Wysyła dane na %s")) % (
-                ext.command_line(spec) if local else spec.get("url")), "muted", True))
+                ext_config.command_line(spec) if local else spec.get("url")), "muted", True))
             if name in may["mcp"]:
                 self._tool_rows(v, name)
         known = cfg.data.get("plugin_env", {}).get(pid, {})
-        for var in ext.variables(info["servers"]):
+        for var in ext_config.variables(info["servers"]):
             stored = known.get(var, "")
             if stored and stored != keyring.MARK and keyring.available():
                 keyring.save(self.win.cfg, pid, var, stored)          # move an older plain value to the wallet
@@ -122,13 +122,13 @@ class RunPanel(QWidget):
     def fetch_tools(self, server: str):
         pid, win = self.pid, self.win
         known = dict(win.cfg.data.get("plugin_env", {}).get(pid, {}))
-        link = ext.Server(pid, server, ext.declared(pid)["servers"][server], {}, win._project_dir())
+        link = mcp.Server(pid, server, ext_config.declared(pid)["servers"][server], {}, win.plugins._project_dir())
 
         def connect():
             try:
                 link.fill(keyring.values(known, pid))
                 link.start()
-                return ext.tool_list(link)
+                return mcp.tool_list(link)
             finally:
                 link.close()
 
@@ -144,8 +144,8 @@ class RunPanel(QWidget):
         background(self, done, connect)
 
     def _allow(self, server: str = "", hooks=None, on: bool = True):
-        ext.allow(self.win.cfg, self.pid, server, hooks, on)
-        self.win.mcp_reset()
+        ext_config.allow(self.win.cfg, self.pid, server, hooks, on)
+        self.win.plugins.mcp_reset()
         if server:
             QTimer.singleShot(0, lambda: self.show_for(self.pid))
 
@@ -154,5 +154,5 @@ class RunPanel(QWidget):
             return                               # an empty field keeps what is stored
         keyring.save(self.win.cfg, self.pid, var, value)
         self.win.cfg.save()
-        self.win.mcp_reset()
+        self.win.plugins.mcp_reset()
         QTimer.singleShot(0, lambda: self.show_for(self.pid))

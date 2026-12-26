@@ -42,54 +42,54 @@ def test_summary_replaces_old_history_only_for_the_model():
 
 def test_mention_completion_and_attachment(env):
     win, proj, H = env
-    win.input.insertPlainText("popraw @Play")
-    assert not win.mentions.isHidden() and win.mentions.item(0).text() == PLAYER
-    app.sendEvent(win.input, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Return, Qt.KeyboardModifier.NoModifier))
-    assert win.input.toPlainText() == "popraw @%s " % PLAYER and win.mentions.isHidden()
+    win.ui.input.insertPlainText("popraw @Play")
+    assert not win.ui.mentions.isHidden() and win.ui.mentions.item(0).text() == PLAYER
+    app.sendEvent(win.ui.input, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Return, Qt.KeyboardModifier.NoModifier))
+    assert win.ui.input.toPlainText() == "popraw @%s " % PLAYER and win.ui.mentions.isHidden()
     H.script = [{"text": ["ok"]}]
-    win.send()
-    assert wait(lambda: not win.busy)
+    win.chats.send()
+    assert wait(lambda: not win.switches.busy)
     sent = [b for p, b in H.log if p == "/v1/chat/completions"][-1]["messages"][-1]["content"]
     assert "Attached file %s" % PLAYER in sent and "void Jump" in sent
-    shown = win.chat.toPlainText()
-    assert "+ " + PLAYER in shown and "void Jump" not in shown and win.session.title.startswith("popraw @")
+    shown = win.ui.chat.toPlainText()
+    assert "+ " + PLAYER in shown and "void Jump" not in shown and win.chats.session.title.startswith("popraw @")
 
 
 def test_auto_and_manual_compaction(env):
     win, proj, H = env
-    win.launched = dict(win.profile())
+    win.serving.launched = dict(win.switches.profile())
     win.server.n_ctx = 16384
     H.script = [{"text": ["jeden"]}, {"text": ["dwa"]}]
     ask(win, "pierwsze")
-    assert wait(lambda: not win.busy)
-    win.ctx_used = 15000                                  # over the 80 % threshold
+    assert wait(lambda: not win.switches.busy)
+    win.answers.ctx_used = 15000                                  # over the 80 % threshold
     ask(win, "drugie")
-    assert wait(lambda: not win.busy and win.session.messages[-1].get("content") == "dwa")
-    assert win.session.data["summary"]["text"] == "STRESZCZENIE"
+    assert wait(lambda: not win.switches.busy and win.chats.session.messages[-1].get("content") == "dwa")
+    assert win.chats.session.data["summary"]["text"] == "STRESZCZENIE"
     sent = [b for p, b in H.log if p == "/v1/chat/completions"][-1]["messages"]
     assert "STRESZCZENIE" in sent[1]["content"] and all("pierwsze" not in m["content"] for m in sent)
-    assert "streszczona dla modelu" in win.chat.toPlainText() and "pierwsze" in win.chat.toPlainText()
+    assert "streszczona dla modelu" in win.ui.chat.toPlainText() and "pierwsze" in win.ui.chat.toPlainText()
     from PyQt6.QtCore import QUrl
-    win._link(QUrl("uncompact"))
-    assert "summary" not in win.session.data
-    assert not win.btn_compact.isHidden()
-    win.compact()
-    assert wait(lambda: win.summary_worker is None and "summary" in win.session.data)
+    win.view._link(QUrl("uncompact"))
+    assert "summary" not in win.chats.session.data
+    assert not win.ui.btn_compact.isHidden()
+    win.answers.compact()
+    assert wait(lambda: win.answers.summary_worker is None and "summary" in win.chats.session.data)
 
 
 def test_undo_whole_task(env):
     win, proj, H = env
     f = proj.root / PLAYER
     before = f.read_text()
-    win.mode_box.setCurrentIndex(1)
+    win.ui.mode_box.setCurrentIndex(1)
     edit = lambda a, b: {"name": "edit_file", "arguments": {"path": PLAYER, "old_str": a, "new_str": b}}
     H.script = [{"tool_calls": [edit("Move", "Run")]}, {"tool_calls": [edit("Run", "Sprint"),
                 {"name": "create_file", "arguments": {"path": "Assets/Scripts/New.cs", "content": "class N {}\n"}}]},
                 {"text": ["gotowe"]}]
     ask(win, "przerób")
-    assert wait(lambda: not win.busy and win.session.messages[-1].get("content") == "gotowe")
+    assert wait(lambda: not win.switches.busy and win.chats.session.messages[-1].get("content") == "gotowe")
     assert "Sprint" in f.read_text() and (proj.root / "Assets/Scripts/New.cs").exists()
-    assert win.btn_undo_task.isEnabled()
-    win.undo_task()
+    assert win.ui.btn_undo_task.isEnabled()
+    win.changes.undo_task()
     assert f.read_text() == before and not (proj.root / "Assets/Scripts/New.cs").exists()
-    assert not win.btn_undo_task.isEnabled()
+    assert not win.ui.btn_undo_task.isEnabled()

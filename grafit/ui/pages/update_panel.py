@@ -62,8 +62,8 @@ class UpdatePanel(QWidget):
             w = UpdateWorker(do_install=True)
         win = self.window()                      # this page may be closed before the download ends
         w.installed.connect(self._installed)
-        w.installed.connect(lambda v, error, win=win: None if error or not hasattr(win, "request_restart")
-                            else win.request_restart(v))
+        w.installed.connect(lambda v, error, win=win: None if error or not hasattr(win.pages, "request_restart")
+                            else win.pages.request_restart(v))
         start_worker(w)
 
     def _manual(self, command, why):

@@ -107,4 +107,4 @@ the RPM; a new version number publishes a release.
 
 ## License
 
-GPL-3.0-or-later.
+GPL-3.0-or-later, see [LICENSE](LICENSE).

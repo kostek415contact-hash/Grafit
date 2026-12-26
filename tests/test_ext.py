@@ -6,11 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from grafit.extensions import ext, plugins
+from grafit.extensions import plugins, ext_config, mcp, sandbox
 from grafit.core.config import Config
 from .test_agent import ask, env, roles, wait  # noqa: F401
 
-needs_box = pytest.mark.skipif(not ext.can_sandbox(), reason="no working bwrap")
+needs_box = pytest.mark.skipif(not sandbox.can_sandbox(), reason="no working bwrap")
 
 
 def make_plugin(monkeypatch, tmp_path, servers=None, hooks=None) -> str:
@@ -35,12 +35,12 @@ def local_server(home: str) -> dict:
 def test_nothing_runs_until_switched_on_and_again_after_a_change(monkeypatch, tmp_path):
     pid = make_plugin(monkeypatch, tmp_path, local_server("/nowhere"))
     cfg = Config(tmp_path / "c.json")
-    assert ext.active(cfg) == ([], [])
-    ext.allow(cfg, pid, server="probe")
-    assert [s[:2] for s in ext.active(cfg)[0]] == [(pid, "probe")]
+    assert ext_config.active(cfg) == ([], [])
+    ext_config.allow(cfg, pid, server="probe")
+    assert [s[:2] for s in ext_config.active(cfg)[0]] == [(pid, "probe")]
     (plugins.installed_dir() / pid / "files" / "server.py").write_text("print('new code')")
-    assert ext.active(cfg) == ([], [])
-    assert ext.variables(ext.declared(pid)["servers"]) == ["API_TOKEN"]
+    assert ext_config.active(cfg) == ([], [])
+    assert ext_config.variables(ext_config.declared(pid)["servers"]) == ["API_TOKEN"]
 
 
 @needs_box
@@ -54,8 +54,8 @@ def test_local_server_is_boxed(monkeypatch, tmp_path):
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("GRAFIT_SECRET", "do-not-pass")
     pid = make_plugin(monkeypatch, tmp_path / "home", local_server(str(home)))
-    spec = ext.declared(pid)["servers"]["probe"]
-    server = ext.Server(pid, "probe", spec, {"API_TOKEN": "abc"}, str(project))
+    spec = ext_config.declared(pid)["servers"]["probe"]
+    server = mcp.Server(pid, "probe", spec, {"API_TOKEN": "abc"}, str(project))
     try:
         server.start(20)
         assert [t["name"] for t in server.tools] == ["probe"]
@@ -103,14 +103,14 @@ def test_model_uses_a_web_server_only_with_consent(env, web, monkeypatch, tmp_pa
     pid = make_plugin(monkeypatch, tmp_path, {"docs": {"type": "http", "url": web,
                                                        "headers": {"Authorization": "Bearer ${KEY}"}}})
     win.cfg.data["plugin_env"] = {pid: {"KEY": "k1"}}
-    ext.allow(win.cfg, pid, server="docs")
+    ext_config.allow(win.cfg, pid, server="docs")
     H.script = [{"tool_calls": [{"name": "mcp__docs__ask", "arguments": {}}]}, {"text": ["ok"]}]
     ask(win, "zapytaj")
-    assert wait(lambda: win.mcp_call is not None and not win.ask.isHidden())
+    assert wait(lambda: win.plugins.mcp_call is not None and not win.ui.ask.isHidden())
     assert not any(m == "tools/call" for m, _a, _s in Web.seen)
-    win._mcp_go()
-    assert wait(lambda: not win.busy and roles(win)[-1] == "assistant" and win.session.messages[-1]["content"] == "ok")
-    assert win.session.messages[2]["content"] == "answer" and win.web_tainted
+    win.plugins._mcp_go()
+    assert wait(lambda: not win.switches.busy and roles(win)[-1] == "assistant" and win.chats.session.messages[-1]["content"] == "ok")
+    assert win.chats.session.messages[2]["content"] == "answer" and win.switches.web_tainted
     assert ("tools/call", "Bearer k1", "s1") in Web.seen
     reqs = [b for path, b in H.log if path == "/v1/chat/completions"]
     assert any(t["function"]["name"] == "mcp__docs__ask" for t in reqs[0]["tools"])
@@ -126,12 +126,12 @@ def test_hooks_add_context_block_tools_and_report_back(env, monkeypatch, tmp_pat
         "UserPromptSubmit": hook("echo use-tabs"),
         "PreToolUse": hook("echo not-that-file >&2; exit 2", "Read"),
         "PostToolUse": hook("""echo '{"hookSpecificOutput": {"additionalContext": "checked"}}'""", "LS")})
-    ext.allow(win.cfg, pid, hooks=True)
+    ext_config.allow(win.cfg, pid, hooks=True)
     H.script = [{"tool_calls": [{"name": "read_file", "arguments": {"path": "Assets/Scripts/Player.cs"}},
                                 {"name": "list_dir", "arguments": {}}]}, {"text": ["done"]}]
     ask(win, "start")
-    assert wait(lambda: not win.busy and win.session.messages[-1]["content"] == "done", 20)
-    assert "use-tabs" in win.session.messages[0]["content"] and win.session.messages[0]["display"] == "start"
-    read, listed = [m for m in win.session.messages if m["role"] == "tool"]
+    assert wait(lambda: not win.switches.busy and win.chats.session.messages[-1]["content"] == "done", 20)
+    assert "use-tabs" in win.chats.session.messages[0]["content"] and win.chats.session.messages[0]["display"] == "start"
+    read, listed = [m for m in win.chats.session.messages if m["role"] == "tool"]
     assert "not-that-file" in read["content"] and "class" not in read["content"]
     assert listed["content"].endswith("[Plugin hook]\nchecked")

@@ -1,5 +1,12 @@
 # Grafit changes
 
+## 0.22.0
+- Automatic tests with the real model: **Settings → Tests → Test automatically** (six tasks, checked results, a report)
+- PCB: preview of board and schematic on the **Previews** tab, with zoom and drag
+- PCB: ERC and DRC run by themselves after a board is made (KiCad 8+); schematic errors go back to the model
+- Fully modular: the window is separate parts with their own state, large files split (none over 400 lines), tests keep it so
+- Added the `LICENSE` file (GPL-3.0)
+
 ## 0.21.0
 - “Copy” button on code blocks in the chat
 - Export and import of model profiles (the ⋯ button next to the profile)

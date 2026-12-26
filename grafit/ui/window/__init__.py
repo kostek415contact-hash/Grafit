@@ -1,4 +1,7 @@
-"""The parts of the main window, one file per subject. MainWindow (grafit/ui/main_window.py) puts them together.
+"""The parts of the main window, one file per subject. MainWindow (grafit/ui/main_window.py) creates them.
+
+Each file holds one class, a Component, with its own state, declared in its __init__. A part reaches another one
+by name (self.app.serving.load_model()), widgets through self.ui. tests/test_components.py keeps it that way.
 
 build.py       Builds the widgets of the window: sidebar, pages, chat and composer.
 modes.py       The switches under the composer and which chat is on screen.
@@ -14,24 +17,29 @@ agent.py       The window's side of the tool loop (grafit/agent/): runs a call, 
 plugin_runs.py MCP servers, hooks and plugin agents while the model works.
 outside.py     The internet and KiCad checks.
 changes.py     Reviewing the file changes: apply, reject, undo, the task list.
+autotest.py    Running the automatic tests with the model.
+boards.py      PCB designs: files, draft board, pictures, ERC and DRC.
 actions.py     Things offered after an answer: tests, 3D props, PCB, UI preview.
 view.py        Drawing the chat, its links, status line, buttons and theme.
+component.py   The base class of the parts.
 common.py      Labels and limits shared by the parts.
 inputbox.py    The box you type the message in.
 """
-from .build import BuildMixin
-from .modes import ModesMixin
-from .server import ServerMixin
-from .pages import PagesMixin
-from .images import ImagesMixin
-from .models import ModelsMixin
-from .composer import ComposerMixin
-from .chats import ChatsMixin
-from .generation import GenerationMixin
-from .agent import AgentMixin
-from .changes import ChangesMixin
-from .actions import ActionsMixin
-from .view import ViewMixin
-from .projects import ProjectsMixin
-from .plugin_runs import PluginRunsMixin
-from .outside import OutsideMixin
+from .build import Layout
+from .modes import Switches
+from .server import Serving
+from .pages import Pages
+from .images import Imaging
+from .models import Models
+from .composer import Composer
+from .chats import Chats
+from .projects import Projects
+from .generation import Answers
+from .agent import Agent
+from .plugin_runs import Plugins
+from .outside import Outside
+from .changes import Changes
+from .actions import Offers
+from .boards import Boards
+from .view import View
+from .autotest import AutoTest

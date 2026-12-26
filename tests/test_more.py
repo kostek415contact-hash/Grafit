@@ -18,7 +18,7 @@ def plain(html):
 
 
 def answered(win, text):
-    return wait(lambda: not win.busy and win.session.messages[-1].get("content") == text)
+    return wait(lambda: not win.switches.busy and win.chats.session.messages[-1].get("content") == text)
 
 
 def test_edit_and_regenerate(env):
@@ -28,15 +28,15 @@ def test_edit_and_regenerate(env):
     assert answered(win, "jeden")
     ask(win, "pytanie B")
     assert answered(win, "dwa")
-    win.regenerate()
+    win.chats.regenerate()
     assert answered(win, "trzy") and roles(win) == ["user", "assistant"] * 2
-    win.edit_message(0)
-    assert win.input.toPlainText() == "pytanie A" and len(win.session.messages) == 4    # nothing lost yet
-    win.input.setPlainText("pytanie C")
-    win.send()
+    win.chats.edit_message(0)
+    assert win.ui.input.toPlainText() == "pytanie A" and len(win.chats.session.messages) == 4    # nothing lost yet
+    win.ui.input.setPlainText("pytanie C")
+    win.chats.send()
     assert answered(win, "cztery")
-    assert [m["content"] for m in win.session.messages] == ["pytanie C", "cztery"]
-    assert 'href="msg:0"' in win.chat.toHtml() and 'href="regen:"' in win.chat.toHtml()
+    assert [m["content"] for m in win.chats.session.messages] == ["pytanie C", "cztery"]
+    assert 'href="msg:0"' in win.ui.chat.toHtml() and 'href="regen:"' in win.ui.chat.toHtml()
 
 
 def test_rename_chat(env):
@@ -44,14 +44,14 @@ def test_rename_chat(env):
     H.script = [{"text": ["ok"]}]
     ask(win, "pierwsza wiadomość")
     assert answered(win, "ok")
-    win.rename_session(win.list.item(0))
-    win.list.item(0).setText("Moja nazwa")
-    assert win.session.title == "Moja nazwa" and win.store.load(win.session.id).title == "Moja nazwa"
-    win.edit_message(0)
-    win.input.setPlainText("inaczej")
+    win.chats.rename_session(win.ui.list.item(0))
+    win.ui.list.item(0).setText("Moja nazwa")
+    assert win.chats.session.title == "Moja nazwa" and win.store.load(win.chats.session.id).title == "Moja nazwa"
+    win.chats.edit_message(0)
+    win.ui.input.setPlainText("inaczej")
     H.script = [{"text": ["ok2"]}]
-    win.send()
-    assert answered(win, "ok2") and win.session.title == "Moja nazwa"
+    win.chats.send()
+    assert answered(win, "ok2") and win.chats.session.title == "Moja nazwa"
 
 
 def test_colours_keep_the_text():
@@ -95,14 +95,14 @@ def test_errors_of_the_running_game(env, tmp_path, monkeypatch):
     found, size = playlog.errors(log)
     assert [m.split(":")[0] for m, _f, _n in found] == ["NullReferenceException", "no health"]
     assert playlog.errors(log, size)[0] == []
-    monkeypatch.setattr(win, "_unity_log", lambda: log)
+    monkeypatch.setattr(win.projects, "_unity_log", lambda: log)
     H.script = [{"text": ["Poprawiam."]}]
-    win.play_errors()
-    win.ask.buttons[0].click()
+    win.projects.play_errors()
+    win.ui.ask.buttons[0].click()
     assert answered(win, "Poprawiam.")
-    assert "Player.cs:3" in win.session.messages[0]["content"]
-    win.play_errors()
-    assert win.ask.isHidden()                                  # already passed on
+    assert "Player.cs:3" in win.chats.session.messages[0]["content"]
+    win.projects.play_errors()
+    assert win.ui.ask.isHidden()                                  # already passed on
 
 
 def test_backup_and_restore(env, tmp_path, monkeypatch):
@@ -117,7 +117,7 @@ def test_backup_and_restore(env, tmp_path, monkeypatch):
     with zipfile.ZipFile(path) as z:
         text = z.read("config.json").decode()
     assert "s3cret" not in text and "k3y" not in text
-    sid = win.session.id
+    sid = win.chats.session.id
     win.store.delete(sid)
     win.cfg.data["compact_at"] = 55
     assert backup.restore(win.cfg, win.store, path) == 1
@@ -128,6 +128,6 @@ def test_backup_and_restore(env, tmp_path, monkeypatch):
         z.writestr("config.json", json.dumps({"profiles": [], "plugin_run": {"x": {"hooks": True}}}))
         z.writestr("sessions/../../evil.json", "{}")
     assert backup.restore(win.cfg, win.store, bad) == 0 and "x" not in win.cfg.data["plugin_run"]
-    win.open_backup()
-    win.open_help()
-    assert win.page is not None
+    win.pages.open_backup()
+    win.pages.open_help()
+    assert win.pages.page is not None

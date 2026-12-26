@@ -1,7 +1,8 @@
 import os
 import pytest
 from grafit.workspace.project import Project, ToolError, match_any, glob_to_regex
-from grafit.workspace.tools import ToolBox, PendingEdit
+from grafit.workspace.tools import ToolBox
+from grafit.workspace.tool_types import PendingEdit
 
 
 def mk(tmp_path, unity=False):

@@ -41,13 +41,13 @@ def test_checks_top_sheets_and_boards(cli, tmp_path):
 def test_model_can_run_the_check(cli, env):
     win, proj, H = env
     (proj.root / "b.kicad_sch").write_text("")
-    win.kind_box.setCurrentIndex(4)
+    win.ui.kind_box.setCurrentIndex(4)
     H.script = [{"tool_calls": [{"name": "kicad_check", "arguments": {}}]}, {"text": ["ok"]}]
     ask(win, "sprawdź płytkę")
-    assert wait(lambda: not win.busy and win.session.messages[-1]["content"] == "ok")
-    assert "Pin not connected" in win.session.messages[2]["content"] and not win.btn_kicad.isHidden()
-    win.check_kicad()
-    assert wait(lambda: not win.ask.isHidden())
+    assert wait(lambda: not win.switches.busy and win.chats.session.messages[-1]["content"] == "ok")
+    assert "Pin not connected" in win.chats.session.messages[2]["content"] and not win.ui.btn_kicad.isHidden()
+    win.outside.check_kicad()
+    assert wait(lambda: not win.ui.ask.isHidden())
 
 
 def test_report_shapes():

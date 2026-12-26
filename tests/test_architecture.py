@@ -62,3 +62,10 @@ def test_every_name_taken_from_a_module_exists():
                 if inspect.ismodule(base) and base.__name__.startswith("grafit") and not hasattr(base, node.attr):
                     bad.append("%s: %s.%s" % (path.relative_to(ROOT), node.value.id, node.attr))
     assert not bad, "\n".join(bad)
+
+
+def test_files_stay_small():
+    """A file that grows past this has two subjects; split it. (en.py is one long table of translations.)"""
+    long = {str(p.relative_to(ROOT)): n for p in modules() if p.name != "en.py"
+            for n in [len(p.read_text(encoding="utf-8").splitlines())] if n > 400}
+    assert not long, long

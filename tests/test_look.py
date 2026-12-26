@@ -82,20 +82,20 @@ def test_appearance_settings_preview_cancel_and_save(tmp_path):
     cfg = Config(tmp_path / "c.json")
     cfg.data["check_updates"] = False
     win = MainWindow(cfg, SessionStore(tmp_path / "s"))
-    win.open_settings("Wygląd")
-    win.page_widget.appearance.name.setCurrentText("Ocean")
+    win.pages.open_settings("Wygląd")
+    win.pages.page_widget.appearance.name.setCurrentText("Ocean")
     assert "#0e141d" in app.styleSheet()
-    win.page_widget.reject()
+    win.pages.page_widget.reject()
     assert cfg.data["theme"] == {} and "#0e141d" not in app.styleSheet()
-    win.open_settings("Wygląd")
-    look = win.page_widget.appearance
+    win.pages.open_settings("Wygląd")
+    look = win.pages.page_widget.appearance
     look.colors["accent"].pick("#ff8800")
     look.thinking.setChecked(True)
-    win.page_widget._finish("save")
+    win.pages.page_widget._finish("save")
     saved = Config(tmp_path / "c.json").data
     assert saved["theme"]["name"] == "Własny" and saved["theme"]["accent"] == "#ff8800" and saved["chat"]["thinking"]
-    win._link(QUrl("open:t1:1"))
-    assert win.chat_open == {"t1": True}
+    win.view._link(QUrl("open:t1:1"))
+    assert win.view.chat_open == {"t1": True}
     win.close()
     theme.use({})
     app.setStyleSheet("")

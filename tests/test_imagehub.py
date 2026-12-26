@@ -3,7 +3,7 @@ import json
 import time
 
 from grafit.modes import comfy
-from grafit.extensions import market
+from grafit.extensions import hubnet, model_pages, model_search
 from grafit.ui.pages.images_page import ImagesPage
 
 from .test_agent import app, env  # noqa: F401  (fixture)
@@ -34,15 +34,15 @@ def wait(cond, seconds=5):
 
 
 def test_only_whole_models(monkeypatch):
-    monkeypatch.setattr(market, "fetch", fake)
-    assert [r["repo"] for r in market.search_images("")] == ["a/full"]
-    assert [m["label"] for m in market.checkpoint_files("a/full")["models"]] == ["v1-5-pruned-emaonly-fp16.safetensors"]
+    monkeypatch.setattr(hubnet, "fetch", fake)
+    assert [r["repo"] for r in model_search.search_images("")] == ["a/full"]
+    assert [m["label"] for m in model_search.checkpoint_files("a/full")["models"]] == ["v1-5-pruned-emaonly-fp16.safetensors"]
 
 
 def test_centre_picks_a_model_and_sets_it_up(env, monkeypatch, tmp_path):
     win, _proj, _H = env
-    monkeypatch.setattr(market, "fetch", fake)
-    monkeypatch.setattr(market, "avatar", lambda org: "")
+    monkeypatch.setattr(hubnet, "fetch", fake)
+    monkeypatch.setattr(model_pages, "avatar", lambda org: "")
     (tmp_path / "main.py").write_text("")
     folder = comfy.checkpoint_folder(str(tmp_path))
     folder.mkdir(parents=True)
@@ -50,8 +50,8 @@ def test_centre_picks_a_model_and_sets_it_up(env, monkeypatch, tmp_path):
     monkeypatch.setattr(comfy, "find_comfy", lambda configured="": str(tmp_path))
     monkeypatch.setattr(comfy, "alive", lambda url: False)
     win.show()
-    win.open_images()
-    page = win.page_widget
+    win.imaging.open_images()
+    page = win.pages.page_widget
     assert isinstance(page, ImagesPage) and page.models is None
     page.show_tab(1)
     hub = page.models
@@ -66,5 +66,5 @@ def test_centre_picks_a_model_and_sets_it_up(env, monkeypatch, tmp_path):
     assert (page.params()["width"], page.params()["steps"]) == (1024, 25)
     page.prompt.setPlainText("szafa serwerowa, żółta")
     assert not page.english.isHidden()
-    win.close_page()
+    win.pages.close_page()
     assert hub.sync not in win.downloads.watchers

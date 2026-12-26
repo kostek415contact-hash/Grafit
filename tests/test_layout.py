@@ -37,13 +37,13 @@ def win(tmp_path, monkeypatch):
     cfg.active_profile()["port"] = 18797
     w = MainWindow(cfg, SessionStore(tmp_path / "s"))
     yield w
-    w.load_after_stop = False
+    w.serving.load_after_stop = False
     w.server.shutdown_blocking()
 
 
 def pick(w, start):
-    w.show_model_menu()
-    panel = w.model_panel
+    w.models.show_model_menu()
+    panel = w.ui.model_panel
     assert panel.isVisibleTo(w)
     if start == "Zwolnij":
         panel.btn_unload.click()
@@ -53,27 +53,27 @@ def pick(w, start):
 
 
 def loaded(w, name):
-    return lambda: (w.server.state == srv.READY and not w.load_after_stop
-                    and w.launched["model_path"].endswith(name))
+    return lambda: (w.server.state == srv.READY and not w.serving.load_after_stop
+                    and w.serving.launched["model_path"].endswith(name))
 
 
 def test_picking_a_model_loads_and_switches_it(win):
-    assert win.server.state == srv.STOPPED and "Wybierz model" in win.btn_model.text()
+    assert win.server.state == srv.STOPPED and "Wybierz model" in win.ui.btn_model.text()
     pick(win, "alpha")
     assert wait(loaded(win, "alpha.gguf"))
     pick(win, "beta")
     assert wait(loaded(win, "beta.gguf"))
-    assert wait(lambda: "beta" in win.btn_model.text())
+    assert wait(lambda: "beta" in win.ui.btn_model.text())
     pick(win, "Zwolnij")
     assert wait(lambda: win.server.state == srv.STOPPED)
-    assert wait(lambda: "Wybierz model" in win.btn_model.text())
+    assert wait(lambda: "Wybierz model" in win.ui.btn_model.text())
 
 
 def test_unloading_during_a_switch_does_not_start_again(win):
     pick(win, "alpha")
     assert wait(loaded(win, "alpha.gguf"))
     pick(win, "beta")
-    win.toggle_server()
+    win.serving.toggle_server()
     assert wait(lambda: win.server.state == srv.STOPPED)
     assert not wait(lambda: win.server.state != srv.STOPPED, 1)
 
@@ -83,18 +83,18 @@ def test_side_panel(win, tmp_path):
     (proj / ".grafit" / "previews").mkdir(parents=True)
     (proj / "ROADMAP.md").write_text("# Plan\n- [ ] <b>task</b> ![x](secret.png)\n", encoding="utf-8")
     (proj / ".grafit" / "previews" / "menu.png").write_bytes(b"x")
-    win.open_project(str(proj))
-    panel = win.changes
+    win.projects.open_project(str(proj))
+    panel = win.ui.changes
     text = panel.roadmap.toPlainText()
     assert "<b>task</b>" in text and "☐" in text           # shown as text, not interpreted
     panel.show_tab(sidepanel.PREVIEWS)
     assert [panel.files.item(i).text() for i in range(panel.files.count())] == ["menu.png"]
     before = panel.isVisibleTo(win)
-    win.toggle_panel()
+    win.projects.toggle_panel()
     assert panel.isVisibleTo(win) is not before
 
 
 def test_tools_switch_is_remembered(win):
     assert win.cfg.data["tools_on"]
-    win.btn_tools.click()
+    win.ui.btn_tools.click()
     assert not win.cfg.data["tools_on"]

@@ -5,10 +5,10 @@ import socket
 
 from PyQt6.QtCore import QThread, pyqtSignal
 
-from . import ext, plugins
+from . import plugins, hook_runs
 from ..llm.client import sampling_params
 from ..workspace.project import ToolError
-from ..workspace.tools import SCHEMAS, describe_call
+from ..workspace.tool_schemas import SCHEMAS, describe_call
 from ..core.i18n import tr
 
 READ_ONLY = ("list_dir", "api_summary", "read_file", "search")
@@ -88,9 +88,9 @@ class AgentWorker(QThread):
             if name not in READ_ONLY or not isinstance(args, dict):
                 raise ToolError("only %s are available" % ", ".join(READ_ONLY))
             root = str(self.toolbox.project.root)
-            shown, data = ext.hook_input(name, args, root)
-            if ext.has_hooks(self.hooks, "PreToolUse", shown):
-                block = ext.run_hooks(self.hooks, "PreToolUse", {"tool_name": shown, "tool_input": data}, root)[0]
+            shown, data = hook_runs.hook_input(name, args, root)
+            if hook_runs.has_hooks(self.hooks, "PreToolUse", shown):
+                block = hook_runs.run_hooks(self.hooks, "PreToolUse", {"tool_name": shown, "tool_input": data}, root)[0]
                 if block:
                     raise ToolError("blocked by a plugin hook: " + block)
             self.step.emit(describe_call(name, args))

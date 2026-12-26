@@ -1,7 +1,7 @@
 """The download queue and history (no network: the download thread is replaced)."""
 from PyQt6.QtCore import QObject, pyqtSignal
 
-from grafit.extensions import market
+from grafit.extensions import model_download
 from grafit.extensions import downloads
 
 
@@ -48,7 +48,7 @@ def _file(name):
 
 
 def test_queue_then_history(monkeypatch):
-    monkeypatch.setattr(market, "Download", Fake)
+    monkeypatch.setattr(model_download, "Download", Fake)
     Fake.made = []
     cfg = Cfg()
     d = queue(Win(cfg))

@@ -64,18 +64,18 @@ def test_cancel_and_save_in_the_panel(tmp_path):
     cfg = Config(tmp_path / "c.json")
     cfg.data["check_updates"] = False
     win = MainWindow(cfg, SessionStore(tmp_path / "s"))
-    panel = win.model_panel
-    win.open_model_settings("")
+    panel = win.ui.model_panel
+    win.pages.open_model_settings("")
     panel.settings.widgets["ctx"].setValue(2048)
     panel.settings.reject()                            # back to the list, nothing stored
-    assert panel.settings is None and win.profile()["ctx"] == DEFAULT_PROFILE["ctx"]
-    win.open_model_settings("")
+    assert panel.settings is None and win.switches.profile()["ctx"] == DEFAULT_PROFILE["ctx"]
+    win.pages.open_model_settings("")
     panel.settings.add_profile("Szybki")
     panel.settings._finish("save")
     assert panel.settings is not None and panel.settings.status.text() == "Zapisano."
-    assert win.profile()["name"] == "Szybki" and win.profile_box.count() == 2
-    win.profile_box.setCurrentIndex(0)
-    assert win.profile()["name"] == "Kodowanie"
+    assert win.switches.profile()["name"] == "Szybki" and win.ui.profile_box.count() == 2
+    win.ui.profile_box.setCurrentIndex(0)
+    assert win.switches.profile()["name"] == "Kodowanie"
     panel.close_panel()
     assert panel.isHidden() and panel.settings is None
     win.close()
@@ -96,18 +96,18 @@ def test_the_list_offers_each_models_profiles(tmp_path, monkeypatch):
     cfg.profiles.append(long)
     win = MainWindow(cfg, SessionStore(tmp_path / "s"))
     loads = []
-    win.load_model = lambda p, reload=False: loads.append((p, reload))
-    win.show_model_menu()
-    row = win.model_panel.cards[0]
+    win.models.load_model = lambda p, reload=False: loads.append((p, reload))
+    win.models.show_model_menu()
+    row = win.ui.model_panel.cards[0]
     assert row.own == ["Kodowanie", "Długi"] and row.profile.text().startswith("Kodowanie")
-    menu = win.model_panel.profile_menu(path)
+    menu = win.ui.model_panel.profile_menu(path)
     next(a for a in menu.actions() if a.text() == "Długi").trigger()
-    assert win.profile()["name"] == "Długi" and loads == [(path, False)]
-    win.open_model_settings(path)
-    d = win.model_panel.settings
+    assert win.switches.profile()["name"] == "Długi" and loads == [(path, False)]
+    win.pages.open_model_settings(path)
+    d = win.ui.model_panel.settings
     d.profile_list.activated.emit(d.profile_list.count() - 1)      # "Ustawienia domyślne"
     assert d.widgets["name"].text() == "Domyślne" and d.widgets["ctx"].value() == DEFAULT_PROFILE["ctx"]
     d._finish("load")
-    assert win.profile()["name"] == "Domyślne" and win.model_panel.isHidden()
+    assert win.switches.profile()["name"] == "Domyślne" and win.ui.model_panel.isHidden()
     win.close()
     app.processEvents()

@@ -7,7 +7,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PyQt6.QtWidgets import QApplication
 
-from grafit.extensions import market
+from grafit.extensions import model_pages
+from grafit.extensions import plugins
 from grafit.core.config import Config
 from grafit.ui.pages.model_settings import ModelSettingsDialog
 from grafit.llm.discovery import MIN_MODEL_BYTES, find_models
@@ -33,12 +34,12 @@ def fake_model(path):
 
 
 def test_readme_keeps_pictures():
-    text = market.clean_markdown(
+    text = model_pages.clean_markdown(
         '---\nlicense: x\n---\n<div align="center">\n    <a href="https://d.example"><img src="assets/a b.png"></a>\n'
         '</div>\n![x](./c.png) [](https://e.example)\n```\n<keep>\n```', "https://hf/r/resolve/main/")
     assert "[![](https://hf/r/resolve/main/assets/a%20b.png)](https://d.example)" in text
     assert "![x](https://hf/r/resolve/main/c.png)" in text and "e.example" not in text and "<keep>" in text
-    assert len(market.pictures(text)) == 2
+    assert len(model_pages.pictures(text)) == 2
 
 
 def test_downloaded_model_knows_its_repo(tmp_path):
@@ -61,8 +62,8 @@ def test_local_card_opens_description_and_settings_stay_in_hub(tmp_path):
     cfg = Config(tmp_path / "c.json")
     cfg.data.update(models_dir=str(tmp_path / "models"), check_updates=False, hub_tab=0)
     win = MainWindow(cfg, SessionStore(tmp_path / "s"))
-    win.open_library()
-    hub = win.page_widget
+    win.models.open_library()
+    hub = win.pages.page_widget
     card = next(c for c in hub.cards if c.key == "unsloth/Thing-GGUF")
     card.clicked.emit()                                  # without the internet the file on disk stays runnable
     store = hub.download
@@ -71,17 +72,17 @@ def test_local_card_opens_description_and_settings_stay_in_hub(tmp_path):
     store.back()
     assert hub.stack.currentIndex() == 0
     card.gear.click()
-    assert win.page_widget is hub and win.model_panel.isHidden()
+    assert win.pages.page_widget is hub and win.ui.model_panel.isHidden()
     view = hub.settings_frame.findChild(ModelSettingsDialog)
     view._finish("save")
-    assert win.page_widget is hub and hub.settings_frame is not None
+    assert win.pages.page_widget is hub and hub.settings_frame is not None
     view.reject()
     assert hub.settings_frame is None and hub.stack.currentIndex() == 0
 
 
 def test_plugin_has_a_description_page(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
-    root = market.installed_dir() / "m--demo"
+    root = plugins.installed_dir() / "m--demo"
     (root / "commands").mkdir(parents=True)
     (root / "commands" / "go.md").write_text("---\ndescription: Starts the thing\n---\nbody")
     (root / "plugin.json").write_text(json.dumps({"name": "demo", "description": "A demo", "market": "a/b",
@@ -89,8 +90,8 @@ def test_plugin_has_a_description_page(tmp_path, monkeypatch):
     cfg = Config(tmp_path / "c.json")
     cfg.data["check_updates"] = False
     win = MainWindow(cfg, SessionStore(tmp_path / "s"))
-    win.open_plugins()
-    page = win.page_widget
+    win.pages.open_plugins()
+    page = win.pages.page_widget
     page.cards["m--demo"].clicked.emit()
     assert page.stack.currentIndex() == 2
     assert wait(lambda: "Starts the thing" in page.d_text.toPlainText())

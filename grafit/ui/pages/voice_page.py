@@ -68,7 +68,7 @@ class VoicePage(QDialog):
         self.btn.setVisible(not voice.model(configured))
 
     def _running(self):
-        d = getattr(self.win, "voice_download", None)
+        d = self.win.composer.voice_download
         return d if d is not None and not sip.isdeleted(d) and d.isRunning() else None
 
     def _follow(self):
@@ -86,8 +86,8 @@ class VoicePage(QDialog):
 
     def download(self):
         if not self._running():
-            self.win.voice_download = Download(self.win)
-            self.win.voice_download.start()
+            self.win.composer.voice_download = Download(self.win)
+            self.win.composer.voice_download.start()
         self._follow()
 
     def stop_download(self):

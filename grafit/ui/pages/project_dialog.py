@@ -163,8 +163,9 @@ class ProjectDialog(QDialog):
         self.cfg.data["recent_projects"] = [r for r in self.cfg.data.get("recent_projects", []) if r != root]
         self.cfg.save()
         self._render_list()
-        if hasattr(self.win, "_refresh_projects"):
-            self.win._refresh_projects()
+        chats = getattr(self.win, "chats", None)     # the page also works on its own
+        if chats:
+            chats._refresh_projects()
 
     def add_folder(self):
         self.path.clear()

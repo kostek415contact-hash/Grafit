@@ -9,7 +9,7 @@ from PyQt6.QtWidgets import (QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, 
 
 from ...system import diagnostics
 from .. import theme
-from .monitor import ACCENT, Bar, _card, _label
+from .charts import ACCENT, Bar, _card, _label
 from ..rows import SettingRow, Switch
 from ...core.i18n import tr
 
@@ -76,7 +76,7 @@ class DiagnosticsPage(QDialog):
         head.addStretch(1)
         self.btn_monitor = QPushButton("Monitor")
         self.btn_monitor.setToolTip(tr("Wykresy na żywo: model, procesor, pamięć, karta, dysk i sieć"))
-        self.btn_monitor.clicked.connect(lambda _=False: win.open_monitor())
+        self.btn_monitor.clicked.connect(lambda _=False: win.pages.open_monitor())
         head.addWidget(self.btn_monitor)
         v.addLayout(head)
 
@@ -192,7 +192,7 @@ class DiagnosticsPage(QDialog):
         d["auto_hibernate"] = self.auto_sleep.isChecked()
         d["auto_wake"] = self.auto_wake.isChecked()
         self.win.cfg.save()
-        self.win.apply_watch_settings()
+        self.win.serving.apply_watch_settings()
 
     # ---------- speed test
     def _bench(self):
@@ -201,7 +201,7 @@ class DiagnosticsPage(QDialog):
         line.addWidget(_label(tr("Krótki test na załadowanym modelu: ok. 500 tokenów promptu i 128 tokenów odpowiedzi."),
                               wrap=True), 1)
         self.bench_btn = QPushButton(tr("Zmierz profil"), objectName="primary")
-        self.bench_btn.clicked.connect(self.win.run_benchmark)
+        self.bench_btn.clicked.connect(self.win.serving.run_benchmark)
         line.addWidget(self.bench_btn)
         b.addLayout(line)
         self.bench_status = _label(wrap=True)

@@ -4,9 +4,9 @@ from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import (
     QSizePolicy, QDialog, QHBoxLayout, QLineEdit, QProgressBar, QStackedWidget, QVBoxLayout, QWidget)
 
-from ...extensions import market, plugins
+from ...extensions import plugins, plugins_hub
 from ..hubparts import Avatar, Grid, Readme, background, button, hub_card, label, scroller, strip
-from ..modelhub import NameLabel, Segmented
+from ..modelcards import NameLabel, Segmented
 from ...extensions import keyring
 from .runpanel import RunPanel
 from ..rows import Combo, Switch
@@ -73,11 +73,11 @@ class PluginPage(QDialog):
         self.before_detail = 1
         v.addWidget(self.stack, 1)
         self.render_installed()
-        self.show_tab(0 if market.installed() else 1)
+        self.show_tab(0 if plugins_hub.installed() else 1)
 
     def markets(self) -> list:
-        extra = [m for m in self.win.cfg.data.get("markets", []) if market.REPO.match(str(m))]
-        return list(market.MARKETS) + [m for m in extra if m not in market.MARKETS]
+        extra = [m for m in self.win.cfg.data.get("markets", []) if plugins_hub.REPO.match(str(m))]
+        return list(plugins_hub.MARKETS) + [m for m in extra if m not in plugins_hub.MARKETS]
 
     def show_tab(self, index: int):
         self.shown = None
@@ -95,7 +95,7 @@ class PluginPage(QDialog):
 
     def add_market(self):
         name = self.new_market.text().strip().removeprefix("https://github.com/").strip("/").removesuffix(".git")
-        if not market.REPO.match(name):
+        if not plugins_hub.REPO.match(name):
             self.status.setText(tr("Podaj katalog jako właściciel/repozytorium."))
             return
         if name not in self.markets():
@@ -111,7 +111,7 @@ class PluginPage(QDialog):
         name = self.asked_market = self.market_box.currentText()
         self.status.setText(tr("Czytam katalog %s…") % name)
         self.loading.show()
-        background(self, lambda entries, error: self._loaded(name, entries, error), market.catalog, name, refresh)
+        background(self, lambda entries, error: self._loaded(name, entries, error), plugins_hub.catalog, name, refresh)
 
     def _loaded(self, name, entries, error):
         if name != self.asked_market:
@@ -126,10 +126,10 @@ class PluginPage(QDialog):
         self.render_store()
 
     def install(self, entry: dict):
-        pid = market.plugin_id(entry)
+        pid = plugins_hub.plugin_id(entry)
         self.note[pid] = tr("Instaluję…")
         self.render_store()
-        background(self, lambda meta, error: self._installed(pid, meta, error), market.install_plugin, entry)
+        background(self, lambda meta, error: self._installed(pid, meta, error), plugins_hub.install_plugin, entry)
 
     def _installed(self, pid, meta, error):
         self.note[pid] = tr("Nie zainstalowano: ") + error if error else tr("Zainstalowano: %s.") % _parts(meta)
@@ -191,9 +191,9 @@ class PluginPage(QDialog):
         self._fill_detail()
         if pid not in self.details or meta:
             if meta:
-                background(self, lambda d, error: self._described(pid, d, error), market.describe_installed, pid)
+                background(self, lambda d, error: self._described(pid, d, error), plugins_hub.describe_installed, pid)
             else:
-                background(self, lambda d, error: self._described(pid, d, error), market.describe_plugin, entry)
+                background(self, lambda d, error: self._described(pid, d, error), plugins_hub.describe_plugin, entry)
 
     def close_detail(self):
         self.show_tab(self.before_detail)
@@ -205,7 +205,7 @@ class PluginPage(QDialog):
 
     def _fill_detail(self):
         pid, entry = self.shown
-        have = {p["id"]: p for p in market.installed()}
+        have = {p["id"]: p for p in plugins_hub.installed()}
         info = entry or have.get(pid) or {}
         found = self.details.get(pid)
         usable = bool(found and any(found.get(k) for k in ("commands", "skills", "agents", "mcp", "hooks")))
@@ -248,7 +248,7 @@ class PluginPage(QDialog):
         self.d_note.setText("" if busy else self.note.get(pid, ""))
 
     def _entry(self, e: dict, have: set, small: bool = False):
-        pid = market.plugin_id(e)
+        pid = plugins_hub.plugin_id(e)
         card, box = hub_card(lambda: self.open_plugin(pid, e))
         self.cards[e["name"]] = card
         head = QHBoxLayout()
@@ -284,7 +284,7 @@ class PluginPage(QDialog):
                 if needle in (e["name"] + " " + e["description"] + " " + e["category"]).casefold()]
         if needle:                               # a name match before a word buried in a description
             hits.sort(key=lambda e: (e["name"].casefold() != needle, needle not in e["name"].casefold()))
-        have = {p["id"] for p in market.installed()}
+        have = {p["id"] for p in plugins_hub.installed()}
         self.store_buttons = {}
         page = QWidget()
         v = QVBoxLayout(page)
@@ -310,18 +310,18 @@ class PluginPage(QDialog):
         super().keyPressEvent(e)
 
     def toggle(self, pid: str, on: bool):
-        market.set_enabled(pid, on)
-        self.win.mcp_reset()
+        plugins_hub.set_enabled(pid, on)
+        self.win.plugins.mcp_reset()
         self.render_installed()
 
     def remove(self, pid: str):
-        market.remove_plugin(pid)
+        plugins_hub.remove_plugin(pid)
         self.win.cfg.data.get("plugin_run", {}).pop(pid, None)
         keyring.forget(self.win.cfg, pid)
         self.win.cfg.data.get("mcp_tools", {}).pop(pid, None)
         self.win.cfg.data.get("mcp_off", {}).pop(pid, None)
         self.win.cfg.save()
-        self.win.mcp_reset()
+        self.win.plugins.mcp_reset()
         self.note.pop(pid, None)
         self.render_installed()
         self.render_store()
@@ -338,7 +338,7 @@ class PluginPage(QDialog):
         v.setContentsMargins(0, 4, 8, 0)
         self.switches = {}
         cards = []
-        for p in market.installed():
+        for p in plugins_hub.installed():
             card, box = hub_card(lambda p=p: self.open_plugin(p["id"], None, p))
             self.cards[p["id"]] = card
             head = QHBoxLayout()
@@ -364,7 +364,7 @@ class PluginPage(QDialog):
             v.addWidget(Grid(cards))
         else:
             v.addWidget(label(tr("Nie masz jeszcze pluginów z centrum. Zajrzyj do „Odkrywaj”."), "muted", True))
-        root = self.win._proj_key() or None
+        root = self.win.switches._proj_key() or None
         skills, commands = plugins.skills(root), plugins.commands(root)
         v.addWidget(label(tr("Działają teraz"), "section"))
         v.addWidget(label(tr("Komendy: %s") % (", ".join("/" + n for n in sorted(commands)) or tr("brak")), "", True))

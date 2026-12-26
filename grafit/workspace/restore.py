@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 from ..core.config import atomic_write_json
-from .tools import _sha
+from .tool_types import _sha
 from ..core.i18n import tr
 
 KEEP = 30

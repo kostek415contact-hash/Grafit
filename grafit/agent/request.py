@@ -1,5 +1,5 @@
 """What goes to the model with one request: the system prompt and the tools it may call."""
-from ..extensions import agents, ext, plugins, web
+from ..extensions import agents, plugins, web, mcp
 from ..modes import props, uimode, workkind
 from ..modes.pcb import check as kicad
 from ..modes.pcb import design as pcb
@@ -45,7 +45,7 @@ def tool_list(cfg: dict, toolbox, mcp_servers: list, kind: int, project_key, pla
     if tools_on:
         if plugins.skills(project_key):
             tools.append(plugins.SKILL_SCHEMA)
-        extra, table = ext.schemas(mcp_servers, cfg.get("mcp_off"))
+        extra, table = mcp.schemas(mcp_servers, cfg.get("mcp_off"))
         tools += extra
         found = agents.agents(project_key)
         if found and toolbox:

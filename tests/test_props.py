@@ -40,11 +40,11 @@ def test_library_of_nested_unity_project_is_hidden(tmp_path):
 def test_completion_with_spaces_in_window(env, tmp_path):
     win, proj, H = env
     other = nested(tmp_path / "n")
-    win.open_project(other.root)
-    win.input.insertPlainText("popraw @Server room/Assets/Scripts/Netw")
-    assert not win.mentions.isHidden() and win.mentions.item(0).text() == SPACED
-    win._insert_mention(SPACED)
-    assert win.input.toPlainText() == 'popraw @"%s" ' % SPACED and win.mentions.isHidden()
+    win.projects.open_project(other.root)
+    win.ui.input.insertPlainText("popraw @Server room/Assets/Scripts/Netw")
+    assert not win.ui.mentions.isHidden() and win.ui.mentions.item(0).text() == SPACED
+    win.composer._insert_mention(SPACED)
+    assert win.ui.input.toPlainText() == 'popraw @"%s" ' % SPACED and win.ui.mentions.isHidden()
 
 
 def test_prop_paths_and_command(tmp_path):
@@ -70,23 +70,23 @@ def fake_blender(path, ok=True):
 def test_prop_flow_asks_first_and_adds_unity_script(env, tmp_path):
     win, proj, H = env
     win.cfg.data["blender"] = fake_blender(tmp_path / "bin/blender")
-    win.kind_box.setCurrentIndex(2)
-    win.mode_box.setCurrentIndex(1)                          # even auto-accept must ask before running
+    win.ui.kind_box.setCurrentIndex(2)
+    win.ui.mode_box.setCurrentIndex(1)                          # even auto-accept must ask before running
     H.script = [{"tool_calls": [{"name": "create_file", "arguments": {"path": "Tools/Props/rack.py", "content": "import bpy\n"}}]},
                 {"text": ["szafa gotowa"]}]
     ask(win, "zrób szafę rack")
-    assert wait(lambda: not win.busy and not win.ask.isHidden())
+    assert wait(lambda: not win.switches.busy and not win.ui.ask.isHidden())
     fbx = proj.root / "Assets/Props/rack.fbx"
-    assert not fbx.exists() and "Tools/Props/rack.py" in win.ask.label.text()
+    assert not fbx.exists() and "Tools/Props/rack.py" in win.ui.ask.label.text()
     system = [b for p, b in H.log if p == "/v1/chat/completions"][0]["messages"][0]["content"]
     assert "Mode: 3D prop" in system
-    win.ask.buttons[0].click()
-    assert wait(lambda: win.checking is None and fbx.exists(), 20)
-    note = win.session.messages[-1]
+    win.ui.ask.buttons[0].click()
+    assert wait(lambda: win.offers.checking is None and fbx.exists(), 20)
+    note = win.chats.session.messages[-1]
     assert note["role"] == "note" and "triangles=24" in note["content"]
-    assert all(m["role"] != "note" for m in win.session.api_messages())
-    assert win.ask.buttons[0].text() == "Dodaj skrypt"
-    win.ask.buttons[0].click()
+    assert all(m["role"] != "note" for m in win.chats.session.api_messages())
+    assert win.ui.ask.buttons[0].text() == "Dodaj skrypt"
+    win.ui.ask.buttons[0].click()
     assert (proj.root / props.UNITY_SCRIPT).read_text().count("SaveAsPrefabAsset") == 1
 
 
@@ -96,11 +96,11 @@ def test_prop_error_goes_back_to_model(env, tmp_path):
     H.script = [{"tool_calls": [{"name": "create_file", "arguments": {"path": "Tools/Props/x.py", "content": "boxx\n"}}]},
                 {"text": ["ok"]}, {"text": ["poprawiam"]}]
     ask(win, "zrób")
-    assert wait(lambda: win.awaiting is not None)
-    win.approve_edit()
-    assert wait(lambda: not win.busy and not win.ask.isHidden())
-    win.ask.buttons[0].click()
-    assert wait(lambda: not win.busy and win.session.messages[-1].get("content") == "poprawiam", 20)
+    assert wait(lambda: win.agent.awaiting is not None)
+    win.changes.approve_edit()
+    assert wait(lambda: not win.switches.busy and not win.ui.ask.isHidden())
+    win.ui.ask.buttons[0].click()
+    assert wait(lambda: not win.switches.busy and win.chats.session.messages[-1].get("content") == "poprawiam", 20)
     sent = [b for p, b in H.log if p == "/v1/chat/completions"][-1]["messages"][-1]["content"]
     assert "NameError boxx" in sent
 

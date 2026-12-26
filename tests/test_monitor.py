@@ -32,21 +32,21 @@ def win(tmp_path):
     cfg.data["check_updates"] = False
     w = MainWindow(cfg, SessionStore(tmp_path / "s"))
     yield w
-    w.close_page()
+    w.pages.close_page()
     w.close()                       # stops the GPU poller and the timers
     app.processEvents()
 
 
 def test_monitor_shows_requests_and_stops_when_left(win):
-    win.input.setPlainText("")
-    win.new_session()
-    win.session.messages.append({"role": "user", "content": "<b>Napisz klasę</b>"})
-    win.request_ctx = 1000
-    win._log_request({"tokens": 30, "first_token_s": 0.5,
+    win.ui.input.setPlainText("")
+    win.chats.new_session()
+    win.chats.session.messages.append({"role": "user", "content": "<b>Napisz klasę</b>"})
+    win.answers.request_ctx = 1000
+    win.answers._log_request({"tokens": 30, "first_token_s": 0.5,
                       "timings": {"prompt_n": 100, "cache_n": 200, "predicted_n": 30,
                                   "prompt_per_second": 500, "predicted_per_second": 25}})
-    win.open_monitor()
-    page = win.page_widget
+    win.pages.open_monitor()
+    page = win.pages.page_widget
     assert isinstance(page, MonitorPage) and page.timer.isActive()
     assert page.tiles["requests"][0].text() == "1" and page.ctx_rows["free"].text() == "670"
     assert "&lt;b&gt;" in page.recent.text() and page.tiles["first"][0].text() == "0.50"
@@ -54,13 +54,13 @@ def test_monitor_shows_requests_and_stops_when_left(win):
     assert page.gpu_head.text() == "RTX 3050" and "7.13 / 8.00" in page.vram.text()
     page.show_gpu("")
     assert "nvidia-smi" in page.gpu_info.text()
-    win.close_page()
+    win.pages.close_page()
     assert not page.timer.isActive()
 
 
 def test_settings_search_keeps_matching_rows(win):
-    win.open_settings()
-    nav = win.page_widget.sections
+    win.pages.open_settings()
+    nav = win.pages.page_widget.sections
     assert nav.names()[0] == "Ogólne" and "Wczytywanie modelu" not in nav.names()
     nav.search.setText("zasobnika")
     assert nav.menu.currentItem().text() == "Ogólne"

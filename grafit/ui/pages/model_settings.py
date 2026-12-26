@@ -1,29 +1,25 @@
 """The settings page of one model."""
 import copy
 import os
-
-from PyQt6.QtCore import QThread, Qt, pyqtSignal
-from PyQt6.QtWidgets import (
-    QMenu, QComboBox, QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-    QListWidgetItem, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QStackedWidget, QVBoxLayout,
-    QWidget)
+from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtWidgets import QDialog, QFrame, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget
 
 from ...llm import budget, discovery, estimate
 from ...core.config import DEFAULT_PROFILE
 from ...llm.discovery import SPLIT_RE
 from ..icons import icon
-from ..modelhub import NameLabel, quant_of
-from ..modelpage import MemoryPanel, SliderField
+from ..modelcards import NameLabel, quant_of
+from ..modelpage import MemoryPanel
 from ..rows import Combo, Form, Info, SettingRow, Switch
 from ...system.sysinfo import ram_gb
 from ...llm.server import command_text
 from ...core.i18n import tr
-from ...core import profile_files
-from .settings_fields import (
-    BudgetSlider, CONTEXT_FIELD, GENERATION_GROUPS, HELP, LOAD_GROUPS, SAMPLING_FIELDS, describe_info)
+from . import param_widgets
+from .profile_actions import ProfileActions
+from .settings_fields import BudgetSlider, CONTEXT_FIELD, GENERATION_GROUPS, HELP, LOAD_GROUPS, SAMPLING_FIELDS
 
 
-class ModelSettingsDialog(QDialog):
+class ModelSettingsDialog(ProfileActions, QDialog):
     """Settings of one model, kept in its own named profiles. Nothing is stored until "Zapisz"."""
     applied = pyqtSignal(str)          # "save" or "load"
 
@@ -201,108 +197,6 @@ class ModelSettingsDialog(QDialog):
         for i, b in enumerate(self.tabs):
             b.setChecked(i == index)
 
-    # --- profiles
-    def _refresh_profile_list(self):
-        self.profile_list.clear()
-        self.profile_list.addItems([p["name"] for p in self.drafts])
-        self.profile_list.insertSeparator(len(self.drafts))
-        self.profile_list.addItem(tr("Ustawienia domyślne"), "defaults")
-        self.profile_list.setCurrentIndex(self.current)
-        self.btn_delete.setEnabled(len(self.drafts) > 1)
-
-    def _chose(self, index: int):
-        if self.profile_list.itemData(index) == "defaults":
-            self.use_defaults()
-        else:
-            self.switch_profile(index)
-
-    def use_defaults(self):
-        """A profile holding the default values; it is created the first time it is asked for."""
-        index = next((i for i, p in enumerate(self.drafts) if p["name"] == tr("Domyślne")), None)
-        if index is None:
-            self.add_profile(tr("Domyślne"))
-            self._reset([k for k in self.widgets if k not in ("name", "remember")], True)
-        else:
-            self.switch_profile(index)
-
-    def rename(self):
-        self.name_edit.setVisible(self.name_edit.isHidden())
-        if not self.name_edit.isHidden():
-            self.name_edit.setFocus()
-            self.name_edit.selectAll()
-
-    def _renamed(self):
-        self.drafts[self.current] = self.collect_profile()
-        self._refresh_profile_list()
-
-    def switch_profile(self, index: int):
-        """Keep the edits of the shown profile and show another one."""
-        self.drafts[self.current] = self.collect_profile()
-        self.current = index
-        self._fill(self.drafts[index])
-        self._refresh_profile_list()
-        self._mode_changed()
-
-    def add_profile(self, name: str = ""):
-        self.drafts[self.current] = self.collect_profile()
-        copy_of = copy.deepcopy(self.drafts[self.current])
-        taken = {p["name"] for p in self.drafts}
-        n = len(self.drafts) + 1
-        while not name or name in taken:
-            name, n = tr("Profil %d") % n, n + 1
-        copy_of["name"] = name
-        self.drafts.append(copy_of)
-        self.current = len(self.drafts) - 1
-        self._fill(copy_of)
-        self._refresh_profile_list()
-
-    def delete_profile(self):
-        if len(self.drafts) < 2:
-            return
-        del self.drafts[self.current]
-        self.current = max(0, self.current - 1)
-        self._fill(self.drafts[self.current])
-        self._refresh_profile_list()
-        self._mode_changed()
-
-    def profiles_to_save(self):
-        self.drafts[self.current] = self.collect_profile()
-        return self.drafts, self.current
-
-    # --- profiles as files
-    def files_menu(self) -> QMenu:
-        menu = QMenu(self)
-        menu.addAction(tr("Eksportuj ten profil")).triggered.connect(lambda _=False: self.export_profile())
-        sub = menu.addMenu(tr("Importuj profil"))
-        for path in profile_files.files():
-            sub.addAction(path.stem.replace("&", "&&")).triggered.connect(
-                lambda _=False, p=path: self.import_profile(p))
-        if sub.isEmpty():
-            sub.addAction(tr("Brak plików w %s") % profile_files.folder()).setEnabled(False)
-        return menu
-
-    def export_profile(self):
-        name = SPLIT_RE.sub("", os.path.basename(self.path)).removesuffix(".gguf")
-        try:
-            path = profile_files.export(self.collect_profile(), name)
-        except OSError as e:
-            self.status.setText(tr("Nie udało się zapisać: %s") % e)
-            return
-        self.status.setText(tr("Zapisano: %s") % path)
-
-    def import_profile(self, path):
-        """The file becomes one more profile of this model; "Zapisz" keeps it."""
-        try:
-            name, settings = profile_files.read(path)
-        except (OSError, ValueError):
-            self.status.setText(tr("To nie jest plik profilu Grafita."))
-            return
-        self.add_profile("" if name in {p["name"] for p in self.drafts} else name)
-        self._fill(dict(self.collect_profile(), **settings))
-        self._refresh_profile_list()
-        self._mode_changed()
-        self.status.setText(tr("Zaimportowano. Kliknij „Zapisz”, aby zachować."))
-
     # --- values
     def _fill(self, profile):
         self._set_limits()
@@ -360,75 +254,20 @@ class ModelSettingsDialog(QDialog):
         self._row(form, "budget_step", tr("Krok suwaka limitów"), step)
 
     def _make(self, spec):
-        key, _label, kind, extra = spec
-        if kind == "text":
-            w = QLineEdit()
-            container = w
-        elif kind == "int":
-            w = QSpinBox()
-            w.setButtonSymbols(QSpinBox.ButtonSymbols.NoButtons)
-            w.setRange(extra[0], extra[1])
-            w.setSingleStep(extra[2])
-            if extra[3]:
-                w.setSpecialValueText(extra[3])
-            container = w
-        elif kind == "slider":
-            w = SliderField(*extra)
-            container = w
-        elif kind == "data":
-            w = Combo()
-            for label, value in extra:
-                w.addItem(label, value)
-            container = w
-        elif kind == "multi":
-            w = QPlainTextEdit()
-            w.setFixedHeight(80)
-            container = w
-        elif kind == "choice":
-            w = Combo()
-            w.addItems(extra)
-            container = w
-        else:
-            w = Switch()
-            container = w
-        self.widgets[key] = w
-        return container
+        self.widgets[spec[0]] = w = param_widgets.make(spec)
+        return w
+
+    def _set(self, key, value):
+        param_widgets.set_value(self.widgets[key], value)
+
+    def _get(self, key):
+        return param_widgets.get_value(self.widgets[key])
 
     def _connect_change(self, w):
         for sig in ("currentIndexChanged", "textChanged", "valueChanged", "toggled"):
             if hasattr(w, sig):
                 getattr(w, sig).connect(self._update_preview)
                 return
-
-    def _set(self, key, value):
-        w = self.widgets[key]
-        if isinstance(w, QLineEdit):
-            w.setText(str(value))
-        elif isinstance(w, QPlainTextEdit):
-            w.setPlainText(str(value))
-        elif isinstance(w, QSpinBox):
-            w.setValue(int(value))
-        elif isinstance(w, (SliderField, BudgetSlider)):
-            w.setValue(float(value))
-        elif isinstance(w, QComboBox):
-            if w.itemData(0) is not None:
-                w.setCurrentIndex(max(0, w.findData(value)))
-            else:
-                w.setCurrentText(str(value))
-        else:
-            w.setChecked(bool(value))
-
-    def _get(self, key):
-        w = self.widgets[key]
-        if isinstance(w, QLineEdit):
-            return w.text().strip()
-        if isinstance(w, QPlainTextEdit):
-            return w.toPlainText().strip()
-        if isinstance(w, (QSpinBox, SliderField, BudgetSlider)):
-            return w.value()
-        if isinstance(w, QComboBox):
-            return w.currentData() if w.itemData(0) is not None else w.currentText()
-        return w.isChecked()
 
     def _mode_changed(self, *_):
         manual = self.widgets["memory_mode"].currentData() == "manual"
@@ -456,53 +295,3 @@ class ModelSettingsDialog(QDialog):
             self.preview.setPlainText(command_text(p, self.cfg.data["server_binary"]))
         except Exception as e:  # noqa: BLE001
             self.preview.setPlainText(tr("(błąd w argumentach: %s)") % e)
-
-
-_ACTIVE = set()   # keeps running probe threads alive even if the dialog closes
-
-
-class ProbeWorker(QThread):
-    result = pyqtSignal(dict)
-
-    def __init__(self, paths):
-        super().__init__()
-        self.paths = paths
-
-    def run(self):
-        for p in self.paths:
-            self.result.emit(discovery.probe_binary(p))
-
-
-class ModelPickerDialog(QDialog):
-    def __init__(self, models, parent=None):
-        super().__init__(parent)
-        self.setWindowTitle(tr("Wykryte modele"))
-        self.resize(760, 460)
-        self.selected = None
-        self.list = QListWidget()
-        labels = {"mmproj": tr("projektor wizji, nie wybieraj jako model"), "draft": tr("model pomocniczy")}
-        for m in models:
-            gb = m["size"] / 1024 ** 3
-            parts = tr(" · %d części") % m["parts"] if m["parts"] > 1 else ""
-            extra = " · " + labels[m["kind"]] if m["kind"] in labels else ""
-            meta = describe_info(m)
-            it = QListWidgetItem("%s\n%.1f GB%s · %s%s%s" % (m["name"], gb, parts, m["repo"] or m["path"], extra,
-                                                            "\n" + meta if meta else ""))
-            it.setData(Qt.ItemDataRole.UserRole, m["path"])
-            if m["kind"] != "model":
-                it.setFlags(it.flags() & ~Qt.ItemFlag.ItemIsSelectable & ~Qt.ItemFlag.ItemIsEnabled)
-            self.list.addItem(it)
-        self.list.itemDoubleClicked.connect(lambda _: self._ok())
-        btns = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        btns.accepted.connect(self._ok)
-        btns.rejected.connect(self.reject)
-        lay = QVBoxLayout(self)
-        lay.addWidget(QLabel(tr("Znaleziono %d plików GGUF (modele dzielone pokazane raz).") % len(models)))
-        lay.addWidget(self.list)
-        lay.addWidget(btns)
-
-    def _ok(self):
-        it = self.list.currentItem()
-        if it:
-            self.selected = it.data(Qt.ItemDataRole.UserRole)
-            self.accept()

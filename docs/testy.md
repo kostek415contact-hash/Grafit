@@ -361,3 +361,15 @@ Ma być: płytka ok. 10 × 10 cm ze wszystkimi połączeniami.
 Płytka rozwojowa z ESP32-WROOM-32: USB-C, układ CH340C, automatyczny reset na dwóch tranzystorach, stabilizator AMS1117-3.3, przyciski EN i BOOT, dioda LED i dwie listwy 15 pinowe z wolnymi pinami GPIO.
 ```
 Ma być: płytka ze ścieżkami. Sprawdź w KiCad nóżki USB-C, CH340C i ESP32, zanim cokolwiek zamówisz.
+
+## Nowości 0.22
+
+### T57 Testy automatyczne
+1. Wczytaj model. Otwórz Ustawienia → Testy i kliknij „Testuj automatycznie”, potem „Uruchom”.
+2. Nic nie rób, aż w czacie pojawi się raport (kilka minut).
+Ma być: sześć pozycji z ✓ lub ✗, czas i tok/s. Po testach wracają Twój projekt i przełączniki.
+
+### T58 Podgląd płytki i schematu
+1. Zrób dowolny test PCB (np. T54).
+2. W panelu z prawej otwórz „Podglądy”. Powiększ kółkiem, przesuń myszą, kliknij ⤢ i jeszcze raz ⤢.
+Ma być: płytka i schemat; ⤢ rozkłada obraz w miejscu czatu i wraca. Z KiCad 8+ w czacie są też wyniki ERC i DRC.

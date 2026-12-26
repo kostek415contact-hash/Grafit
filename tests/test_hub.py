@@ -9,7 +9,8 @@ from PyQt6.QtWidgets import QApplication
 from grafit.system import updater
 from grafit.core.config import Config
 from grafit.ui.main_window import MainWindow
-from grafit.ui.modelhub import ModelHub, group, quant_of
+from grafit.ui.modelhub import ModelHub
+from grafit.ui.modelcards import group, quant_of
 from grafit.chat.sessions import SessionStore
 from .test_agent import wait
 
@@ -50,13 +51,13 @@ def test_favorites_layout_and_choice(tmp_path):
 def test_restart_after_update(tmp_path):
     win = MainWindow(Config(tmp_path / "c.json"), SessionStore(tmp_path / "s"))
     started = []
-    win.spawn = lambda *a: started.append(a)
-    win.input.setPlainText("niewysłane")
-    win.request_restart("9.0.0")
-    assert not win.ask.isHidden() and not started
-    win.ask.close_bar()
-    win.input.clear()
-    win.request_restart("9.0.0")
+    win.pages.spawn = lambda *a: started.append(a)
+    win.ui.input.setPlainText("niewysłane")
+    win.pages.request_restart("9.0.0")
+    assert not win.ui.ask.isHidden() and not started
+    win.ui.ask.close_bar()
+    win.ui.input.clear()
+    win.pages.request_restart("9.0.0")
     assert wait(lambda: started, 5)
     program, args, cwd = started[0]
     assert args[0] == "-c" and str(updater.APP_ROOT) in args[1]

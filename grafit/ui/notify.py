@@ -15,8 +15,8 @@ class Tray:
         self.icon = QSystemTrayIcon(icon("model", "#6f8fb0", 32), win)
         self.icon.setToolTip("Grafit")
         menu = QMenu(win)
-        for text, slot in ((tr("Pokaż Grafit"), self.show_window), (tr("Uruchom / zatrzymaj model"), win.toggle_server),
-                           (tr("Hibernuj / wybudź"), win.toggle_hibernation), (tr("Zakończ"), self.quit)):
+        for text, slot in ((tr("Pokaż Grafit"), self.show_window), (tr("Uruchom / zatrzymaj model"), win.serving.toggle_server),
+                           (tr("Hibernuj / wybudź"), win.serving.toggle_hibernation), (tr("Zakończ"), self.quit)):
             action = QAction(text, menu)
             action.triggered.connect(lambda _=False, f=slot: f())
             menu.addAction(action)
@@ -31,7 +31,7 @@ class Tray:
         self.win.activateWindow()
 
     def quit(self):
-        self.win.quitting = True
+        self.win.pages.quitting = True
         self.win.close()
         QApplication.quit()
 

@@ -24,7 +24,7 @@ class BackupPage(QDialog):
         v.addWidget(self.list, 1)
         row = QHBoxLayout()
         self.btn_restore = button(tr("Przywróć zaznaczoną"), self.restore)
-        self.btn_restart = button(tr("Uruchom Grafit ponownie"), win.restart, "primary")
+        self.btn_restart = button(tr("Uruchom Grafit ponownie"), win.pages.restart, "primary")
         self.btn_restart.hide()
         row.addWidget(self.btn_restore)
         row.addWidget(self.btn_restart)
@@ -60,7 +60,7 @@ class BackupPage(QDialog):
         if not item:
             self.status.setText(tr("Zaznacz kopię na liście."))
             return
-        if self.win.busy:
+        if self.win.switches.busy:
             self.status.setText(tr("Poczekaj, aż model skończy pracę."))
             return
         path = item.data(Qt.ItemDataRole.UserRole)

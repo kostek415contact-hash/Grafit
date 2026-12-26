@@ -4,13 +4,15 @@ from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QHBoxLayout, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget
 
 from ...modes import comfy
-from ...extensions import market
+from ...extensions import model_search
 from ...system import sysinfo
 from ..hubparts import Avatar, Grid, background, button, hub_card, label, scroller, strip
 from ...core.i18n import tr
 from ..icons import icon
-from ..modelhub import ConfirmBar, NameLabel, Segmented
-from .model_list import GIB, SORTS, DownloadPanel, best_choice, fit_note
+from ..modelcards import ConfirmBar, NameLabel, Segmented
+from ...extensions.downloads import GIB
+from .model_list import SORTS, DownloadPanel
+from .model_text import best_choice, fit_note
 
 
 class ImagePanel(DownloadPanel):
@@ -19,7 +21,7 @@ class ImagePanel(DownloadPanel):
     def __init__(self, win, hub):
         super().__init__(win)
         self.hub = hub
-        self.list_files = market.checkpoint_files
+        self.list_files = model_search.checkpoint_files
         self.author.hide()
         self.sort.setCurrentIndex(max(0, self.sort.findData("downloads")))
 
@@ -35,7 +37,7 @@ class ImagePanel(DownloadPanel):
         asked = self.asked = (query, sort, "")
         self.status.setText("" if keep_page and self.row else tr("Czytam listę z Hugging Face…"))
         self.render()                                    # the recommended ones need no internet
-        background(self, lambda rows, error: self._found(rows, error, asked), market.search_images, query, sort)
+        background(self, lambda rows, error: self._found(rows, error, asked), model_search.search_images, query, sort)
 
     def render(self):
         page = QWidget()
@@ -91,7 +93,7 @@ class ImagePanel(DownloadPanel):
             wanted = self.row.get("file")
             have = [i for i, m in enumerate(models) if self.local_path(repo, m)]
             self.quant.setCurrentIndex(names.index(wanted) if wanted in names else
-                                       have[0] if have else best_choice(models, self.win.gpu_total, self.ram))
+                                       have[0] if have else best_choice(models, self.win.models.gpu_total, self.ram))
         elif found is None:
             self.quant.addItem(tr("Czytam listę plików…"))
         else:
@@ -105,7 +107,7 @@ class ImagePanel(DownloadPanel):
         m = self._chosen()
         path = self.local_path(self.row["repo"], m) if m else ""
         state = self.win.downloads.state(self.row["repo"], m["label"]) if m else ""
-        self.fit.setText(fit_note(m["size"], self.win.gpu_total, self.ram) if m else "")
+        self.fit.setText(fit_note(m["size"], self.win.models.gpu_total, self.ram) if m else "")
         self.run.setText(tr("▶  Użyj") if path else tr("Pobieram…") if state == "active" else
                          tr("W kolejce") if state else tr("Do kolejki") if self.win.downloads.running
                          else tr("Pobierz"))
@@ -145,7 +147,7 @@ class ImageModels(QWidget):
         head.addWidget(label(tr("Modele do obrazów. Rysuje nimi ComfyUI, nie model czatu."), "muted"), 1)
         ram = sysinfo.ram_gb()
         self.count = label("", "tag")
-        for tag in (self.count, label("%.0f GB VRAM" % win.gpu_total if win.gpu_total else "VRAM —", "tag"),
+        for tag in (self.count, label("%.0f GB VRAM" % win.models.gpu_total if win.models.gpu_total else "VRAM —", "tag"),
                     label("%.0f GB RAM" % ram[1] if ram else "RAM —", "tag")):
             head.addWidget(tag)
         outer.addLayout(head)

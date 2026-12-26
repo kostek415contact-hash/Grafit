@@ -4,7 +4,9 @@ import pytest
 pytest.importorskip("PyQt6")
 from PyQt6.QtWidgets import QApplication
 from grafit.core.config import Config
-from grafit.ui.pages.model_settings import ModelSettingsDialog, ProbeWorker, ModelPickerDialog
+from grafit.ui.pages.model_settings import ModelSettingsDialog
+from grafit.ui.pages.probe import ProbeWorker
+from grafit.ui.pages.model_picker import ModelPickerDialog
 from grafit.llm import discovery
 from .test_discovery import fake_binary, make
 import time

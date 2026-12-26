@@ -99,7 +99,7 @@ def install(zip_bytes: bytes, app_root: Path, backup_dir: Path) -> str:
                 continue
             if rel.startswith("/") or ".." in Path(rel).parts:
                 raise ValueError(tr("podejrzana ścieżka w archiwum: %s") % rel)
-            if rel.startswith("grafit/") or rel in ("install.sh", "README.md", "README.pl.md", "ROADMAP.md", "CHANGELOG.md", "CHANGELOG.en.md",
+            if rel.startswith("grafit/") or rel in ("install.sh", "README.md", "README.pl.md", "ROADMAP.md", "LICENSE", "CHANGELOG.md", "CHANGELOG.en.md",
                                                       "pyproject.toml") \
                     or rel.startswith("docs/") and rel.endswith((".md", ".png")):
                 files[rel] = z.read(n)

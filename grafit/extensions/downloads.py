@@ -2,7 +2,7 @@
 import time
 from pathlib import Path
 
-from . import market
+from . import model_download
 
 from ..core.i18n import tr
 
@@ -45,7 +45,7 @@ class Downloads:
         if self.state(repo, chosen["label"]):
             return
         files = chosen["files"] + (vision["files"] if vision else [])
-        folder = folder or market.model_folder(self.cfg.data["models_dir"], repo)
+        folder = folder or model_download.model_folder(self.cfg.data["models_dir"], repo)
         item = {"repo": repo, "name": chosen["label"], "files": files, "folder": str(folder),
                 "size": sum(f["size"] for f in files), "then": then}
         self.queue.append(item)
@@ -87,7 +87,7 @@ class Downloads:
             return
         item = self.active = self.queue.pop(0)
         self.then = item["then"]
-        self.job = market.Download(item["repo"], item["files"], Path(item["folder"]))
+        self.job = model_download.Download(item["repo"], item["files"], Path(item["folder"]))
         self.name = item["name"]
         self.done_bytes, self.total, self.speed = 0, self.job.total, 0.0
         self._mark = None

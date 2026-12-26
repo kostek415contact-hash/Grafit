@@ -15,7 +15,7 @@ from .test_diag import fake_launch
 def ui(env):
     win, proj, H = env
     httpd = fake_comfy.start()
-    win.comfy_url = "http://127.0.0.1:%d" % httpd.server_address[1]
+    win.imaging.comfy_url = "http://127.0.0.1:%d" % httpd.server_address[1]
     yield win, proj, H, fake_comfy.Handler
     httpd.shutdown()
 
@@ -41,15 +41,15 @@ def params(**kw):
 def test_model_sleeps_while_drawing_and_wakes(ui):
     win, proj, H, C = ui
     fake_launch(win)
-    win.on_state(srv.READY, "")
+    win.serving.on_state(srv.READY, "")
     states = []
     win.server.state_changed.connect(lambda s, _: states.append(s))
-    win.generate_image(params())
-    assert win.busy and not win.btn_send.isEnabled()
-    assert wait(lambda: win.image_job is None and win.server.state == srv.READY and win.slot_worker is None
-                and win.hibernated is None, 20)
+    win.imaging.generate_image(params())
+    assert win.switches.busy and not win.ui.btn_send.isEnabled()
+    assert wait(lambda: win.imaging.image_job is None and win.server.state == srv.READY and win.serving.slot_worker is None
+                and win.serving.hibernated is None, 20)
     assert states[0] == srv.STOPPED and states[-1] == srv.READY
-    path = Path(win.last_image)
+    path = Path(win.imaging.last_image)
     assert path.parent == proj.root / "Assets" / "Generated" and path.read_bytes().startswith(b"\x89PNG")
     assert path.name.endswith("grafit_0001.png") and ".." not in path.name
     sent = [b for p, b in C.log if p == "/prompt"][0]["prompt"]
@@ -61,25 +61,25 @@ def test_errors_and_missing_model_are_reported(ui):
     win, proj, H, C = ui
     win.server.state = srv.STOPPED
     C.fail = True
-    win.generate_image(params(checkpoint="sd15.safetensors"))
-    assert wait(lambda: win.image_job is None)
-    assert "out of memory" in win.image_status
+    win.imaging.generate_image(params(checkpoint="sd15.safetensors"))
+    assert wait(lambda: win.imaging.image_job is None)
+    assert "out of memory" in win.imaging.image_status
     C.names = []
-    win.generate_image(params())
-    assert wait(lambda: win.image_job is None)
-    assert "hf_hub_download" in win.image_status
+    win.imaging.generate_image(params())
+    assert wait(lambda: win.imaging.image_job is None)
+    assert "hf_hub_download" in win.imaging.image_status
 
 
 def test_images_page(ui):
     win, proj, H, C = ui
     win.server.state = srv.STOPPED
-    win.open_images()
-    page = win.page_widget
+    win.imaging.open_images()
+    page = win.pages.page_widget
     assert isinstance(page, ImagesPage) and page.checkpoint.currentText() == "sd15.safetensors"
     page.generate()
     assert "opisz" in page.status.text()
     page.prompt.setPlainText("rack")
     page.generate()
-    assert wait(lambda: win.image_job is None and "Zapisano" in page.status.text())
+    assert wait(lambda: win.imaging.image_job is None and "Zapisano" in page.status.text())
     assert not page.preview.pixmap().isNull() and win.cfg.data["image"]["prompt"] == "rack"
-    win.close_page()
+    win.pages.close_page()

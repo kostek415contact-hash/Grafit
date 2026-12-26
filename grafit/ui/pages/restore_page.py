@@ -26,12 +26,12 @@ class RestorePage(QDialog):
 
     def refresh(self):
         self.list.clear()
-        for pid, when, title, files in restore.points(self.win.project) if self.win.project else []:
+        for pid, when, title, files in restore.points(self.win.projects.project) if self.win.projects.project else []:
             item = QListWidgetItem("%s   %s\n%s" % (when, title, ", ".join(files[:4]) + (" …" if len(files) > 4 else "")))
             item.setData(Qt.ItemDataRole.UserRole, pid)
             self.list.addItem(item)
         self.btn.setEnabled(bool(self.list.count()))
-        if not self.win.project:
+        if not self.win.projects.project:
             self.status.setText(tr("Najpierw otwórz projekt."))
 
     def _disarm(self):
@@ -43,7 +43,7 @@ class RestorePage(QDialog):
         if not item:
             self.status.setText(tr("Zaznacz punkt na liście."))
             return
-        if self.win.busy:
+        if self.win.switches.busy:
             self.status.setText(tr("Poczekaj, aż model skończy pracę."))
             return
         pid = item.data(Qt.ItemDataRole.UserRole)
@@ -53,12 +53,12 @@ class RestorePage(QDialog):
             return
         self._disarm()
         try:
-            done, problems = restore.restore(self.win.project, pid)
+            done, problems = restore.restore(self.win.projects.project, pid)
         except (OSError, ValueError) as e:
             self.status.setText(tr("Nie przywrócono: %s") % e)
             return
-        self.win._update_summary()
-        self.win._refresh_tasks()
+        self.win.projects._update_summary()
+        self.win.changes._refresh_tasks()
         self.refresh()
         self.status.setText(tr("Przywrócono plików: %d.%s") % (done, tr(" Pominięte: %s") % "; ".join(problems)
                                                           if problems else ""))

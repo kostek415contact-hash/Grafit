@@ -11,9 +11,14 @@ core  →  llm, workspace, chat  →  modes  →  extensions  →  agent  →  s
 Read from the left: a package may use only the packages to its left. Widgets live only in `ui/`
 (one exception: `modes/ui_shot.py`, its own process). `tests/test_architecture.py` keeps it that way.
 
-Everything below `ui/` works without the window and can be tested on its own. The window itself is still one class,
-`MainWindow`, put together from parts (mixins) in `ui/window/`: they share the same `self.…`, so state changed in one
-part can affect another.
+Everything below `ui/` works without the window and can be tested on its own.
+
+## Parts of the window
+`MainWindow` holds only the shared services (settings, chats, server, downloads, statistics) and the parts in `ui/window/`.
+Each part is an object of its own (`Component`) with its own state, declared in `__init__`. Another part is reached
+through the window (`self.app.serving.load_model()`), widgets through `self.ui`. `tests/test_components.py` checks that
+every name used exists on its owner and that the window collects no state of its own. No file is longer than 400 lines
+(`tests/test_architecture.py`).
 
 ## The path of a request
 1. `send` → `_new_answer` → `_start_worker`: `agent/request.py` builds the system prompt and the tool list.
@@ -31,7 +36,7 @@ part can affect another.
 4. No pop-up windows.
 
 ## How to change things
-- **A new model tool:** schema in `workspace/tools.py`, behaviour in `ToolBox` (if it cannot answer at once: in `run` in `ui/window/agent.py`), label in `tools.describe_call`. If it only reads, add it to `PLAN_TOOLS` in `agent/prompts.py`.
+- **A new model tool:** schema in `workspace/tool_schemas.py`, behaviour in `ToolBox` (if it cannot answer at once: in `run` in `ui/window/agent.py`), label in `tool_schemas.describe_call`. If it only reads, add it to `PLAN_TOOLS` in `agent/prompts.py`.
 - **A new model setting:** default in `core/config.DEFAULT_PROFILE`, field and help in `ui/pages/settings_fields.py`, argument in `llm/server.py`.
 - **A new PCB block:** an entry in `modes/pcb/blocks.json` (ports, parts, nets). The tests check pads and power.
 - **A new page:** a widget in `ui/pages/`, an entry in `ui/window/pages.py`.
@@ -65,6 +70,8 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 ### `workspace/` – your project folder and its protection
 - `project.py` – project folder, rules, blocks
 - `tools.py` – file tools; edits are proposals
+- `tool_schemas.py` – how tools are described to the model and in the chat
+- `tool_types.py` – a tool's result and a change waiting for consent
 - `restore.py` – restore points
 - `codeindex.py` – code search index
 - `apisummary.py` – builds `API_SUMMARY.md`
@@ -89,15 +96,24 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 - `pcb/design.py` – design check, netlist, BOM
 - `pcb/blocks.py` – ready-made blocks (data in `blocks.json`)
 - `pcb/schematic.py` – draws `.kicad_sch`
-- `pcb/board.py` – placement and routing (KiCad's Python)
+- `pcb/board.py` – builds the board with KiCad's Python
+- `pcb/boardlib/` – placement (`placing`), tracks (`router`), geometry, sizes (`rules`)
+- `pcb/drawings.py` – SVG pictures of board and schematic, ERC and DRC after a board
 - `pcb/check.py` – ERC and DRC
 - `pcb/symbols.py` – pinouts from KiCad and wiring check
 
 ### `extensions/` – what is added from outside
 - `plugins.py` – commands, skills, plugin folders
-- `ext.py` – MCP servers and hooks
+- `ext_config.py` – what a plugin declares and what you allowed
+- `mcp.py` – MCP servers
+- `hook_runs.py` – hooks
+- `sandbox.py` – the sandbox
 - `agents.py` – plugin agents (read only)
-- `market.py` – where plugins and models come from
+- `hubnet.py` – talking to Hugging Face and GitHub
+- `model_search.py` – finding models
+- `model_pages.py` – model descriptions and pictures
+- `model_download.py` – a model's files and fetching them
+- `plugins_hub.py` – plugin catalog and installing
 - `downloads.py` – download queue
 - `keyring.py` – tokens in the system keyring
 - `web.py` – search and pages
@@ -121,9 +137,10 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 - `voice.py` – recording and speech to text
 - `testplan.py` – test list from `docs/testy.md`
 - `testproject.py` – throw-away test project
+- `autotest.py` – tasks of the automatic tests, their checks and the report
 
 ### `ui/` – everything you see
-- `main_window.py` – start and close of the window, combines `window/`
+- `main_window.py` – start and close of the window, creates the parts in `window/`
 - `chatview.py` – the chat as HTML
 - `chatpane.py` – replaces only the changed end on screen
 - `textfmt.py` – minimal markdown, copy button
@@ -132,6 +149,8 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 - `statspop.py` – statistics card
 - `sidepanel.py` – right-hand panel
 - `modelhub.py` – downloaded models as cards
+- `modelcards.py` – model name, card, segmented switch, confirm bar
+- `zoomview.py` – zoomable preview of pictures and SVG
 - `modelpage.py` – sliders and memory summary
 - `modelpanel.py` – model picker under the chat box
 - `hubparts.py` – shared card parts
@@ -148,7 +167,12 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 - `appearance.py` – theme and chat look
 - `model_settings.py` – one model's settings
 - `settings_fields.py` – setting fields and help
-- `model_list.py` – model search and description
+- `model_list.py` – model search
+- `model_detail.py` – one model's page and files
+- `model_text.py` – short texts about a model (size, will it fit)
+- `model_picker.py`, `probe.py` – choosing a file, asking llama-server
+- `param_widgets.py`, `profile_actions.py` – setting controls and profiles
+- `charts.py` – drawn graphs
 - `plugin_page.py` – plugins page
 - `runpanel.py` – switching plugin programs on
 - `imagehub.py` – image model hub
@@ -179,7 +203,10 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 - `plugin_runs.py` – MCP, hooks and subagents while working
 - `outside.py` – internet and KiCad checks
 - `changes.py` – approving and undoing changes, tasks
-- `actions.py` – tests, props, PCB, UI preview
+- `actions.py` – tests, props, UI preview
+- `boards.py` – PCB: files, board, previews, ERC and DRC
+- `autotest.py` – running the automatic tests
+- `component.py` – the base of every part
 - `pages.py` – settings, downloads and help pages
 - `images.py` – picture generation
 - `view.py` – drawing the chat, status line, theme

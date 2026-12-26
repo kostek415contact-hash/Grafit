@@ -32,7 +32,7 @@ def env(tmp_path):
     p["port"] = httpd.server_address[1]
     proj = mk(tmp_path, unity=True)
     win = MainWindow(cfg, SessionStore(tmp_path / "s"))
-    win.open_project(proj.root)
+    win.projects.open_project(proj.root)
     win.server.state = srv.READY           # pretend the model is loaded; the fake API answers
     yield win, proj, fake_llama.Handler
     win.server.state = srv.STOPPED
@@ -41,12 +41,12 @@ def env(tmp_path):
 
 
 def ask(win, text):
-    win.input.setPlainText(text)
-    win.send()
+    win.ui.input.setPlainText(text)
+    win.chats.send()
 
 
 def roles(win):
-    return [m["role"] for m in win.session.messages]
+    return [m["role"] for m in win.chats.session.messages]
 
 
 def test_read_tool_then_answer(env):
@@ -54,17 +54,17 @@ def test_read_tool_then_answer(env):
     H.script = [{"tool_calls": [{"name": "read_file", "arguments": {"path": "Assets/Scripts/Player.cs", "start_line": 1, "end_line": 2}}]},
                 {"text": ["Funkcja ", "Jump istnieje."]}]
     ask(win, "gdzie jest Jump?")
-    assert wait(lambda: not win.busy and len(win.session.messages) >= 4)
+    assert wait(lambda: not win.switches.busy and len(win.chats.session.messages) >= 4)
     assert roles(win) == ["user", "assistant", "tool", "assistant"]
-    tool = win.session.messages[2]
+    tool = win.chats.session.messages[2]
     assert "void Jump" in tool["content"] and tool["ui"].startswith("wiersze")
-    assert win.session.messages[3]["content"] == "Funkcja Jump istnieje."
+    assert win.chats.session.messages[3]["content"] == "Funkcja Jump istnieje."
     # second request carried tools and the tool result
     reqs = [b for path, b in H.log if path == "/v1/chat/completions"]
     assert reqs[0]["tools"] and reqs[1]["messages"][-1]["role"] == "tool"
     assert reqs[1]["messages"][-2]["tool_calls"][0]["function"]["name"] == "read_file"
     assert reqs[0]["messages"][0]["role"] == "system" and "project root" in reqs[0]["messages"][0]["content"]
-    assert "Jump" in win.chat.toPlainText() and "czytam Assets/Scripts/Player.cs 1–2" in win.chat.toPlainText()
+    assert "Jump" in win.ui.chat.toPlainText() and "czytam Assets/Scripts/Player.cs 1–2" in win.ui.chat.toPlainText()
 
 
 def test_edit_requires_approval_and_applies(env):
@@ -73,16 +73,16 @@ def test_edit_requires_approval_and_applies(env):
     H.script = [{"tool_calls": [{"name": "edit_file", "arguments": {"path": "Assets/Scripts/Player.cs", "old_str": "void Jump() { }", "new_str": "void Jump() { y = 1; }"}}]},
                 {"text": ["Gotowe."]}]
     ask(win, "dodaj y")
-    assert wait(lambda: win.awaiting is not None)
-    assert "y = 1" not in f.read_text() and win.btn_ok.isEnabled() and win.btn_send.isEnabled() is False
-    assert "+  void Jump() { y = 1; }" in win.diff.toPlainText()
-    win.approve_edit()
-    assert wait(lambda: not win.busy and roles(win)[-1] == "assistant" and win.session.messages[-1]["content"] == "Gotowe.")
+    assert wait(lambda: win.agent.awaiting is not None)
+    assert "y = 1" not in f.read_text() and win.ui.btn_ok.isEnabled() and win.ui.btn_send.isEnabled() is False
+    assert "+  void Jump() { y = 1; }" in win.ui.diff.toPlainText()
+    win.changes.approve_edit()
+    assert wait(lambda: not win.switches.busy and roles(win)[-1] == "assistant" and win.chats.session.messages[-1]["content"] == "Gotowe.")
     assert "y = 1" in f.read_text()
-    assert win.session.messages[2]["ui"] == "zatwierdzono"
-    win.edit_list.setCurrentRow(0)
-    win.undo_edit()
-    assert "y = 1" not in f.read_text() and win.edits[0].status == "undone"
+    assert win.chats.session.messages[2]["ui"] == "zatwierdzono"
+    win.ui.edit_list.setCurrentRow(0)
+    win.changes.undo_edit()
+    assert "y = 1" not in f.read_text() and win.changes.edits[0].status == "undone"
 
 
 def test_reject_tells_model(env):
@@ -92,25 +92,25 @@ def test_reject_tells_model(env):
     H.script = [{"tool_calls": [{"name": "edit_file", "arguments": {"path": "Assets/Scripts/Player.cs", "old_str": "Move", "new_str": "Run"}}]},
                 {"text": ["Rozumiem."]}]
     ask(win, "zmień nazwę")
-    assert wait(lambda: win.awaiting is not None)
-    win.reject_edit()
-    assert wait(lambda: not win.busy and win.session.messages[-1].get("content") == "Rozumiem.")
+    assert wait(lambda: win.agent.awaiting is not None)
+    win.changes.reject_edit()
+    assert wait(lambda: not win.switches.busy and win.chats.session.messages[-1].get("content") == "Rozumiem.")
     assert f.read_text() == before
-    assert "rejected" in win.session.messages[2]["content"] and win.session.messages[2]["ui"] == "odrzucono"
+    assert "rejected" in win.chats.session.messages[2]["content"] and win.chats.session.messages[2]["ui"] == "odrzucono"
 
 
 def test_auto_accept_mode_and_protected_error(env):
     win, proj, H = env
-    win.mode_box.setCurrentIndex(1)
+    win.ui.mode_box.setCurrentIndex(1)
     f = proj.root / "Assets/Scripts/Player.cs"
     H.script = [{"tool_calls": [{"name": "edit_file", "arguments": {"path": "Assets/Scripts/Player.cs", "old_str": "Move", "new_str": "Run"}},
                                 {"name": "edit_file", "arguments": {"path": "Assets/Scripts/Player.cs.meta", "old_str": "1", "new_str": "2"}},
                                 {"name": "read_file", "arguments": "not-an-object"}]},
                 {"text": ["ok"]}]
     ask(win, "dwie zmiany")
-    assert wait(lambda: not win.busy and win.session.messages[-1].get("content") == "ok")
+    assert wait(lambda: not win.switches.busy and win.chats.session.messages[-1].get("content") == "ok")
     assert "Run()" in f.read_text()
-    tools = [m for m in win.session.messages if m["role"] == "tool"]
+    tools = [m for m in win.chats.session.messages if m["role"] == "tool"]
     assert [t["ui"] for t in tools][0] == "zatwierdzono"
     assert "BLOCKED" in tools[1]["content"] and tools[1]["ui"].startswith("ZABLOKOWANE") and "valid JSON" in tools[2]["content"] or "Missing" in tools[2]["content"]
     assert sum(1 for p, _ in H.log if p == "/v1/chat/completions") == 2   # exactly one continuation
@@ -121,10 +121,10 @@ def test_stop_while_waiting_cancels_cleanly(env):
     H.script = [{"tool_calls": [{"name": "edit_file", "arguments": {"path": "Assets/Scripts/Player.cs", "old_str": "Move", "new_str": "Run"}},
                                 {"name": "read_file", "arguments": {"path": "Assets/Scripts/Player.cs"}}]}]
     ask(win, "x")
-    assert wait(lambda: win.awaiting is not None)
-    win.stop_generation()
-    assert wait(lambda: not win.busy)
-    msgs = win.session.messages
+    assert wait(lambda: win.agent.awaiting is not None)
+    win.answers.stop_generation()
+    assert wait(lambda: not win.switches.busy)
+    msgs = win.chats.session.messages
     assert roles(win) == ["user", "assistant", "tool", "tool"]
     assert {m["tool_call_id"] for m in msgs if m["role"] == "tool"} == {c["id"] for c in msgs[1]["tool_calls"]}
     assert sum(1 for p, _ in H.log if p == "/v1/chat/completions") == 1
@@ -134,27 +134,27 @@ def test_repair_after_crash(env, tmp_path):
     win, proj, H = env
     H.script = [{"tool_calls": [{"name": "edit_file", "arguments": {"path": "Assets/Scripts/Player.cs", "old_str": "Move", "new_str": "Run"}}]}]
     ask(win, "x")
-    assert wait(lambda: win.awaiting is not None)
-    sid = win.session.id
-    win._save_now()
+    assert wait(lambda: win.agent.awaiting is not None)
+    sid = win.chats.session.id
+    win.chats._save_now()
     loaded = win.store.load(sid)                      # as after a crash: call without result
     assert [m["role"] for m in loaded.messages] == ["user", "assistant", "tool"]
     assert "interrupted" in loaded.messages[2]["content"]
-    win.stop_generation()
+    win.answers.stop_generation()
 
 
 def test_sessions_filtered_by_project(env, tmp_path):
     win, proj, H = env
     H.script = [{"text": ["a"]}]
     ask(win, "pierwsza")
-    assert wait(lambda: not win.busy)
-    assert win.list.count() == 1
+    assert wait(lambda: not win.switches.busy)
+    assert win.ui.list.count() == 1
     other = tmp_path / "other"
     other.mkdir()
-    win.open_project(other)
-    assert win.list.count() == 0 and win.session is None
-    win.open_project(proj.root)
-    assert win.list.count() == 1 and win.session.messages[0]["content"] == "pierwsza"
+    win.projects.open_project(other)
+    assert win.ui.list.count() == 0 and win.chats.session is None
+    win.projects.open_project(proj.root)
+    assert win.ui.list.count() == 1 and win.chats.session.messages[0]["content"] == "pierwsza"
 
 
 def test_tool_call_ids_unique_and_status_lines(env):
@@ -163,20 +163,20 @@ def test_tool_call_ids_unique_and_status_lines(env):
     two = {"name": "search", "arguments": {"pattern": "Move"}}
     H.script = [{"tool_calls": [one]}, {"tool_calls": [two]}, {"text": ["koniec"]}]   # fake reuses id call_0
     ask(win, "x")
-    assert wait(lambda: not win.busy and win.session.messages[-1].get("content") == "koniec")
-    ids = [c["id"] for m in win.session.messages if m.get("tool_calls") for c in m["tool_calls"]]
+    assert wait(lambda: not win.switches.busy and win.chats.session.messages[-1].get("content") == "koniec")
+    ids = [c["id"] for m in win.chats.session.messages if m.get("tool_calls") for c in m["tool_calls"]]
     assert len(ids) == len(set(ids)) == 2
-    text = win.chat.toPlainText()
+    text = win.ui.chat.toPlainText()
     assert "wiersze 1–4 z 4" in text and "1 trafień" in text
 
 
 def test_context_meter_and_remembered_speed(env):
     win, proj, H = env
-    win.profile()["model_path"] = "/m/q.gguf"
-    win.launched = dict(win.profile())
+    win.switches.profile()["model_path"] = "/m/q.gguf"
+    win.serving.launched = dict(win.switches.profile())
     ask(win, "hej")                                  # default fake answer carries timings
-    assert wait(lambda: not win.busy and win.session.messages[-1].get("content") == "Hello world")
-    assert "1.0k / 16.4k" in win.lbl_ctx.text()
+    assert wait(lambda: not win.switches.busy and win.chats.session.messages[-1].get("content") == "Hello world")
+    assert "1.0k / 16.4k" in win.ui.lbl_ctx.text()
     assert win.cfg.recall_model("/m/q.gguf")["tps"] == 42.5
 
 
@@ -188,10 +188,10 @@ def test_project_docs_created_and_summary_follows_edits(env):
     H.script = [{"tool_calls": [{"name": "edit_file", "arguments": {"path": "Assets/Scripts/Player.cs", "old_str": "Move", "new_str": "Run"}}]},
                 {"text": ["ok"]}]
     ask(win, "zmień")
-    assert wait(lambda: win.awaiting is not None)
-    assert not win.changes.isHidden()
-    win.approve_edit()
-    assert wait(lambda: not win.busy)
+    assert wait(lambda: win.agent.awaiting is not None)
+    assert not win.ui.changes.isHidden()
+    win.changes.approve_edit()
+    assert wait(lambda: not win.switches.busy)
     assert "void Run()" in summary.read_text() and "void Move()" not in summary.read_text()
     system = [b for p, b in H.log if p == "/v1/chat/completions"][0]["messages"][0]["content"]
     assert "Project instructions (CLAUDE.md)" in system
@@ -201,7 +201,7 @@ def test_endless_broken_arguments_stop(env):
     win, proj, H = env
     H.script = [{"tool_calls": [{"name": "read_file", "arguments": "not an object"}]} for _ in range(12)]
     ask(win, "a")
-    assert wait(lambda: not win.busy and "pętla" in [m.get("ui") for m in win.session.messages])
-    assert len(H.script) == 7 and "5 razy" in win.lbl_stats.text()
+    assert wait(lambda: not win.switches.busy and "pętla" in [m.get("ui") for m in win.chats.session.messages])
+    assert len(H.script) == 7 and "5 razy" in win.ui.lbl_stats.text()
     sent = [b for path, b in H.log if path == "/v1/chat/completions"][-1]["messages"]
     assert {c["function"]["arguments"] for m in sent for c in m.get("tool_calls", [])} == {"{}"}

@@ -83,7 +83,8 @@ def test_dialog_budget_tab_and_window_memory(tmp_path):
     pytest.importorskip("PyQt6")
     from PyQt6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])
-    from grafit.ui.pages.model_settings import ModelSettingsDialog, ModelPickerDialog
+    from grafit.ui.pages.model_settings import ModelSettingsDialog
+    from grafit.ui.pages.model_picker import ModelPickerDialog
     from grafit.ui.pages.settings_fields import model_rows
     cfg = Config(tmp_path / "c.json")
     cfg.active_profile()["model_path"] = "/m/a.gguf"

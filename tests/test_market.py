@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 from PyQt6.QtWidgets import QApplication
 
-from grafit.extensions import market, plugins
+from grafit.extensions import plugins, hubnet, model_download, model_search, plugins_hub
 from grafit.core.config import Config
 from grafit.ui.main_window import MainWindow
 from grafit.chat.sessions import SessionStore
@@ -86,13 +86,13 @@ def server(monkeypatch, tmp_path):
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     base = "http://127.0.0.1:%d" % httpd.server_address[1]
-    monkeypatch.setattr(market, "HF", base)
-    monkeypatch.setattr(market, "CODELOAD", base)
-    monkeypatch.setattr(market, "RAW", base)
-    monkeypatch.setattr(market, "MARKETS", ("o/market",))
+    monkeypatch.setattr(hubnet, "HF", base)
+    monkeypatch.setattr(hubnet, "CODELOAD", base)
+    monkeypatch.setattr(hubnet, "RAW", base)
+    monkeypatch.setattr(plugins_hub, "MARKETS", ("o/market",))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    market._zips.clear()
+    plugins_hub._zips.clear()
     Fake.ranges.clear()
     yield base
     httpd.shutdown()
@@ -109,8 +109,8 @@ def wait(cond, seconds=10):
 
 
 def test_search_and_file_list(server):
-    assert [r["repo"] for r in market.search_models("tiny")] == ["org/Tiny-GGUF"]
-    found = market.model_files("org/Tiny-GGUF")
+    assert [r["repo"] for r in model_search.search_models("tiny")] == ["org/Tiny-GGUF"]
+    found = model_download.model_files("org/Tiny-GGUF")
     assert [m["label"] for m in found["models"]] == ["Tiny-Q4_K_M", "Tiny-Q8_0"]
     assert [f["path"] for f in found["models"][1]["files"]] == ["Q8/Tiny-Q8_0-00001-of-00002.gguf",
                                                              "Q8/Tiny-Q8_0-00002-of-00002.gguf"]
@@ -119,7 +119,7 @@ def test_search_and_file_list(server):
 
 def run_download(files, folder):
     got = []
-    job = market.Download("org/Tiny-GGUF", files, folder)
+    job = model_download.Download("org/Tiny-GGUF", files, folder)
     job.done.connect(lambda path, error: got.append((path, error)))
     job.start()
     assert wait(lambda: got)
@@ -138,29 +138,29 @@ def test_download_resumes_and_checks_the_hash(server, tmp_path):
 
 
 def test_install_switch_off_and_remove_a_plugin(server):
-    entries = market.catalog("o/market")
+    entries = plugins_hub.catalog("o/market")
     assert [e["name"] for e in entries] == ["helper", "outside", "onlymcp"]
-    meta = market.install_plugin(entries[0])
+    meta = plugins_hub.install_plugin(entries[0])
     assert (meta["commands"], meta["skills"], meta["skipped"]) == (1, 1, ["hooki"])
     assert not list(plugins.installed_dir().rglob("*.sh"))
     assert plugins.commands()["powitaj"]["description"] == "Powitanie"
     assert plugins.skills()["styl"]["description"] == "Styl kodu"
-    pid = market.installed()[0]["id"]
-    market.set_enabled(pid, False)
+    pid = plugins_hub.installed()[0]["id"]
+    plugins_hub.set_enabled(pid, False)
     assert "styl" not in plugins.skills() and "powitaj" not in plugins.commands()
-    market.remove_plugin(pid)
-    assert market.installed() == []
-    assert market.install_plugin(entries[1])["skills"] == 1            # from another repository
+    plugins_hub.remove_plugin(pid)
+    assert plugins_hub.installed() == []
+    assert plugins_hub.install_plugin(entries[1])["skills"] == 1            # from another repository
     with pytest.raises(ValueError, match="MCP"):
-        market.install_plugin(entries[2])
+        plugins_hub.install_plugin(entries[2])
 
 
 def test_both_centres_in_the_window(server, tmp_path):
     cfg = Config(tmp_path / "c.json")
     cfg.data.update(check_updates=False, models_dir=str(tmp_path / "models"))
     win = MainWindow(cfg, SessionStore(tmp_path / "s"))
-    win.open_library()
-    hub = win.page_widget
+    win.models.open_library()
+    hub = win.pages.page_widget
     hub.show_tab(1)
     panel = hub.download
     panel.run_search()
@@ -174,17 +174,17 @@ def test_both_centres_in_the_window(server, tmp_path):
     assert (tmp_path / "models/org/Tiny-GGUF/Tiny-Q4_K_M.gguf").read_bytes() == MODEL
     assert wait(lambda: panel.run.text() == "▶  Uruchom") and panel.gear.isEnabled()
     loads = []
-    win.load_model = lambda path, reload=False: loads.append(path)
+    win.models.load_model = lambda path, reload=False: loads.append(path)
     panel.run.click()
-    assert loads == [str(tmp_path / "models/org/Tiny-GGUF/Tiny-Q4_K_M.gguf")] and win.page is None
+    assert loads == [str(tmp_path / "models/org/Tiny-GGUF/Tiny-Q4_K_M.gguf")] and win.pages.page is None
 
-    win.open_plugins()
-    page = win.page_widget
+    win.pages.open_plugins()
+    page = win.pages.page_widget
     page.show_tab(1)
     assert wait(lambda: page.entries)
     page.store_buttons["helper"].click()
-    assert wait(lambda: market.installed())
+    assert wait(lambda: plugins_hub.installed())
     assert wait(lambda: page.switches)
-    win.close_page()
+    win.pages.close_page()
     win.close()
     app.processEvents()

@@ -10,7 +10,7 @@ from ..rows import Form, SettingsNav, Switch
 from .update_panel import UpdatePanel
 from ..widgets import ContextPanel, InternetPanel, PathField, RemotePanel, ToolsPanel
 from ...core.i18n import tr
-from .model_settings import ProbeWorker, _ACTIVE
+from .probe import ProbeWorker, _ACTIVE
 
 
 class SettingsDialog(QDialog):
@@ -50,7 +50,7 @@ class SettingsDialog(QDialog):
                   tr("Gdy opis na stronie Git jest pusty, Grafit wpisze nazwy zmienionych plików."))
         tabs.addTab(app_tab, tr("Ogólne"), "settings", tr("Preferencje całej aplikacji."))
         tabs.addTab(ContextPanel(cfg), tr("Kontekst"), "logs", tr("Co dzieje się, gdy czat robi się długi."))
-        self.appearance = AppearancePanel(cfg, getattr(parent, "apply_theme", None))
+        self.appearance = AppearancePanel(cfg, getattr(getattr(parent, "view", None), "apply_theme", None))
         tabs.addTab(self.appearance, tr("Wygląd"), "image", tr("Motyw, kolory i widok czatu."))
         tabs.addGroup(tr("Agent i połączenia"))
         tabs.addTab(ToolsPanel(cfg), tr("Narzędzia"), "folder", tr("Programy, z których korzysta Grafit."))
@@ -59,7 +59,7 @@ class SettingsDialog(QDialog):
 
         tabs.addGroup(tr("Pomoc i programy"))
         tabs.addTab(UpdatePanel(cfg), tr("Aktualizacje"), "new", tr("Nowe wersje Grafit."))
-        for name, icon_name, factory in getattr(parent, "tool_pages", lambda: [])():
+        for name, icon_name, factory in getattr(getattr(parent, "pages", None), "tool_pages", lambda: [])():
             tabs.addPage(name, factory, icon_name)
 
         btns = QDialogButtonBox()

@@ -8,7 +8,7 @@ import sys
 import pytest
 from PyQt6.QtGui import QColor, QImage
 
-from grafit.extensions import agents, ext, keyring, plugins
+from grafit.extensions import agents, keyring, plugins, mcp
 from grafit.workspace import gitrepo, unitycheck
 from grafit.core.config import Config
 from grafit.ui.pages.git_page import GitPage
@@ -39,8 +39,8 @@ def test_git_view_commits_and_discards(env, monkeypatch):
     hook.chmod(0o755)
     (root / "one.txt").write_text("2\n")
     (root / "new file.txt").write_text("x\n")
-    win.open_git()
-    page = win.page_widget
+    win.projects.open_git()
+    page = win.pages.page_widget
     assert isinstance(page, GitPage) and sorted(page.checked())[:2] == ["new file.txt", "one.txt"]
     assert "+2" in gitrepo.diff(root, "one.txt")
     page.message.setPlainText("change")
@@ -64,33 +64,33 @@ def test_unity_errors_come_back(env, tmp_path, monkeypatch):
         "path": "Assets/Scripts/Player.cs", "old_str": "void Jump() { }", "new_str": "void Jump() { y; }"}}]},
         {"text": ["Gotowe."]}, {"text": ["Poprawiam."]}]
     ask(win, "zmień")
-    assert wait(lambda: win.awaiting is not None)
-    win.approve_edit()
-    assert wait(lambda: not win.busy and win.unity_timer.isActive())
-    win._unity_poll()
-    assert win.ask.isHidden()                                 # nothing compiled yet
+    assert wait(lambda: win.agent.awaiting is not None)
+    win.changes.approve_edit()
+    assert wait(lambda: not win.switches.busy and win.projects.unity_timer.isActive())
+    win.projects._unity_poll()
+    assert win.ui.ask.isHidden()                                 # nothing compiled yet
     with open(log, "a") as f:
         f.write("Assets/Scripts/Player.cs(3,5): error CS0201: bad statement\n*** Tundra build failed\n")
-    win.ask.close_bar()
-    win._unity_poll()
-    assert not win.ask.isHidden() and "CS0201" in win.ask.label.text()
-    win.ask.buttons[0].click()
-    assert wait(lambda: not win.busy and win.session.messages[-1]["content"] == "Poprawiam.")
-    assert any("CS0201" in m.get("content", "") for m in win.session.messages if m["role"] == "user")
+    win.ui.ask.close_bar()
+    win.projects._unity_poll()
+    assert not win.ui.ask.isHidden() and "CS0201" in win.ui.ask.label.text()
+    win.ui.ask.buttons[0].click()
+    assert wait(lambda: not win.switches.busy and win.chats.session.messages[-1]["content"] == "Poprawiam.")
+    assert any("CS0201" in m.get("content", "") for m in win.chats.session.messages if m["role"] == "user")
 
 
 def test_dropped_and_pasted_files(env, tmp_path):
     win, proj, _H = env
     outside = tmp_path / "notes from disk.txt"
     outside.write_text("hello")
-    win.attach_files([str(outside)])
+    win.composer.attach_files([str(outside)])
     image = QImage(8, 8, QImage.Format.Format_RGB32)
     image.fill(QColor("red"))
-    win.attach_image(image)
-    text = win.input.toPlainText()
+    win.composer.attach_image(image)
+    text = win.ui.input.toPlainText()
     assert '@".grafit/attachments/notes from disk.txt"' in text and "wklejone" not in text    # no path for pictures
-    assert len(win.pictures) == 1 and win.pictures[0].startswith(".grafit/attachments/wklejone-")
-    assert not win.strip.isHidden()
+    assert len(win.composer.pictures) == 1 and win.composer.pictures[0].startswith(".grafit/attachments/wklejone-")
+    assert not win.ui.strip.isHidden()
     assert (proj.root / ".grafit/attachments/.gitignore").read_text() == "*\n"
 
 
@@ -99,12 +99,12 @@ def test_search_in_chats_and_export(env, tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "me"))
     H.script = [{"text": ["Odpowiedź o teleporcie."]}]
     ask(win, "pytanie")
-    assert wait(lambda: not win.busy and win.session.messages[-1]["content"])
-    win.search.setText("teleporcie")
-    assert not win.list.item(0).isHidden()
-    win.search.setText("czegoś takiego nie ma")
-    assert win.list.item(0).isHidden()
-    win.export_chat()
+    assert wait(lambda: not win.switches.busy and win.chats.session.messages[-1]["content"])
+    win.ui.search.setText("teleporcie")
+    assert not win.ui.list.item(0).isHidden()
+    win.ui.search.setText("czegoś takiego nie ma")
+    assert win.ui.list.item(0).isHidden()
+    win.chats.export_chat()
     saved = next((tmp_path / "me" / "Documents" / "Grafit").glob("*.md")).read_text()
     assert "## Ty" in saved and "teleporcie" in saved
 
@@ -135,8 +135,8 @@ def test_switched_off_mcp_tools_are_not_offered():
     class S:
         pid, name = "p", "srv"
         tools = [{"name": "a"}, {"name": "b", "description": "x" * 90}]
-    assert list(ext.schemas([S()], {"p": {"srv": ["b"]}})[1]) == ["mcp__srv__a"]
-    assert ext.tool_list(S())[1][1] > 30
+    assert list(mcp.schemas([S()], {"p": {"srv": ["b"]}})[1]) == ["mcp__srv__a"]
+    assert mcp.tool_list(S())[1][1] > 30
 
 
 def test_plugin_agent_reads_and_reports(env, monkeypatch, tmp_path):
@@ -161,8 +161,8 @@ def test_plugin_agent_reads_and_reports(env, monkeypatch, tmp_path):
     H.script = [{"tool_calls": [{"name": "run_agent", "arguments": {"name": "scout", "task": "find Jump"}}]},
                 {"text": ["ok"]}]
     ask(win, "poszukaj")
-    assert wait(lambda: not win.busy and win.session.messages[-1]["content"] == "ok")
-    assert win.session.messages[2]["content"] == "report: Player.cs"
+    assert wait(lambda: not win.switches.busy and win.chats.session.messages[-1]["content"] == "ok")
+    assert win.chats.session.messages[2]["content"] == "report: Player.cs"
     assert seen[0][0] == ["list_dir", "api_summary", "read_file", "search"] and "Be brief." in seen[0][1]
     refused, found = seen[-1]
     assert refused.startswith("Error") and "Player.cs" in found

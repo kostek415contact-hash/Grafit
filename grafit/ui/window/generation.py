@@ -10,116 +10,134 @@ from ..chatview import thousands
 from ...core.i18n import tr
 from ...agent import request
 from ...agent.prompts import THINK_LIMIT
+from collections import deque
+from .component import Component
 
 
-class GenerationMixin:
+class Answers(Component):
+    def __init__(self, app):
+        super().__init__(app)
+        self.worker = None
+        self.loop_guard, self.looped, self.loop_retried = loopguard.LoopGuard(), False, False
+        self.summary_worker = None
+        self.after_summary = None    # generation to start once the history is summarized
+        self.chunks = 0
+        self.requests = deque(maxlen=200)     # finished model calls, for the monitor page
+        self.ctx_used = 0
+        self.t_start = 0.0
+        self.dirty = False
+        self.think_note = ''
+        self.thinking_off = False
+        self.overthought = False
+        self.think_tokens = 0
+        self.prompt_progress = {}
+        self.t_first = 0.0
+        self.request_ctx = 0
+
+    def forget_context(self):
+        """Another chat is on screen: its context size is not known until the next answer."""
+        self.ctx_used = 0
+
     # ---------- compaction
     def _ctx_size(self) -> int:
-        return self.server.n_ctx or self.profile().get("ctx", 0)
-
+        return self.app.server.n_ctx or self.app.switches.profile().get("ctx", 0)
     def _needs_compaction(self) -> bool:
         n = self._ctx_size()
-        return bool(not self.use_remote and self.cfg.data["compact_mode"] == "auto" and self.server.state == srv.READY and n
-                    and self.ctx_used * 100 >= n * self.cfg.data["compact_at"] and self.session.compact_point())
-
+        return bool(not self.app.switches.use_remote and self.app.cfg.data["compact_mode"] == "auto" and self.app.server.state == srv.READY and n
+                    and self.ctx_used * 100 >= n * self.app.cfg.data["compact_at"] and self.app.chats.session.compact_point())
     def compact(self, then=None):
-        if self.worker or self.summary_worker or not self.session:
+        if self.worker or self.summary_worker or not self.app.chats.session:
             return
-        upto = self.session.compact_point()
-        if upto is None or self.server.state != srv.READY or not self.launched and then is None:
+        upto = self.app.chats.session.compact_point()
+        if upto is None or self.app.server.state != srv.READY or not self.app.serving.launched and then is None:
             if then:
                 self._begin(then)
             else:
-                self.lbl_stats.setText(tr("Nie ma jeszcze czego streszczać albo model nie jest uruchomiony."))
+                self.ui.lbl_stats.setText(tr("Nie ma jeszcze czego streszczać albo model nie jest uruchomiony."))
             return
-        p = self.profile()
+        p = self.app.switches.profile()
         chars = int((self._ctx_size() or 8192) * 0.5 * 3)
-        w = engine.SummaryWorker(p["host"], p["port"], self.session.transcript(upto, chars), self)
-        sid = self.session.id
+        w = engine.SummaryWorker(p["host"], p["port"], self.app.chats.session.transcript(upto, chars), self.app)
+        sid = self.app.chats.session.id
         w.done.connect(lambda text, error: self._summarized(text, error, sid, upto))
-        self.summary_worker, self.after_summary, self.loop.cancelled = w, then, False
-        self.lbl_stats.setText(tr("Streszczam starszą część czatu…"))
+        self.summary_worker, self.after_summary, self.app.agent.loop.cancelled = w, then, False
+        self.ui.lbl_stats.setText(tr("Streszczam starszą część czatu…"))
         w.start()
-        self._update_buttons()
-
+        self.app.view._update_buttons()
     def _summarized(self, text, error, sid, upto):
         w, self.summary_worker = self.summary_worker, None
         if w:
             w.wait(3000)
             w.deleteLater()
         then, self.after_summary = self.after_summary, None
-        same = self.session and self.session.id == sid
-        if same and text and not self.loop.cancelled:
-            self.session.set_summary(text, upto)
+        same = self.app.chats.session and self.app.chats.session.id == sid
+        if same and text and not self.app.agent.loop.cancelled:
+            self.app.chats.session.set_summary(text, upto)
             self.ctx_used = 0
-            self._update_ctx()
-            self._save_now()
-            self.lbl_stats.setText(tr("Starsza część czatu streszczona."))
+            self.app.models._update_ctx()
+            self.app.chats._save_now()
+            self.ui.lbl_stats.setText(tr("Starsza część czatu streszczona."))
         elif error:
-            self.lbl_stats.setText(tr("Nie udało się streścić: %s") % error[:120])
+            self.ui.lbl_stats.setText(tr("Nie udało się streścić: %s") % error[:120])
         if same and then:
-            if self.loop.cancelled:
-                self.session.drop_empty_partial()
-                self._save_now()
+            if self.app.agent.loop.cancelled:
+                self.app.chats.session.drop_empty_partial()
+                self.app.chats._save_now()
             else:
                 self._begin(then)
-        self.render()
-        self._update_buttons()
-
+        self.app.view.render()
+        self.app.view._update_buttons()
     def continue_generation(self):
-        if self.busy or not self.session or not self.session.has_partial:
+        if self.app.switches.busy or not self.app.chats.session or not self.app.chats.session.has_partial:
             return
-        self.loop.cancelled = False
+        self.app.agent.loop.cancelled = False
         self._begin("continue")
-
     def _begin(self, mode):
-        if self._connect_mcp(lambda: self._begin(mode)):
+        if self.app.plugins._connect_mcp(lambda: self._begin(mode)):
             return
-        if self.use_remote:
+        if self.app.switches.use_remote:
             self._start_worker("chat")
             return
-        st = self.server.state
+        st = self.app.server.state
         if st == srv.READY:
             self._start_worker(mode)
             return
-        self.pending = mode
+        self.app.serving.pending = mode
         if st in (srv.STOPPED, srv.ERROR):
-            self._start_server()
-            if self.server.state == srv.ERROR:
-                self.pending = None
-                self.session.drop_empty_partial()
-        self.lbl_stats.setText(tr("Czekam na załadowanie modelu…"))
-        self.render()
-        self._update_buttons()
-
+            self.app.serving._start_server()
+            if self.app.server.state == srv.ERROR:
+                self.app.serving.pending = None
+                self.app.chats.session.drop_empty_partial()
+        self.ui.lbl_stats.setText(tr("Czekam na załadowanie modelu…"))
+        self.app.view.render()
+        self.app.view._update_buttons()
     def _system_prompt(self) -> str:
-        return request.system_prompt(self.profile().get("system_prompt", ""), self.project,
-                                     self.cfg.data.get("tools_on", True), self.work_kind(), self._proj_key() or None)
-
+        return request.system_prompt(self.app.switches.profile().get("system_prompt", ""), self.app.projects.project,
+                                     self.app.cfg.data.get("tools_on", True), self.app.switches.work_kind(), self.app.switches._proj_key() or None)
     def _start_worker(self, mode):
-        p = self.profile()
+        p = self.app.switches.profile()
         far = None
-        if self.use_remote:
+        if self.app.switches.use_remote:
             try:
-                far = remote.endpoint(self.cfg.data["remote"])
+                far = remote.endpoint(self.app.cfg.data["remote"])
             except ValueError as e:
-                self.session.drop_empty_partial()
-                self._save_now()
-                self.lbl_stats.setText(str(e))
-                self._update_buttons()
+                self.app.chats.session.drop_empty_partial()
+                self.app.chats._save_now()
+                self.ui.lbl_stats.setText(str(e))
+                self.app.view._update_buttons()
                 return
-        n_ctx = int(self.cfg.data["remote"].get("context", 32768)) if far else (self.server.n_ctx or p.get("ctx", 0))
+        n_ctx = int(self.app.cfg.data["remote"].get("context", 32768)) if far else (self.app.server.n_ctx or p.get("ctx", 0))
         # about 3 characters per token; leave room for the prompt, tool schemas and the answer
         sp = self._system_prompt()
-        msgs = self.session.api_messages(max(2000, int(n_ctx * 0.7 * 3) - len(sp)) if n_ctx else 0)
-        if self.launched_vision and not far and self.project:
-            msgs = attach.with_images(msgs, self.session.messages, self.project)
+        msgs = self.app.chats.session.api_messages(max(2000, int(n_ctx * 0.7 * 3) - len(sp)) if n_ctx else 0)
+        if self.app.serving.launched_vision and not far and self.app.projects.project:
+            msgs = attach.with_images(msgs, self.app.chats.session.messages, self.app.projects.project)
         if sp:
             msgs = [{"role": "system", "content": sp}] + msgs
-        partial = self.session.partial_answer() if mode == "continue" else None
-        tools, self.mcp_table = request.tool_list(self.cfg.data, self.toolbox, list(self.mcp_servers.values()),
-                                                  self.work_kind(), self._proj_key() or None, self.planning)
-        if self.planning:
+        partial = self.app.chats.session.partial_answer() if mode == "continue" else None
+        tools, self.app.plugins.mcp_table = request.tool_list(self.app.cfg.data, self.app.projects.toolbox, list(self.app.plugins.mcp_servers.values()),
+                                                  self.app.switches.work_kind(), self.app.switches._proj_key() or None, self.app.chats.planning)
+        if self.app.chats.planning:
             msgs = request.with_plan_prompt(msgs)
         tools = tools or None
         self.chunks, self.t_start = 0, time.monotonic()
@@ -133,7 +151,7 @@ class GenerationMixin:
         if note and msgs:                               # the retry after too much thinking
             sampling["no_think"] = True
             msgs[-1] = dict(msgs[-1], content="%s\n\n%s" % (msgs[-1].get("content") or "", note))
-        w = StreamWorker(p["host"], p["port"], mode, msgs, partial, sampling, self, tools, far)
+        w = StreamWorker(p["host"], p["port"], mode, msgs, partial, sampling, self.app, tools, far)
         w.chunk.connect(self.on_chunk)
         w.progress.connect(self.on_progress)
         w.done.connect(self.on_done)
@@ -141,9 +159,8 @@ class GenerationMixin:
         w.failed.connect(self.on_failed)
         self.worker = w
         w.start()
-        self.render()
-        self._update_buttons()
-
+        self.app.view.render()
+        self.app.view._update_buttons()
     def on_chunk(self, kind, text):
         if self.loop_guard.add(kind, text) and self.worker and not self.looped:
             self.looped = True
@@ -154,22 +171,19 @@ class GenerationMixin:
             self.think_tokens += 1
             limit = self.think_limit
             if (limit and self.think_tokens > limit and self.worker and not (self.thinking_off or self.overthought
-                    or self.looped or self.session.messages[-1].get("content"))):
+                    or self.looped or self.app.chats.session.messages[-1].get("content"))):
                 self.overthought = True
                 self.worker.stop()
         if kind != "tool":
-            self.session.append_assistant(kind, text)
+            self.app.chats.session.append_assistant(kind, text)
         self.chunks += 1
         self.dirty = True
-
     def on_progress(self, data: dict):
         self.prompt_progress = data
-
     @property
     def think_limit(self) -> int:
         """Tokens of thinking allowed for one step; 0 = no limit."""
-        return int((self.cfg.data.get("chat") or {}).get("think_limit", THINK_LIMIT))
-
+        return int((self.app.cfg.data.get("chat") or {}).get("think_limit", THINK_LIMIT))
     def _progress_text(self) -> str:
         """How far the model is with reading the prompt ("" when unknown or done)."""
         d = self.prompt_progress
@@ -180,20 +194,18 @@ class GenerationMixin:
             return ""
         share = min(100, max(0, 100 * (done - cached) // (total - cached)))
         return tr("Przetwarzam prompt… %d%% (%s tokenów, %s z pamięci)") % (share, thousands(total), thousands(cached))
-
     def _cut_thinking(self):
         """Thinking went on and on: the same step once more, without it."""
-        tail = (self.session.messages[-1].get("reasoning") or "")[-1500:]
+        tail = (self.app.chats.session.messages[-1].get("reasoning") or "")[-1500:]
         self.think_note = ("[Grafit: you have thought about this step for too long. The end of your notes:\n%s\n"
                            "Do not deliberate any further. Act now with your best choice and say what is "
                            "unverified.]" % tail)
-        self.lbl_stats.setText(tr("Myślenie przekroczyło limit. Pytam jeszcze raz bez myślenia."))
-        self._save_now()
+        self.ui.lbl_stats.setText(tr("Myślenie przekroczyło limit. Pytam jeszcze raz bez myślenia."))
+        self.app.chats._save_now()
         self._begin("chat")
-
     def _keep_run(self, info: dict):
         """Numbers of one request, kept with the answer and shown under it."""
-        msg = self.session.messages[-1] if self.session.messages else None
+        msg = self.app.chats.session.messages[-1] if self.app.chats.session.messages else None
         if not msg or msg["role"] != "assistant":
             return
         tm = info.get("timings") or {}
@@ -210,16 +222,14 @@ class GenerationMixin:
                "finish": "stopped" if info.get("stopped") else str(info.get("finish") or "")}
         if run["tokens"] or run["prompt_n"]:
             msg.setdefault("runs", []).append(run)
-
     def _end_worker(self):
         w, self.worker = self.worker, None
         if w:
             w.wait(2000)
             w.deleteLater()
-
     def _log_request(self, info):
         tm = info.get("timings") or {}
-        first = next((m.get("content", "") for m in self.session.messages if m["role"] == "user"), "")
+        first = next((m.get("content", "") for m in self.app.chats.session.messages if m["role"] == "user"), "")
         self.requests.append({
             "t": time.time(), "title": " ".join(str(first).split()) or tr("Czat"), "ctx": getattr(self, "request_ctx", 0),
             "prompt_n": int(tm.get("prompt_n") or 0), "cache_n": int(tm.get("cache_n") or 0),
@@ -227,60 +237,58 @@ class GenerationMixin:
             "prompt_tps": float(tm.get("prompt_per_second") or 0),
             "gen_tps": float(tm.get("predicted_per_second") or info.get("tps") or 0),
             "first_s": float(info.get("first_token_s") or 0)})
-
     def _break_loop(self):
         """The model said the same thing over and over: once more with a penalty, then give up."""
         self.looped = False
-        if self.session.has_partial:
-            self.session.messages.pop()                 # the endless text is of no use
-        self.session.start_assistant()
-        if not self.loop_retried and not self.loop.cancelled:
+        if self.app.chats.session.has_partial:
+            self.app.chats.session.messages.pop()                 # the endless text is of no use
+        self.app.chats.session.start_assistant()
+        if not self.loop_retried and not self.app.agent.loop.cancelled:
             self.loop_retried = True
-            self.lbl_stats.setText(tr("Model się zapętlił. Przerwałem i pytam jeszcze raz, z karą za powtórzenia."))
-            self._save_now()
-            self.render()
+            self.ui.lbl_stats.setText(tr("Model się zapętlił. Przerwałem i pytam jeszcze raz, z karą za powtórzenia."))
+            self.app.chats._save_now()
+            self.app.view.render()
             self._begin("chat")
             return
-        self.session.drop_empty_partial()
-        self._save_now()
-        self._add_note(tr("**Model znów się zapętlił.** Napisz polecenie prościej, podziel je na części "
+        self.app.chats.session.drop_empty_partial()
+        self.app.chats._save_now()
+        self.app.offers._add_note(tr("**Model znów się zapętlił.** Napisz polecenie prościej, podziel je na części "
                           "albo wybierz inny model."))
-        self.lbl_stats.setText(tr("Przerwano: model się zapętlił."))
-        self._update_buttons()
-
+        self.ui.lbl_stats.setText(tr("Przerwano: model się zapętlił."))
+        self.app.view._update_buttons()
     def on_done(self, info):
         self._end_worker()
         self._log_request(info)
         self._keep_run(info)
-        if self.looped and not self.loop.cancelled:
+        if self.looped and not self.app.agent.loop.cancelled:
             self._break_loop()
             return
-        if self.overthought and not self.loop.cancelled:
+        if self.overthought and not self.app.agent.loop.cancelled:
             self._cut_thinking()
             return
         calls = info.get("tool_calls") or []
         if info.get("tokens"):
-            self.stats.add(answers=0 if calls else 1, tokens=info["tokens"],
+            self.app.stats.add(answers=0 if calls else 1, tokens=info["tokens"],
                            seconds=max(0.0, time.monotonic() - self.t_start))
         self.ctx_used = info.get("ctx_used") or self.ctx_used
-        if info.get("tps") and not info["stopped"] and self.launched and not self.use_remote:
-            self.cfg.remember_model(self.launched, info["tps"], time.strftime("%Y-%m-%d"))
-            self.cfg.save()
-        self._update_ctx()
+        if info.get("tps") and not info["stopped"] and self.app.serving.launched and not self.app.switches.use_remote:
+            self.app.cfg.remember_model(self.app.serving.launched, info["tps"], time.strftime("%Y-%m-%d"))
+            self.app.cfg.save()
+        self.app.models._update_ctx()
         if calls and not info["stopped"]:
-            self.session.set_tool_calls(calls)
-            calls = self.session.messages[-1]["tool_calls"]
-            self._save_now()
-            self.lbl_stats.setText("")
-            self.render()
-            self.loop.start(calls)
-            self._update_buttons()
+            self.app.chats.session.set_tool_calls(calls)
+            calls = self.app.chats.session.messages[-1]["tool_calls"]
+            self.app.chats._save_now()
+            self.ui.lbl_stats.setText("")
+            self.app.view.render()
+            self.app.agent.loop.start(calls)
+            self.app.view._update_buttons()
             return
         if not info["stopped"] and info["finish"] != "length":
-            self.session.finish()
-        self.session.drop_empty_partial()
-        self._save_now()
-        self._refresh_sessions(self.session.id)
+            self.app.chats.session.finish()
+        self.app.chats.session.drop_empty_partial()
+        self.app.chats._save_now()
+        self.app.chats._refresh_sessions(self.app.chats.session.id)
         if info["stopped"]:
             msg = tr("Przerwano. Możesz kliknąć „Kontynuuj”.")
         elif info["finish"] == "length":
@@ -288,65 +296,63 @@ class GenerationMixin:
         else:
             msg = ""
         tps = "  ·  %.1f tok/s" % info["tps"] if info["tps"] else ""
-        self.lbl_stats.setText(tr("%s%d tokenów%s") % (msg + "  ·  " if msg else "", info["tokens"], tps))
-        self.render()
-        self._update_buttons()
-        self._refresh_tasks()
+        self.ui.lbl_stats.setText(tr("%s%d tokenów%s") % (msg + "  ·  " if msg else "", info["tokens"], tps))
+        self.app.view.render()
+        self.app.view._update_buttons()
+        self.app.changes._refresh_tasks()
         if not info["stopped"] and time.monotonic() - self.t_start > 20:
-            self._notify(tr("Odpowiedź gotowa."))
+            self.app.offers._notify(tr("Odpowiedź gotowa."))
         if not info["stopped"]:
-            self._unity_wait()
-        if not info["stopped"] and info["finish"] != "length" and not self._stop_hooks():
-            if self.planning:
-                self._offer_plan()
-            elif self.design:
-                self._offer_design()
-            elif self.prop_script:
-                self._offer_prop()
+            self.app.projects._unity_wait()
+        if not info["stopped"] and info["finish"] != "length" and not self.app.plugins._stop_hooks():
+            if self.app.chats.planning:
+                self.app.chats._offer_plan()
+            elif self.app.offers.design:
+                self.app.offers._offer_design()
+            elif self.app.offers.prop_script:
+                self.app.offers._offer_prop()
             else:
-                self._offer_check()
-
+                self.app.offers._offer_check()
     def on_failed(self, err):
         self._end_worker()
-        self.loop.queue.clear()
-        self.session.drop_empty_partial()
-        self._save_now()
+        self.app.agent.loop.queue.clear()
+        self.app.chats.session.drop_empty_partial()
+        self.app.chats._save_now()
         if "context" in err.lower() and ("exceed" in err.lower() or "larger" in err.lower()):
             err = tr("Kontekst jest pełny. Zacznij nową sesję albo zwiększ kontekst w Ustawieniach. (%s)") % err[:120]
-        self.lbl_stats.setText(tr("Błąd: ") + err)
-        self.render()
-        self._update_buttons()
-
+        self.ui.lbl_stats.setText(tr("Błąd: ") + err)
+        self.app.view.render()
+        self.app.view._update_buttons()
     def stop_generation(self):
-        self.pending = None
-        self.loop.cancelled = True
-        if self.ext_job or self.mcp_call:
-            self._stop_ext()
-        if self.agent:
-            self._stop_agent()
-        if self.image_job:
-            self.stop_image()
-        self.ask.close_bar()
-        if self.runner.running:
-            self.runner.kill()
-        for call in self.loop.queue:
+        self.app.serving.pending = None
+        self.app.agent.loop.cancelled = True
+        if self.app.plugins.ext_job or self.app.plugins.mcp_call:
+            self.app.plugins._stop_ext()
+        if self.app.plugins.subagent:
+            self.app.plugins._stop_agent()
+        if self.app.imaging.image_job:
+            self.app.imaging.stop_image()
+        self.ui.ask.close_bar()
+        if self.app.offers.runner.running:
+            self.app.offers.runner.kill()
+        for call in self.app.agent.loop.queue:
             self._tool_result(call, "Cancelled by the user.", tr("anulowano"))
-        self.loop.queue.clear()
-        if self.awaiting:
-            self._decide(False, "Interrupted by the user.", tr("przerwano"))
-        if self.web_call:
-            self._web_finish("Error: cancelled by the user.", tr("anulowano"))
+        self.app.agent.loop.queue.clear()
+        if self.app.agent.awaiting:
+            self.app.changes._decide(False, "Interrupted by the user.", tr("przerwano"))
+        if self.app.outside.web_call:
+            self.app.outside._web_finish("Error: cancelled by the user.", tr("anulowano"))
         if self.worker:
             self.worker.stop()
-        elif self.session:
-            self.session.drop_empty_partial()
-            self._save_now()
-        self._update_buttons()
-        self.render()
+        elif self.app.chats.session:
+            self.app.chats.session.drop_empty_partial()
+            self.app.chats._save_now()
+        self.app.view._update_buttons()
+        self.app.view.render()
 
     # ---------- tool loop
     def _tool_result(self, call, text, ui):
-        self.session.add_tool_result(call["id"], call["function"]["name"], text, ui)
-        if not text.startswith("Error:") and not text.startswith("The user rejected") and not self.loop.cancelled:
-            self.loop.followups.append((call, text))
+        self.app.chats.session.add_tool_result(call["id"], call["function"]["name"], text, ui)
+        if not text.startswith("Error:") and not text.startswith("The user rejected") and not self.app.agent.loop.cancelled:
+            self.app.agent.loop.followups.append((call, text))
         self.dirty = True
