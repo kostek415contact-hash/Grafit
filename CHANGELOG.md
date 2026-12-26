@@ -1,5 +1,8 @@
 # Zmiany w Grafit
 
+## 1.0.7
+- **GAME_DESIGN.md** jest uzupełniany, gdy zadanie zmienia mechanikę gry, i zawsze czeka na Twoją zgodę, także przy „Zmiany: auto”
+
 ## 1.0.6
 - **Czytanie tego samego w kółko:** w długiej rozmowie model tracił to, co właśnie przeczytał, i czytał od nowa (błąd od 1.0.4). Teraz świeże wyniki zostają, a powtarzane czytanie jest zatrzymywane
 - **ROADMAP.md i CLAUDE.md** są aktualizowane po zadaniu, które zmieniło pliki (CLAUDE.md tylko gdy zmieniły się zasady lub budowa projektu); w trybie „Zmiany: pytaj” nadal czekają na zgodę

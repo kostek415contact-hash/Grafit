@@ -386,3 +386,20 @@ def test_the_notes_are_brought_up_to_date_after_a_change(env, own):
     asked = [m for m in win.chats.session.messages if m.get("auto")]
     assert "- [x] jump" in (proj.root / "ROADMAP.md").read_text()
     assert len(asked) == (0 if own else 1)                  # not asked when the model did it by itself
+
+
+def test_the_design_document_waits_for_you_also_in_auto_mode(env):
+    win, proj, H = env
+    design = proj.root / "GAME_DESIGN.md"
+    design.write_text("Jump height: 2\n")
+    H.script = [{"tool_calls": [{"name": "edit_file", "arguments": {"path": "GAME_DESIGN.md", "old_str": "2",
+                                                                    "new_str": "3"}}]},
+                {"text": ["ok"]}]
+    win.ui.mode_box.setCurrentIndex(1)
+    ask(win, "wyższy skok")
+    assert wait(lambda: win.agent.awaiting is not None)
+    win.switches._mode_picked(1)                        # choosing "auto" again must not accept it
+    assert win.agent.awaiting is not None and "2" in design.read_text()
+    win.changes.approve_edit()
+    assert wait(lambda: not win.switches.busy)
+    assert "3" in design.read_text()

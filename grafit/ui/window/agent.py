@@ -7,6 +7,7 @@ from ...core.i18n import tr
 from ...agent import ask, builtin
 from ...agent.prompts import MAX_STEPS
 from ...agent.loop import ToolLoop
+from ...workspace import docs
 from .component import Component
 
 
@@ -51,6 +52,7 @@ class Agent(Component):
             self.app.answers._tool_result(call, *result)
             return False
         result.call_id = call["id"]
+        result.ask = result.ask or docs.is_design(result.rel)
         self.app.changes._add_edit(result)
         self.awaiting = (call, result)
         if (self.app.switches.auto_edits and not result.ask) or result.auto:
@@ -120,13 +122,17 @@ class Agent(Component):
                 or not (project.root / "ROADMAP.md").is_file():
             return False
         done = [e.rel for e in self.app.changes.edits if e.status == "applied" and e.task == self.app.chats.task_no]
-        if "ROADMAP.md" in done or all(rel.lower().endswith(".md") for rel in done):
+        design = docs.find(project.root, docs.DESIGN)
+        if all(rel.lower().endswith(".md") for rel in done) \
+                or "ROADMAP.md" in done and (not design or design.name in done):
             return False
         self.loop.noted = True
         chat = self.app.chats.session
         chat.add_user("Before you finish, bring the project notes up to date with edit_file. In ROADMAP.md tick "
                       "what is done now and add what is left. Change CLAUDE.md only if the rules or the structure "
-                      "of the project, or the way it is built and tested, changed. Change no other file. Then say "
+                      "of the project, or the way it is built and tested, changed. "
+                      + ("Change %s only if this task changed a game mechanic (the user is asked before it is "
+                         "saved). " % design.name if design else "") + "Change no other file. Then say "
                       "in one or two sentences, in the language of the request, what you noted.")
         chat.messages[-1].update(auto=tr("Aktualizacja ROADMAP.md i CLAUDE.md"), retry=True)
         chat.start_assistant()

@@ -1,5 +1,8 @@
 # Grafit changes
 
+## 1.0.7
+- **GAME_DESIGN.md** is updated when a task changes a game mechanic, and always waits for your approval, also with “Changes: auto”
+
 ## 1.0.6
 - **Reading the same thing over and over:** in a long conversation the model lost what it had just read and read it again (a bug since 1.0.4). Fresh results now stay, and repeated reading is stopped
 - **ROADMAP.md and CLAUDE.md** are updated after a task that changed files (CLAUDE.md only when the rules or structure of the project changed); with “Changes: ask” they still wait for approval

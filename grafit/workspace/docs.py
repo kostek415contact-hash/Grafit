@@ -39,6 +39,11 @@ def find(root: Path, names) -> Path | None:
     return None
 
 
+def is_design(rel: str) -> bool:
+    """The design document holds the user's decisions: it is changed only after asking, in every mode."""
+    return rel.rsplit("/", 1)[-1].lower() in [n.lower() for n in DESIGN]
+
+
 def ensure(project) -> list:
     """Create missing CLAUDE.md and ROADMAP.md. Existing files are never touched."""
     made = []

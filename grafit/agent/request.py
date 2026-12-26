@@ -26,6 +26,9 @@ def system_prompt(base: str, project, tools_on: bool, kind: int, project_key) ->
             parts.append(text)
         if kind in KIND_PROMPTS:
             parts.append(KIND_PROMPTS[kind])
+        design = docs.find(project.root, docs.DESIGN)
+        if design and tools_on:
+            parts.append("Change %s only when a game mechanic changes; the user is asked before it is saved." % design.name)
         if project.rules.get("docs"):
             parts.append("After finishing a task, update ROADMAP.md with edit_file. "
                          "API_SUMMARY.md is updated automatically; never edit it.")
