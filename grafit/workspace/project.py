@@ -221,7 +221,8 @@ class Project:
             raise ToolError("%s is read-only according to the project rules." % rel)
 
     def is_ignored_dir(self, name: str) -> bool:
-        return name in self.rules["ignore_dirs"]
+        # the program's own folders always: rules saved by an older version may not name them
+        return name in BLOCKED_DIRS or name in self.rules["ignore_dirs"]
 
     def hidden(self, parent, name: str) -> bool:
         """Is this folder hidden from search? Also prunes Library etc. in Unity projects nested in the root."""

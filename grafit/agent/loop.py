@@ -24,6 +24,7 @@ class ToolLoop:
         self.steps, self.recent, self.cancelled = 0, [], False
         self.halted = ""                    # why the loop stopped itself; empty when the user did
         self.wrapped = False                # the summary was asked for: no more tools
+        self.noted = False                  # the project notes were asked for
         self.passed = set()                  # calls that plugin hooks have already let through
         self.followups = []                  # finished calls whose PostToolUse hooks still have to run
 
@@ -72,6 +73,18 @@ class ToolLoop:
         if self.recent[-6:].count(key) >= 5:
             return self._stop(call, "Error: repeated call.",
                               tr("Wykryto pętlę (to samo wywołanie 5 razy). Zatrzymano."))
+        again = 0                               # the same read since the last change, also between other reads
+        for past in reversed(self.recent):
+            if past[0] not in PLAN_TOOLS:
+                break
+            again += past == key
+        if again >= 5:
+            return self._stop(call, "Error: repeated reading.",
+                              tr("Wykryto pętlę (to samo czytane w kółko). Zatrzymano."))
+        if name in PLAN_TOOLS and again >= 3:
+            return self._refuse(call, "Error: you have read exactly this several times and changed nothing since. "
+                                      "Do not read it again: make the change now with what you know, or say what "
+                                      "stops you.", tr("powtórzone wywołanie"))
         if self.recent[-3:].count(key) == 3:
             return self._refuse(call, "Error: you already made this exact call. Change your approach "
                                       "or answer with what you know.", tr("powtórzone wywołanie"))

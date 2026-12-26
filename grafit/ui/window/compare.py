@@ -73,6 +73,7 @@ class Compare(Component):
         app.projects.open_project(str(folder))
         if not app.projects.project or app.projects.project.root != folder.resolve():
             return tr("nie udało się otworzyć projektu")
+        app.projects.project.rules["docs"] = False      # a measurement on a throwaway copy: no notes step
         app.chats.new_session()
         self.edits_before = len(app.changes.edits)
         app.models.load_model(path)

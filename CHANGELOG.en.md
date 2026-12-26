@@ -1,5 +1,10 @@
 # Grafit changes
 
+## 1.0.6
+- **Reading the same thing over and over:** in a long conversation the model lost what it had just read and read it again (a bug since 1.0.4). Fresh results now stay, and repeated reading is stopped
+- **ROADMAP.md and CLAUDE.md** are updated after a task that changed files (CLAUDE.md only when the rules or structure of the project changed); with “Changes: ask” they still wait for approval
+- **Grafit's backups no longer get into `API_SUMMARY.md`, search and the file list** (in projects with rules saved by an older version they filled up the context)
+
 ## 1.0.5
 - **Settings stay after an update or a restart:** amount and smoothness of the animations, their pause, the download history and “Changes: auto”
 

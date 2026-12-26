@@ -2901,4 +2901,6 @@ EN = {
     'Prośba o podsumowanie': 'Asked for a summary',
     '⚠ **PCB to wersja niedopracowana: mogą być błędy.** Przed zamówieniem sprawdź płytkę w KiCad.\n\n': '⚠ **PCB is an unfinished part: there may be errors.** Check the board in KiCad before ordering.\n\n',
     'PCB (niedopracowane)': 'PCB (unfinished)',
+    'Wykryto pętlę (to samo czytane w kółko). Zatrzymano.': 'Loop detected (the same thing read over and over). Stopped.',
+    'Aktualizacja ROADMAP.md i CLAUDE.md': 'Updating ROADMAP.md and CLAUDE.md',
 }

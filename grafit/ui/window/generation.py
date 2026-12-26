@@ -300,6 +300,8 @@ class Answers(Component):
         self.app.chats.session.drop_empty_partial()
         if silent and not info["stopped"] and self.app.agent.wrap_up(tr("Prośba o podsumowanie")):
             return
+        if not info["stopped"] and info["finish"] != "length" and self.app.agent.update_notes():
+            return
         self.app.chats._save_now()
         self.app.chats._refresh_sessions(self.app.chats.session.id)
         if info["stopped"]:

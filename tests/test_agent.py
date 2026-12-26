@@ -33,6 +33,7 @@ def env(tmp_path):
     proj = mk(tmp_path, unity=True)
     win = MainWindow(cfg, SessionStore(tmp_path / "s"))
     win.projects.open_project(proj.root)
+    win.projects.project.rules["docs"] = False        # no extra step for the project notes here
     win.server.state = srv.READY           # pretend the model is loaded; the fake API answers
     yield win, proj, fake_llama.Handler
     win.server.state = srv.STOPPED
@@ -182,6 +183,7 @@ def test_context_meter_and_remembered_speed(env):
 
 def test_project_docs_created_and_summary_follows_edits(env):
     win, proj, H = env
+    win.projects.project.rules["docs"] = True
     assert (proj.root / "CLAUDE.md").is_file() and (proj.root / "ROADMAP.md").is_file()
     summary = proj.root / "API_SUMMARY.md"
     assert "void Move()" in summary.read_text()

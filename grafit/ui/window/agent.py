@@ -111,6 +111,29 @@ class Agent(Component):
         self.app.chats._save_now()
         self.app.answers._begin("chat")
 
+    def update_notes(self) -> bool:
+        """After a task that changed files: one more step for ROADMAP.md and CLAUDE.md, when the model
+        has not done it by itself. True when it was asked."""
+        project = self.app.projects.project
+        if self.loop.noted or self.loop.wrapped or self.app.chats.planning or self.app.autotest.running or not project \
+                or not project.rules.get("docs") or not self.app.cfg.data.get("tools_on", True) \
+                or not (project.root / "ROADMAP.md").is_file():
+            return False
+        done = [e.rel for e in self.app.changes.edits if e.status == "applied" and e.task == self.app.chats.task_no]
+        if "ROADMAP.md" in done or all(rel.lower().endswith(".md") for rel in done):
+            return False
+        self.loop.noted = True
+        chat = self.app.chats.session
+        chat.add_user("Before you finish, bring the project notes up to date with edit_file. In ROADMAP.md tick "
+                      "what is done now and add what is left. Change CLAUDE.md only if the rules or the structure "
+                      "of the project, or the way it is built and tested, changed. Change no other file. Then say "
+                      "in one or two sentences, in the language of the request, what you noted.")
+        chat.messages[-1].update(auto=tr("Aktualizacja ROADMAP.md i CLAUDE.md"), retry=True)
+        chat.start_assistant()
+        self.app.chats._save_now()
+        self.app.answers._begin("chat")
+        return True
+
     def wrap_up(self, why: str) -> bool:
         """The work ended without an answer: ask once for a short summary. False when it was asked already."""
         if self.loop.wrapped:

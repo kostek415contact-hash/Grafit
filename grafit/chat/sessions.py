@@ -163,7 +163,10 @@ class Session:
             summary = None
         out = []
         last_user = max((i for i, m in enumerate(msgs) if m["role"] == "user"), default=-1)
+        turn = 0                 # where the request being worked on starts in what is sent
         for i, m in enumerate(msgs):
+            if m["role"] == "user" and not m.get("auto"):
+                turn = len(out)
             if m["role"] == "note":          # shown to the user only (e.g. a prop preview)
                 continue
             d = {"role": m["role"], "content": m.get("content", "")}
@@ -178,7 +181,7 @@ class Session:
             out[0] = dict(out[0], content="Summary of the earlier conversation:\n%s\n\n%s"
                           % (summary["text"], out[0]["content"]))
         if max_chars:
-            trim_tool_results(out, max_chars)
+            trim_tool_results(out, max_chars, turn)
         return out
 
 
@@ -197,27 +200,44 @@ def _safe_call(call: dict) -> dict:
 TRIMMED = "[older result removed to save context; call the tool again if you need it]"
 
 
-def trim_tool_results(messages: list, max_chars: int, keep_last: int = 2) -> int:
-    """Blank the oldest tool results until the history fits. The stored session is not changed.
+def trim_tool_results(messages: list, max_chars: int, turn: int = 0, keep_last: int = 2) -> int:
+    """Blank old parts of the history until it fits. The stored session is not changed.
 
+    First what belongs to earlier requests (results, then the arguments of their calls). In the request
+    being worked on (from index `turn`) the newest results stay: a model that loses what it has just
+    read only reads it again, for ever.
     The amount to remove grows in big steps, not with every message: the server keeps what it has
     already read only while the start of the history stays the same."""
     size = sum(len(m.get("content") or "") + len(m.get("reasoning_content") or "")
                + len(str(m.get("tool_calls", ""))) for m in messages)
-    tool_idx = [i for i, m in enumerate(messages) if m["role"] == "tool"]
     if size <= max_chars:
         return 0
     step = max(1, max_chars // 4)
     target = size - -(-(size - max_chars) // step) * step       # the excess, rounded up to whole steps
+    results = [i for i, m in enumerate(messages) if m["role"] == "tool"]
+    kept, chars = set(results[-keep_last:]), 0
+    for i in reversed(results):
+        chars += len(messages[i]["content"])
+        if i < turn or chars > max_chars * 0.4:
+            break
+        kept.add(i)
     removed = 0
-    for i in tool_idx[:max(0, len(tool_idx) - keep_last)]:
+    old_results = [i for i in results if i < turn and i not in kept]
+    old_calls = [i for i, m in enumerate(messages[:turn]) if m.get("tool_calls")]
+    now_results = [i for i in results if i >= turn and i not in kept]
+    for i in old_results + old_calls + now_results:
         if size <= target:
             break
-        old = messages[i]["content"]
-        if len(old) <= len(TRIMMED):
-            continue
-        size -= len(old) - len(TRIMMED)
-        messages[i] = dict(messages[i], content=TRIMMED)
+        m = messages[i]
+        if m["role"] == "tool":
+            if len(m["content"]) <= len(TRIMMED):
+                continue
+            size -= len(m["content"]) - len(TRIMMED)
+            messages[i] = dict(m, content=TRIMMED)
+        else:
+            short = [dict(c, function=dict(c.get("function") or {}, arguments="{}")) for c in m["tool_calls"]]
+            size -= len(str(m["tool_calls"])) - len(str(short))
+            messages[i] = dict(m, tool_calls=short)
         removed += 1
     return removed
 

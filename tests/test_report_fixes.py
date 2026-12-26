@@ -3,7 +3,7 @@ import pytest
 from grafit.modes import comfy, workkind
 from grafit.modes.pcb import symbols
 
-from .test_agent import app, env  # noqa: F401
+from .test_agent import app, ask, env, wait  # noqa: F401
 
 
 def test_furniture_is_a_prop_but_code_about_it_is_not():
@@ -298,3 +298,91 @@ def test_the_way_of_accepting_changes_is_remembered(env):
     win.ui.mode_box.setCurrentIndex(1)
     win.ui.mode_box.activated.emit(1)
     assert Config(win.cfg.path).data["auto_changes"] is True
+
+
+def test_rules_saved_by_an_old_version_do_not_show_the_backups(tmp_path):
+    from grafit.workspace.apisummary import Summarizer
+    from grafit.workspace.attach import list_files
+    from grafit.workspace.project import Project
+    for folder, name in ((".grafit/backups/1", "Old"), ("Assets", "Real")):
+        (tmp_path / folder).mkdir(parents=True)
+        (tmp_path / folder / (name + ".cs")).write_text("public class %s {}\n" % name)
+    (tmp_path / ".grafit" / "rules.json").write_text('{"ignore_dirs": [".git", ".kod"]}')
+    project = Project(tmp_path)
+    text = Summarizer(project).write_file().read_text()
+    assert "Real" in text and "Old" not in text
+    assert list_files(project) == ["API_SUMMARY.md", "Assets/Real.cs"]
+
+
+def test_reading_in_a_cycle_is_stopped_but_reading_after_a_change_is_not():
+    import json
+    from grafit.agent.loop import ToolLoop
+
+    class Host:
+        waiting = planning = False
+        ran, refused, halted = 0, 0, ""
+
+        def answer(self, call, text, status):
+            self.refused += 1
+
+        def halt(self, why):
+            self.halted = why
+
+        def run(self, call, name, args):
+            self.ran += 1
+            return False
+
+        def tools_done(self):
+            pass
+
+    def call(name, **args):
+        return {"id": "x", "function": {"name": name, "arguments": json.dumps(args)}}
+
+    host = Host()
+    loop = ToolLoop(host)
+    for round_ in range(2):
+        for start in (1, 213, 448):
+            loop.start([call("read_file", path="a.cs", start_line=start)])
+    loop.start([call("edit_file", path="a.cs", old_str="a", new_str="b")])
+    loop.start([call("read_file", path="a.cs", start_line=1)])
+    assert host.ran == 8 and not host.refused              # reading again after a change is fine
+    for i in range(20):
+        if not loop.cancelled:
+            loop.start([call("read_file", path="a.cs", start_line=(1, 213, 448)[i % 3])])
+    assert host.halted and host.ran < 16
+
+
+def test_what_was_just_read_stays_in_a_long_conversation():
+    from grafit.chat.sessions import Session, TRIMMED
+    chat = Session.new("")
+    for text, size in (("first", 30_000), ("second", 3_000)):
+        chat.add_user(text)
+        for i in range(5):
+            chat.start_assistant()
+            call = {"id": text + str(i), "type": "function",
+                    "function": {"name": "edit_file", "arguments": '{"new_str": "%s"}' % ("y" * size)}}
+            chat.set_tool_calls([call])
+            chat.add_tool_result(call["id"], "read_file", "x" * 3000, "ok")
+    sent = chat.api_messages(40_000)                        # the first request alone is far bigger
+    split = next(i for i, m in enumerate(sent) if m.get("content") == "second")
+    assert all(m["content"] != TRIMMED for m in sent[split:] if m["role"] == "tool")
+    assert any(m["content"] == TRIMMED for m in sent[:split] if m["role"] == "tool")
+
+
+@pytest.mark.parametrize("own", [False, True])
+def test_the_notes_are_brought_up_to_date_after_a_change(env, own):
+    win, proj, H = env
+    win.projects.project.rules["docs"] = True
+    (proj.root / "ROADMAP.md").write_text("# Plan\n- [ ] jump\n")
+    edit = {"name": "edit_file", "arguments": {"path": "Assets/Scripts/Player.cs", "old_str": "void Move() { }",
+                                               "new_str": "void Move() { x++; }"}}
+    tick = {"name": "edit_file", "arguments": {"path": "ROADMAP.md", "old_str": "- [ ] jump", "new_str": "- [x] jump"}}
+    H.script = [{"tool_calls": [edit]}] + ([{"tool_calls": [tick]}] if own else []) + [{"text": ["Gotowe."]}]
+    if not own:
+        H.script += [{"tool_calls": [tick]}, {"text": ["Zapisane."]}]
+    win.ui.mode_box.setCurrentIndex(1)
+    ask(win, "popraw ruch")
+    assert wait(lambda: not win.switches.busy and not H.script and win.driver.quiet())
+    asked = [m for m in win.chats.session.messages if m.get("auto")]
+    assert "- [x] jump" in (proj.root / "ROADMAP.md").read_text()
+    assert len(asked) == (0 if own else 1)                  # not asked when the model did it by itself
