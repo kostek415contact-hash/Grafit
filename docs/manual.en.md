@@ -91,6 +91,7 @@ The **gear** next to a model opens its settings. Each model has its own **profil
 **Deleting:** Model hub → On this computer → bin icon → **Delete**. The file is removed from disk for good.
 
 ## Chat
+- **+** opens a menu: a file from the computer (**Ctrl+U**), a project file, made files, theme, plugins and internet.
 - **@** adds a project file, **/** lists commands.
 - **⧉ copy** above a code block puts the code on the clipboard.
 - Drop or paste (Ctrl+V) files and pictures. Pictures need a model with vision.
@@ -236,6 +237,7 @@ ComfyUI is required (`~/ComfyUI` by default, change in **Settings → Tools**).
 |---|---|
 | Ctrl+Enter | send |
 | Ctrl+N | new chat |
+| Ctrl+U | file from the computer |
 | Ctrl+F | search chats |
 | Ctrl+. | stop |
 | Ctrl+R | answer again |

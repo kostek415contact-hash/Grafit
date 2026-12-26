@@ -69,3 +69,33 @@ def test_the_shopping_list(tmp_path):
     bom.write_text('refs,qty,value,footprint\nR1 R2,2,=1k,Resistor_SMD:R_0603_1608Metric\nU1,1,NE555,Package_DIP:DIP-8\n')
     text = production.shopping_list(bom)
     assert "rezystor;'=1k;R_0603_1608Metric;2;4;R1 R2" in text and "NE555;DIP-8;1;1;U1" in text
+
+
+def test_the_plus_menu_and_adding_a_file_from_the_computer(tmp_path):
+    from grafit.chat.sessions import SessionStore
+    from grafit.core.config import Config
+    from grafit.ui import plusmenu, theme
+    from grafit.ui.main_window import MainWindow
+    (tmp_path / "proj").mkdir()
+    (tmp_path / "outside").mkdir()
+    (tmp_path / "outside" / "note.txt").write_text("x")
+    win = MainWindow(Config(tmp_path / "c.json"), SessionStore(tmp_path / "s"))
+    win.projects.open_project(str(tmp_path / "proj"))
+    menu = plusmenu.build(win)
+    texts = [a.text().split("\t")[0] for a in menu.actions()]
+    assert "Dodaj plik z komputera" in texts and "Pluginy" in texts and "Szukaj w internecie" in texts
+    themes = next(a for a in menu.actions() if a.text() == "Motyw").menu()
+    next(a for a in themes.actions() if a.text() == "Ocean").trigger()
+    assert win.cfg.data["theme"]["name"] == "Ocean"
+    win.composer.file_folder = tmp_path / "outside"
+    win.composer.open_files()
+    page = win.pages.page_widget
+    assert not page.btn_add.isEnabled()
+    page.list.item(0).setSelected(True)
+    page.take()
+    assert "note.txt" in win.ui.input.toPlainText()
+    assert (tmp_path / "proj" / ".grafit" / "attachments" / "note.txt").exists()
+    win.composer.put("/review ")
+    assert win.ui.input.toPlainText().startswith("/review ")
+    theme.use(None)
+    win.close()

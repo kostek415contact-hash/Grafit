@@ -163,6 +163,9 @@ QLabel#user { background: #4a6d94; border-radius: 15px; font-weight: 700; color:
 QMenu { background: #262626; border: 1px solid #353535; border-radius: 10px; padding: 4px; }
 QMenu::item { padding: 6px 18px 6px 24px; border-radius: 7px; }
 QMenu::item:selected { background: #333333; }
+QMenu#plusmenu::item { padding: 8px 30px 8px 12px; min-width: 190px; }
+QMenu#plusmenu::icon { padding-left: 12px; }
+QMenu#plusmenu::separator { height: 1px; background: #353535; margin: 5px 8px; }
 #group { color: #8a8a8a; font-size: 11px; padding-top: 14px; }
 #ask, #ask QWidget { background: #2b2922; }
 #ask { border: 1px solid #5a5030; border-radius: 14px; }

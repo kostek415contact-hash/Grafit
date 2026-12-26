@@ -155,6 +155,7 @@ Czat rysuje `render`: `ChatView.parts()` dzieli rozmowę na starsze wymiany i os
 - `sidepanel.py` – panel z prawej
 - `modelhub.py` – pobrane modele jako karty
 - `modelcards.py` – nazwa modelu, karta, przełącznik, pasek potwierdzenia
+- `plusmenu.py` – menu pod „+” przy polu wiadomości
 - `zoomview.py` – powiększany podgląd obrazów i SVG
 - `meshview.py` – obracany widok 3D
 - `autotests/` – testy automatyczne: `app_cases`, `model_cases`, `pcb_cases`
@@ -194,6 +195,7 @@ Czat rysuje `render`: `ChatView.parts()` dzieli rozmowę na starsze wymiany i os
 - `restore_page.py` – lista punktów przywracania
 - `backup_page.py` – strona kopii
 - `testing_page.py` – strona testów
+- `files_page.py` – wybór plików z komputera w oknie programu
 - `preview_page.py` – widok „Podgląd”
 - `queue_page.py` – strona kolejki zadań
 - `voice_page.py` – strona dyktowania

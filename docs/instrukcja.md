@@ -92,6 +92,7 @@ Najważniejsze pola:
 **Usuwanie:** Centrum modeli → Na tym komputerze → kosz → **Usuń**. Plik znika z dysku na stałe.
 
 ## Czat
+- **+** otwiera menu: plik z komputera (**Ctrl+U**), plik z projektu, stworzone pliki, motyw, pluginy i internet.
 - **@** dodaje plik z projektu, **/** pokazuje komendy.
 - **⧉ kopiuj** nad blokiem kodu wkłada kod do schowka.
 - Pliki i obrazy można przeciągnąć albo wkleić (Ctrl+V). Do obrazów model musi mieć wizję.
@@ -239,6 +240,7 @@ Potrzebne jest ComfyUI (domyślnie `~/ComfyUI`, zmiana w **Ustawienia → Narzę
 |---|---|
 | Ctrl+Enter | wyślij |
 | Ctrl+N | nowy czat |
+| Ctrl+U | plik z komputera |
 | Ctrl+F | szukaj w czatach |
 | Ctrl+. | stop |
 | Ctrl+R | odpowiedz jeszcze raz |

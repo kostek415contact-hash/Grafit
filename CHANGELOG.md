@@ -1,5 +1,9 @@
 # Zmiany w Grafit
 
+## 0.23.1
+- Nowe menu pod **+**: plik z komputera (Ctrl+U), plik z projektu, stworzone pliki, motyw, pluginy i internet
+- Wybór plików z komputera jest stroną w oknie programu, bez okienka systemowego
+
 ## 0.23.0
 - Nowy widok **Podgląd** w oknie programu: płytki, schematy, modele 3D i obrazy
 - Własny obracany widok modeli 3D (OBJ, STL; FBX przez Blendera)

@@ -1,5 +1,5 @@
 """The box you type the message in."""
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import QEvent, Qt, pyqtSignal
 from PyQt6.QtWidgets import QPlainTextEdit
 
 
@@ -20,6 +20,13 @@ class InputBox(QPlainTextEdit):
             self.pasted.emit(source.imageData())
         else:
             super().insertFromMimeData(source)
+
+    def event(self, e):
+        if e.type() == QEvent.Type.ShortcutOverride and e.key() == Qt.Key.Key_U \
+                and e.modifiers() == Qt.KeyboardModifier.ControlModifier:
+            e.ignore()                      # Ctrl+U adds a file (window shortcut), it does not delete the line
+            return True
+        return super().event(e)
 
     def keyPressEvent(self, e):
         if self.mentions is not None and not (e.modifiers() & Qt.KeyboardModifier.ControlModifier) \

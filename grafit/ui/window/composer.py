@@ -11,12 +11,13 @@ from ..pictures import PicturePage
 from ...workspace import attach
 from ...extensions import plugins
 from ...llm import server as srv
-from .. import sidepanel
+from .. import plusmenu, sidepanel
+from ..pages.files_page import FilesPage
 from ...workspace.project import ToolError
 from ..hubparts import background
 from ...system import voice
 from ...core.i18n import tr
-from PyQt6.QtCore import QTimer
+from PyQt6.QtCore import QPoint, QTimer
 from .component import Component
 
 
@@ -25,6 +26,7 @@ class Composer(Component):
         super().__init__(app)
         self.voice_download = None   # the speech model being fetched (see voice_page)
         self.file_cache = None       # project files for @ completion
+        self.file_folder = None      # where the last file from the computer came from
         self.recording, self.transcribing = None, False
         self.record_timer = QTimer(self.app, singleShot=True)
         self.record_timer.timeout.connect(self.toggle_dictation)
@@ -42,6 +44,38 @@ class Composer(Component):
     def toggle_tools(self):
         self.app.cfg.data["tools_on"] = self.ui.btn_tools.isChecked()
         self.app.cfg.save()
+    def show_plus_menu(self):
+        menu = plusmenu.build(self.app)
+        menu.aboutToHide.connect(menu.deleteLater)
+        menu.popup(self.ui.btn_add.mapToGlobal(QPoint(0, -menu.sizeHint().height() - 4)))
+
+    def open_files(self):
+        """Pick files from the computer, on a page of this window."""
+        if not self.app.projects.project:
+            self.app.projects.open_project_dialog()
+            return
+        page = FilesPage(self.file_folder or Path.home())
+        page.chosen.connect(self._files_chosen)
+        self.app.pages.show_page(tr("Dodaj plik z komputera"), page)
+
+    def _files_chosen(self, paths: list):
+        self.file_folder = Path(paths[0]).parent         # start here next time
+        self.app.pages.close_page()
+        self.attach_files(paths)
+
+    def put(self, text: str):
+        """Start the message with a command or a request; what you already typed stays after it."""
+        self.ui.input.setPlainText(text + self.ui.input.toPlainText())
+        self.ui.input.moveCursor(self.ui.input.textCursor().MoveOperation.End)
+        self.ui.mentions.hide()
+        self.ui.input.setFocus()
+
+    def pick_theme(self, name: str):
+        old = self.app.cfg.data.get("theme") or {}
+        self.app.cfg.data["theme"] = dict(old, name=name)
+        self.app.cfg.save()
+        self.app.view.apply_theme(self.app.cfg.data["theme"])
+
     def add_file(self):
         if not self.app.projects.project:
             self.app.projects.open_project_dialog()
@@ -186,7 +220,7 @@ class Composer(Component):
                 self.ui.lbl_stats.setText(tr("Sprawdź tekst i wyślij."))
         background(self.app, done, voice.transcribe, path, voice.model(conf.get("model", "")), conf.get("language", "pl"))
     def _shortcuts(self):
-        for keys, slot in (("Ctrl+N", self.app.chats.new_session), ("Ctrl+F", self.app.chats.toggle_chat_search),
+        for keys, slot in (("Ctrl+N", self.app.chats.new_session), ("Ctrl+U", self.open_files), ("Ctrl+F", self.app.chats.toggle_chat_search),
                            ("Ctrl+.", lambda: self.app.switches.busy and self.app.answers.stop_generation()), ("Ctrl+R", self.app.chats.regenerate),
                            ("Ctrl+Shift+A", lambda: self._key_decide(self.app.changes.approve_edit)),
                            ("Ctrl+Shift+R", lambda: self._key_decide(self.app.changes.reject_edit)), ("F1", self.app.pages.open_help)):

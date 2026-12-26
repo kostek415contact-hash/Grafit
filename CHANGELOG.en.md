@@ -1,5 +1,9 @@
 # Grafit changes
 
+## 0.23.1
+- New menu under **+**: a file from the computer (Ctrl+U), a project file, made files, theme, plugins and internet
+- Choosing files from the computer is a page inside the window, no system dialog
+
 ## 0.23.0
 - New **Preview** view inside the window: boards, schematics, 3D models and pictures
 - Own rotatable 3D model view (OBJ, STL; FBX through Blender)

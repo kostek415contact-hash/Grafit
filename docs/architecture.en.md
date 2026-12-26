@@ -155,6 +155,7 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 - `sidepanel.py` – right-hand panel
 - `modelhub.py` – downloaded models as cards
 - `modelcards.py` – model name, card, segmented switch, confirm bar
+- `plusmenu.py` – the menu under “+” next to the message box
 - `zoomview.py` – zoomable preview of pictures and SVG
 - `meshview.py` – the rotatable 3D view
 - `autotests/` – the automatic tests: `app_cases`, `model_cases`, `pcb_cases`
@@ -194,6 +195,7 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 - `restore_page.py` – restore point list
 - `backup_page.py` – backup page
 - `testing_page.py` – test page
+- `files_page.py` – choosing files from the computer inside the window
 - `preview_page.py` – the Preview view
 - `queue_page.py` – the task queue page
 - `voice_page.py` – dictation page
