@@ -9,6 +9,20 @@ from ...modes.pcb import production
 from ...system.autotest import Skip
 
 
+def _why_no_board(t, notes: str) -> str:
+    """What stopped it: no design file, the errors the check still finds, or what the board maker said."""
+    designs = sorted((t.project / pcb.DESIGN_DIR).glob("*.json"))
+    if not designs:
+        return tr("model nie zapisał pliku projektu")
+    try:
+        errors, _, _ = pcb.check(json.loads(designs[-1].read_text(encoding="utf-8")))
+    except (OSError, ValueError, TypeError, AttributeError) as e:
+        errors = [str(e)]
+    if errors:
+        return "%d × %s" % (len(errors), "; ".join(errors[:4])[:600])
+    return " ".join(notes.split())[-400:] or tr("brak szczegółów")
+
+
 def _board(t, ident: str, must_connect=()):
     """Send the prompt, then judge the design file, the board and what could not be routed."""
     if not (pcb.footprint_dirs() and pcb.pcbnew_python()):
@@ -19,7 +33,7 @@ def _board(t, ident: str, must_connect=()):
     boards = sorted((t.project / "pcb").glob("*/*.kicad_pcb"))
     notes = "\n".join(m.get("content", "") for m in t.messages() if m["role"] == "note")
     if not boards:
-        return tr("płytka nie powstała (błędy w projekcie albo brak pliku)")
+        return tr("płytka nie powstała: %s") % _why_no_board(t, notes)
     unrouted = tr("\nTych połączeń nie udało się poprowadzić, dokończ w KiCad (klawisz X): %s")
     if unrouted.split("%s")[0].strip() in notes:
         return tr("nie wszystkie połączenia są poprowadzone")

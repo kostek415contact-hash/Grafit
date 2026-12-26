@@ -154,17 +154,39 @@ def test_decorations_rest_while_the_model_works(env, monkeypatch):
     state = [True]
     monkeypatch.setattr(type(win.switches), "busy", property(lambda _self: state[0]))
     win.view._tick()
-    assert not layer.timer.isActive()
-    win.cfg.data["festive_rest"] = False
+    assert layer.timer.isActive()                        # by default they go on while the model works
+    win.cfg.data["festive_rest"] = True                  # what 0.32.0 saved by itself counts for nothing
     win.view._tick()
     assert layer.timer.isActive()
-    win.cfg.data["festive_rest"] = True
+    win.cfg.data["festive_pause"] = True
+    win.view._tick()
+    assert not layer.timer.isActive()
     state[0] = False
     win.view._tick()
     assert layer.timer.isActive()
     layer.set_choice("off")
     win.view._tick()
     assert not layer.timer.isActive()
+
+
+def test_the_switch_is_in_the_menu_and_named_during_the_first_answers(env, monkeypatch):
+    win, proj, H = env
+    win.show()
+    QApplication.processEvents()
+    win.ui.festive.set_choice("christmas")
+    win.composer.toggle_festive_pause()
+    assert win.cfg.data["festive_pause"] is True
+    win.composer.toggle_festive_pause()
+    assert win.cfg.data["festive_pause"] is False
+    state = [True]
+    monkeypatch.setattr(type(win.switches), "busy", property(lambda _self: state[0]))
+    for n in range(4):
+        state[0] = True
+        win.ui.lbl_stats.setText("x")
+        win.view._festive_hint()
+        assert ("Motyw" in win.ui.lbl_stats.text()) == (n < 3)
+        state[0] = False
+        win.view._tick()
 
 
 def test_a_flake_redraws_only_a_small_piece_around_itself(env):

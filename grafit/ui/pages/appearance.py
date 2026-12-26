@@ -80,7 +80,7 @@ class AppearancePanel(QWidget):
         self.decorations_before = festive.OFF if cfg.data.get("festive") == festive.OFF else festive.AUTO
         self.amount_before = festive.saved_amount(cfg.data)
         self.fps_before = festive.saved_fps(cfg.data)
-        self.rest_before = bool(cfg.data.get("festive_rest", True))
+        self.rest_before = bool(cfg.data.get("festive_pause", False))
         chat = cfg.data.get("chat") or {}
         now = theme.palette(cfg.data.get("theme"))
         f = Form(self)
@@ -178,7 +178,7 @@ class AppearancePanel(QWidget):
         self.cfg.data["festive"] = self.decorations.currentData()
         self.cfg.data["festive_level"] = self.amount.value()
         self.cfg.data["festive_fps"] = self.fps.currentData()
-        self.cfg.data["festive_rest"] = self.rest.isChecked()
+        self.cfg.data["festive_pause"] = self.rest.isChecked()
         self.amount_label.setText("%d%%" % self.amount.value())
         self.amount.setEnabled(self.cfg.data["festive"] != festive.OFF)
         self.fps.setEnabled(self.cfg.data["festive"] != festive.OFF)

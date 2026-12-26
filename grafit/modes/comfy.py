@@ -140,6 +140,19 @@ def random_seed() -> int:
     return random.randrange(1, 2 ** 31)
 
 
+def reason(messages: list, workflow: dict) -> str:
+    """One line from ComfyUI's error report: the step, what went wrong, and the model that was loading."""
+    for message in messages:
+        if isinstance(message, list) and len(message) == 2 and message[0] == "execution_error":
+            data = message[1]
+            said = " ".join(str(data.get("exception_message", "")).split())
+            text = "%s: %s: %s" % (data.get("node_type", "?"), data.get("exception_type", "?"), said[:300])
+            models = [v for node in workflow.values() if isinstance(node, dict)
+                      for k, v in node.get("inputs", {}).items() if k == "ckpt_name"]
+            return text + (" [%s]" % ", ".join(map(str, models)) if models else "")
+    return json.dumps(messages)[-400:]
+
+
 class GenerateWorker(QThread):
     done = pyqtSignal(list, str)             # saved file paths, error
 
@@ -170,7 +183,7 @@ class GenerateWorker(QThread):
                     break
                 self.msleep(700)
             if (entry.get("status") or {}).get("status_str") == "error":
-                raise RuntimeError(tr("błąd w ComfyUI: ") + json.dumps(entry["status"].get("messages", []))[-400:])
+                raise RuntimeError(tr("błąd w ComfyUI: ") + reason(entry["status"].get("messages", []), self.workflow))
             saved = []
             self.target.mkdir(parents=True, exist_ok=True)
             for node in entry.get("outputs", {}).values():

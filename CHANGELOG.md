@@ -1,5 +1,16 @@
 # Zmiany w Grafit
 
+## 0.32.2
+- **Wyniki testów:** pliki z każdego testu są zachowywane (dotąd kasował je następny). Widać je w **Podgląd → Wyniki testów**, a obok powstaje zip do wysłania
+- Poprawione: prośba o mebel lub przedmiot (np. stolik, półkę, krzesełko) włącza tryb Prop 3D
+- **PCB:** złącza szpilkowe opisane słowami są znajdowane w bibliotece KiCad
+- **Testy automatyczne:** raport mówi, dlaczego płytka nie powstała
+- **Obrazy:** błąd ComfyUI pokazuje przyczynę i nazwę modelu
+
+## 0.32.1
+- Poprawione: animacje zamierały, gdy model pracował. Przełącznik **Stój, gdy model pracuje** jest teraz domyślnie wyłączony
+- Ten przełącznik jest też w **+ → Motyw**, a podczas pierwszych trzech odpowiedzi przypomina o nim dolny pasek
+
 ## 0.32.0
 - **Mniejsze zużycie procesora:** dekoracje stoją, gdy model pracuje (można wyłączyć), a śnieg i fajerwerki rysują się oszczędniej
 - **Płynność animacji:** w Ustawieniach (wygląd) do wyboru 30 albo 60 klatek na sekundę, domyślnie 30. 60 jest płynniejsze, ale dekoracje biorą około dwa razy więcej procesora

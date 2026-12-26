@@ -114,6 +114,10 @@ class Composer(Component):
         self.app.cfg.save()
         self.ui.festive.set_choice(choice)
 
+    def toggle_festive_pause(self):
+        self.app.cfg.data["festive_pause"] = not self.app.cfg.data.get("festive_pause", False)
+        self.app.cfg.save()
+
     def add_file(self):
         if not self.app.projects.project:
             self.app.projects.open_project_dialog()

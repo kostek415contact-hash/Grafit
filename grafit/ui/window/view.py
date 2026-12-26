@@ -31,6 +31,7 @@ class View(Component):
         self.rendering = False
         self.rendered = None
         self.view_note = ''
+        self.hinting = False         # this answer's progress line says that animations can be stopped
 
     def start_tray(self):
         self.tray = Tray(self.app)
@@ -81,7 +82,12 @@ class View(Component):
             else:
                 self.ui.lbl_stats.setText(tr("Ta zmiana jest z wcześniejszego uruchomienia; różnicę widać w czacie."))
     def _tick(self):
-        self.ui.festive.hold(self.app.switches.busy and self.app.cfg.data.get("festive_rest", True))
+        self.ui.festive.hold(self.app.switches.busy and self.app.cfg.data.get("festive_pause", False))
+        cfg = self.app.cfg.data
+        if self.hinting and not self.app.switches.busy:
+            self.hinting = False
+            cfg["festive_hint"] = cfg.get("festive_hint", 0) + 1
+            self.app.cfg.save()
         if self.app.answers.worker:
             if self.app.chats.viewing is None:
                 self.render()
@@ -91,9 +97,17 @@ class View(Component):
                                    if self.app.answers._progress_text() else
                                    tr("Generowanie… %d tokenów, %.0f s") % (self.app.answers.chunks, now - self.app.answers.t_start)
                                    + ("  ·  %.1f tok/s" % speed if speed else ""))
+            self._festive_hint()
         if time.monotonic() - self.mem_shown >= 1:          # memory does not move 12 times a second
             self.mem_shown = time.monotonic()
             self.app.models._update_mem()
+    def _festive_hint(self):
+        """During the first few answers with decorations on: say that they can stand still meanwhile."""
+        cfg = self.app.cfg.data
+        if self.ui.festive.enabled and not cfg.get("festive_pause", False) and cfg.get("festive_hint", 0) < 3:
+            self.hinting = True
+            self.ui.lbl_stats.setText(self.ui.lbl_stats.text() + "  ·  " + tr("animacje zatrzymasz w + → Motyw"))
+
     def _update_buttons(self):
         self.app.switches._show_kind()
         self.app.switches._update_viewbar()

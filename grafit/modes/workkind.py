@@ -20,6 +20,15 @@ WEAK = {
 }
 
 
+# more things one asks to have made, diminutives too; only right after the verb, in the singular,
+# so that "zrób rezerwację stolików" stays a task about code
+_OBJECT = (r"stolik|stoliczek|st[óo][łl]|biurko|krzes[łl]o|krzese[łl]ko|taboret|fotel|hoker|[łl]aw(k)?[ęa]|kanap[ęa]|sof[ęa]|"
+           r"[łl][óo][żz]ko|p[óo][łl]k[ęa]|szaf(k)?[ęa]|komod[ęa]|rega[łl]|skrzynk?[ęa]|skrzyneczk[ęa]|pude[łl]ko|becz(u[łl])?k[ęa]|"
+           r"wiadro|kubek|butelk[ęa]|wazon|doniczk[ęa]|lamp(k)?[ęa]|latarni[ęa]|drabin[ęa]|p[łl]ot")
+OBJECTS = (r"(zr[óo]b|stw[óo]rz|wymodeluj)\w* (?:[\w-]+,? ){0,2}(?:%s)\b|"
+           r"\b(make|create|model) (?:[\w-]+ ){0,3}(chair|stool|barrel|crate|bookshelf|wardrobe|bench)\b" % _OBJECT)
+
+
 def detect(text: str, previous: int = CODE) -> int:
     """The kind for this message; a follow-up without any hint stays with the previous one."""
     low = text.lower()
@@ -32,4 +41,4 @@ def detect(text: str, previous: int = CODE) -> int:
     for kind, pattern in WEAK.items():
         if re.search(pattern, low):
             return kind
-    return previous
+    return PROP if re.search(OBJECTS, low) else previous

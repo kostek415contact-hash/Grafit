@@ -1,5 +1,16 @@
 # Grafit changes
 
+## 0.32.2
+- **Test results:** each test's files are kept (the next test used to erase them). See **Preview → Test results**; a zip to send is made next to them
+- Fixed: asking for furniture or an object (a small table, a shelf, a stool) switches to 3D prop mode
+- **PCB:** pin headers described in words are found in the KiCad library
+- **Automatic tests:** the report says why no board was made
+- **Images:** a ComfyUI error shows the cause and the model's name
+
+## 0.32.1
+- Fixed: animations froze while the model was working. **Rest while the model works** is now off by default
+- The switch is also in **+ → Theme**, and the bottom line names it during the first three answers
+
 ## 0.32.0
 - **Less processor use:** decorations rest while the model works (can be switched off), and snow and fireworks are drawn more cheaply
 - **Animation smoothness:** pick 30 or 60 frames a second in Settings (appearance), 30 by default. 60 is smoother, but the decorations take about twice as much processor

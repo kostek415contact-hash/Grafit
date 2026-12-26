@@ -100,7 +100,26 @@ class Library:
             core = re.match(r"(?:cd|hef|hcf|mc1)(4\d{3})", q)
             if core:
                 scored = [(7, 0, e[0], e) for e in self.entries if norm(e[0]) == core.group(1)]
-        return [e for *_, e in sorted(scored, key=lambda s: s[:3])[:limit]]
+        if not scored and (name := _connector(query)):       # "PinHeader_1x20" is the symbol "Conn_01x20"
+            scored = [(8, 0, e[0], e) for e in self.entries if norm(e[0]).startswith(norm(name))]
+        return [e for *_, e in sorted(scored, key=lambda s: (s[0], len(s[2]), s[2]))[:limit]] if scored and \
+            scored[0][0] == 8 else [e for *_, e in sorted(scored, key=lambda s: s[:3])[:limit]]
+
+
+def _connector(query: str) -> str:
+    """The library's name for a plain header or socket described in words, else ""."""
+    low = query.lower().replace("_", " ")
+    if not re.search(r"header|socket|listwa|goldpin|connector|z[łl][ąa]cze|^conn\b", low):
+        return ""
+    if "isp" in low.split():
+        return "AVR-ISP-6"
+    if found := re.search(r"\b0?([12])\s*x\s*0?(\d{1,2})\b", low):
+        rows, pins = found.group(1), int(found.group(2))
+    elif found := re.search(r"\b(\d{1,2})\s*[- ]?pin|pin\D{0,12}?\b(\d{1,2})\b", low):
+        rows, pins = "1", int(found.group(1) or found.group(2))
+    else:
+        return ""
+    return "Conn_0%sx%02d" % (rows, pins) if pins else ""
 
 
 def library(dirs: list | None = None) -> Library:

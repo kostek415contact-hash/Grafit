@@ -307,7 +307,7 @@ def a_picture_from_comfy(t):
                                 "height": 512, "size": "512×512", "steps": 12, "cfg": 7.0, "seed": 7, "workflow": ""})
     yield lambda: win.imaging.image_job is None
     if not win.imaging.last_image:
-        return win.imaging.image_status[:200]
+        return win.imaging.image_status[:600]
     yield lambda: win.server.state in (srv.READY, srv.STOPPED, srv.ERROR)
     return ""
 

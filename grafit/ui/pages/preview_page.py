@@ -5,10 +5,11 @@ from PyQt6.QtWidgets import (QDialog, QHBoxLayout, QLineEdit, QListWidget, QList
                              QVBoxLayout)
 
 from ...core.i18n import tr
-from ...modes import catalog, props
+from ...modes import catalog, props, results
 from ...modes.pcb import design as pcb
 from ...modes.pcb import production
-from ...workspace.project import ToolError
+from ...system import autotest
+from ...workspace.project import Project, ToolError
 from ..hubparts import background, button, label
 from ..meshview import MeshView
 from ..zoomview import ZoomView
@@ -23,6 +24,7 @@ class PreviewPage(QDialog):
         super().__init__(win)
         self.win, self.all, self.shown, self.kind = win, [], [], None
         self.converter = None
+        self.tested = None              # the folder of test results, while it is being looked at
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
         row = QHBoxLayout()
@@ -32,6 +34,11 @@ class PreviewPage(QDialog):
             b.setCheckable(True)
             row.addWidget(b)
             self.chips.append(b)
+        self.btn_tests = button(tr("Wyniki testów"), lambda on=False: self.show_tests(on), "view",
+                                tr("Płytki, modele i obrazy z ostatnich testów automatycznych"))
+        self.btn_tests.setCheckable(True)
+        self.btn_tests.setVisible(results.latest(autotest.folder()) is not None)
+        row.addWidget(self.btn_tests)
         row.addStretch(1)
         row.addWidget(button(tr("Odśwież"), lambda _=False: self.refresh(), "chip"))
         v.addLayout(row)
@@ -75,8 +82,9 @@ class PreviewPage(QDialog):
         self.wish = QLineEdit(placeholderText=tr("Napisz, co poprawić…"))
         self.wish.returnPressed.connect(self.to_chat)
         ask.addWidget(self.wish, 1)
-        ask.addWidget(button(tr("Do czatu"), lambda _=False: self.to_chat(), "primary",
-                             tr("Wstawia polecenie z tym plikiem do pola czatu; wysyłasz sam")))
+        self.btn_ask = button(tr("Do czatu"), lambda _=False: self.to_chat(), "primary",
+                              tr("Wstawia polecenie z tym plikiem do pola czatu; wysyłasz sam"))
+        ask.addWidget(self.btn_ask)
         right.addLayout(ask)
         middle.addLayout(right, 1)
         v.addLayout(middle, 1)
@@ -84,7 +92,19 @@ class PreviewPage(QDialog):
 
     @property
     def project(self):
-        return self.win.projects.project
+        return self.tested or self.win.projects.project
+
+    def show_tests(self, on: bool):
+        run = results.latest(autotest.folder()) if on else None
+        try:
+            self.tested = Project(run) if run else None
+        except (OSError, ValueError) as e:
+            self.status.setText(str(e))
+        self.btn_tests.setChecked(self.tested is not None)
+        for w in (self.wish, self.btn_ask):          # these files are not in the open project's chat
+            w.setVisible(self.tested is None)
+        self.list.setCurrentRow(-1)
+        self.refresh()
 
     def current(self):
         row = self.list.currentRow()
@@ -108,6 +128,8 @@ class PreviewPage(QDialog):
         for item in self.shown:
             what = {catalog.BOARD: tr("płytka"), catalog.SCHEMATIC: tr("schemat")}.get(item.kind)
             name = "%s – %s" % (item.name, what) if what else item.name     # both carry the board's name
+            if item.group:
+                name = "%s · %s" % (item.group, name)
             it = QListWidgetItem("%s  %s" % (ICONS[item.kind], name))
             it.setToolTip(str(item.file.relative_to(self.project.root)))
             self.list.addItem(it)
@@ -125,7 +147,7 @@ class PreviewPage(QDialog):
         if item and not three:
             picture = item.file
             if item.kind == catalog.MODEL:                        # no mesh yet: the rendered picture
-                picture = self.project.root / ".grafit" / "previews" / (item.name + ".png")
+                picture = self.project.root / item.group / ".grafit" / "previews" / (item.name + ".png")
         self.flat.show_file(picture if picture and picture.is_file() else None)
         self.btn_wire.setVisible(three)
         self.btn_3d.setVisible(bool(item and item.kind == catalog.MODEL and not three
@@ -181,7 +203,7 @@ class PreviewPage(QDialog):
         if not blender:
             self.status.setText(tr("Nie znaleziono Blendera: Ustawienia → Narzędzia."))
             return
-        obj = self.project.root / ".grafit" / "previews" / (item.name + ".obj")
+        obj = self.project.root / item.group / ".grafit" / "previews" / (item.name + ".obj")
         try:
             self.project.ensure_kod()
             self.project.resolve(str(obj))
@@ -207,7 +229,7 @@ class PreviewPage(QDialog):
         item = self.current()
         if not item or not item.board or not item.board.is_file():
             return
-        obj = self.project.root / ".grafit" / "previews" / (item.board.stem + "-3d.obj")
+        obj = self.project.root / item.group / ".grafit" / "previews" / (item.board.stem + "-3d.obj")
         try:
             self.project.ensure_kod()
             obj.parent.mkdir(parents=True, exist_ok=True)

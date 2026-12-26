@@ -224,6 +224,8 @@ Nearly the whole list in `docs/testy.md` runs by itself. Left for you: dictation
 
 They work in a separate folder, `~/Grafit-test-auto`, made anew each time. Changes are applied automatically and some tests run code the model wrote. The stop button ends everything.
 
+Files made by the automatic tests with a model stay in `Grafit-test-auto-wyniki` in your home folder: see them in **Preview → Test results**; the zip next to them can be sent to someone.
+
 ## Images
 - **Create:** describe the picture in English and click **Generate**. The language model is put to sleep meanwhile.
 - **Models:** a separate hub for image models. **Use** selects one and sets size, steps and CFG.
@@ -267,7 +269,7 @@ ComfyUI is required (`~/ComfyUI` by default, change in **Settings → Tools**).
 
 **Dictation:** `sudo dnf install python3-pywhispercpp pipewire-utils`, then **Settings → Dictation → download the speech model** (about 500 MB). Recordings stay on your computer and are deleted after transcription.
 
-**Holiday decorations** in "Automatic" mode appear by themselves on holidays of the Polish calendar, from New Year, Easter and Mother's Day to Halloween, All Saints and Christmas (1 December – 5 January). They are drawn behind the text; the **Amount of particles** slider sets how many there are (5–300%, 25% at first), and **Animation smoothness** is 30 or 60 frames a second (30 at first; 60 takes about twice as much processor). They rest while the model works (**Rest while the model works** turns that off). **Settings → Appearance** offers Automatic or Off; a quick switch is in **+ → Theme**. They stop when the window is minimized or you work in another program, and clicks go through them.
+**Holiday decorations** in "Automatic" mode appear by themselves on holidays of the Polish calendar, from New Year, Easter and Mother's Day to Halloween, All Saints and Christmas (1 December – 5 January). They are drawn behind the text; the **Amount of particles** slider sets how many there are (5–300%, 25% at first), and **Animation smoothness** is 30 or 60 frames a second (30 at first; 60 takes about twice as much processor). **Rest while the model works** (off at first) stops them during an answer. **Settings → Appearance** offers Automatic or Off; a quick switch is in **+ → Theme**. They stop when the window is minimized or you work in another program, and clicks go through them.
 
 ## Shortcuts, data, backup
 | Keys | Action |

@@ -1,9 +1,12 @@
 """Running the automatic tests (ui/autotests/) one after another, then the report."""
 import inspect
+import shutil
 import time
+from pathlib import Path
 
 from ...core.i18n import tr
 from ...llm import server as srv
+from ...modes import results
 from ...system import autotest, testplan
 from .. import autotests
 from . import driver
@@ -20,6 +23,7 @@ class AutoTest(Component):
         self.current = None
         self.saved = {}
         self.root = None
+        self.project, self.run = None, None      # the current test's folder; where this run's files are kept
         self.internet = False
         self.started = 0.0
         self.no_model = ""           # why model tests cannot run any more
@@ -71,6 +75,7 @@ class AutoTest(Component):
         if group == "pcb":
             self.queue.insert(0, next(c for c in autotests.load() if c.ident == "T03"))
         self.results = []
+        self.run = results.new_run(Path(root or autotest.folder()))
         self._next()
 
     def _next(self):
@@ -87,6 +92,7 @@ class AutoTest(Component):
             self._note(autotest.BAD, str(e))
             return
         self.started = time.monotonic()
+        self.project = project
         self.app.driver.begin(self._script(case, project), self._ended, self.limit or case.limit)
 
     def _script(self, case, project):
@@ -131,9 +137,29 @@ class AutoTest(Component):
                 and not any(m["role"] == "assistant" and (m.get("content") or m.get("tool_calls")) for m in messages):
             if self.app.server.state != srv.READY and not self.app.switches.use_remote:
                 self.no_model = tr("serwer modelu przestał działać")
+        if case.group != autotests.APP:
+            self._keep(case.ident)
         self.results.append(autotest.Result(case.ident, self.titles.get(case.ident, ""), state, note, numbers))
         self._mark(case.ident, state, note)
         self._next()
+
+    def _keep(self, ident: str):
+        """Before the next test wipes the folder."""
+        try:
+            results.keep(Path(self.project), self.run, ident)
+        except (OSError, shutil.Error) as e:
+            self.ui.lbl_stats.setText(tr("Nie zachowano plików testu: %s") % e)
+
+    def _kept(self) -> str:
+        """The lines under the report: where the files are."""
+        if not (self.run and self.run.is_dir()):
+            return ""
+        try:
+            packed = results.pack(self.run)
+        except OSError as e:
+            return "\n\n" + tr("Pliki testów: `%s` (nie spakowano: %s)") % (self.run, e)
+        return "\n\n" + tr("**Pliki testów:** **Podgląd** → **Wyniki testów**\nDo wysłania (projekty, płytki, "
+                           "obrazki): `%s`") % packed
 
     def _mark(self, ident: str, state: str, note: str):
         """Show the outcome on the testing page, without overwriting what you marked yourself."""
@@ -157,6 +183,6 @@ class AutoTest(Component):
         self.app.pages.close_page()
         self.app.driver.restore(self.saved)
         self.app.chats.new_session()
-        self.app.offers._add_note(text + "\n" + where)
+        self.app.offers._add_note(text + "\n" + where + self._kept())
         self.ui.lbl_stats.setText(where)
         self.app.offers._notify(tr("Testy automatyczne skończone."))

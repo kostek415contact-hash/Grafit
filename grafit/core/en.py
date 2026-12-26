@@ -2887,4 +2887,12 @@ EN = {
     '%d klatek na sekundę': '%d frames a second',
     'Stój, gdy model pracuje': 'Rest while the model works',
     'Dekoracje zatrzymują się na czas odpowiedzi, a procesor zostaje dla modelu.': 'Decorations stop during an answer, leaving the processor to the model.',
+    'animacje zatrzymasz w + → Motyw': 'stop animations in + → Theme',
+    'model nie zapisał pliku projektu': 'the model did not save a design file',
+    'brak szczegółów': 'no details',
+    'płytka nie powstała: %s': 'no board was made: %s',
+    'Płytki, modele i obrazy z ostatnich testów automatycznych': 'Boards, models and pictures from the last automatic tests',
+    '**Pliki testów:** **Podgląd** → **Wyniki testów**\nDo wysłania (projekty, płytki, obrazki): `%s`': '**Test files:** **Preview** → **Test results**\nTo send (designs, boards, pictures): `%s`',
+    'Nie zachowano plików testu: %s': "The test's files were not kept: %s",
+    'Pliki testów: `%s` (nie spakowano: %s)': 'Test files: `%s` (not packed: %s)',
 }

@@ -35,6 +35,7 @@ class Item:
     mesh: Path | None = None         # OBJ/STL the 3D view can show
     board: Path | None = None        # the .kicad_pcb behind a board or schematic picture
     source: Path | None = None       # the text file the model wrote; a change starts there
+    group: str = ""                  # the test that made it, in a folder of test results
 
 
 def _existing(path: Path) -> Path | None:
@@ -46,6 +47,11 @@ def items(root) -> list:
     root = Path(root)
     previews = root / ".grafit" / "previews"
     found, models = [], {}
+    if (root / ".grafit-results").is_file():
+        for test in sorted(p for p in root.iterdir() if p.is_dir() and not p.is_symlink() and p.name != ".grafit"):
+            for item in items(test):
+                item.group = test.name
+                found.append(item)
     files = outputs(root)
     for p in files:
         if p.suffix.lower() in MODELS:
