@@ -204,6 +204,10 @@ class Chats(Component):
         if self.app.driver.running and not self.app.driver.sending:
             self.ui.lbl_stats.setText(tr("Trwają testy albo kolejka zadań. Najpierw je zatrzymaj (■)."))
             return
+        if self.app.agent.question and self.viewing is None:      # typed instead of clicked
+            self.ui.input.clear()
+            self.app.agent.reply("The user answered: " + text, text)
+            return
         if self.app.switches.busy:
             if self.viewing is not None:
                 self.ui.lbl_stats.setText(tr("Model pracuje w innym czacie. Poczekaj, aż skończy, albo go zatrzymaj."))

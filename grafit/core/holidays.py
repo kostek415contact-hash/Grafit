@@ -26,6 +26,30 @@ def _h(key, name, greeting, shapes, colours, **more):
 ALL = {h.key: h for h in (
     _h("new_year", tr("Sylwester i Nowy Rok"), tr("Szczęśliwego Nowego Roku!"), "spark",
        "#f2b632 #e0313f #3fb56b #3f8fe0 #d96fd0 #f4f4f4", motion="burst", garland="lights"),
+    _h("grandparents", tr("Dzień Babci i Dzień Dziadka"), tr("Zadzwoń dziś do Babci i Dziadka."), "heart flower",
+       "#ff6f91 #f2b632 #d96fd0", motion="rise"),
+    _h("pizza", tr("Dzień Pizzy"), tr("Międzynarodowy Dzień Pizzy. Smacznego!"), "pizza", "#f2c14e #e9a93f"),
+    _h("cat", tr("Dzień Kota"), tr("Dzień Kota. Miau!"), "paw", "#c9b29a #9aa4b0 #e8892b", motion="rise"),
+    _h("ostatki", tr("Ostatki"), tr("Ostatki: ostatni dzień karnawału."), "confetti balloon",
+       "#e0313f #f2b632 #3fb56b #3f8fe0 #d96fd0"),
+    _h("ash", tr("Środa Popielcowa"), tr("Środa Popielcowa."), "flake", "#8d8d8d", garland="none"),
+    _h("mother_in_law", tr("Dzień Teściowej"), tr("Dzień Teściowej. Powodzenia!"), "flower", "#ff6f91 #c9a0f0"),
+    _h("men", tr("Dzień Mężczyzn"), tr("Wszystkiego najlepszego z okazji Dnia Mężczyzn!"), "star", "#3f8fe0 #9aa4b0 #f2b632"),
+    _h("pi", tr("Dzień liczby π"), tr("Dzień π: 3,14159…"), "pi", "#7fc4f0 #8fd17a #c9a0f0"),
+    _h("chocolate", tr("Dzień Czekolady"), tr("Dzień Czekolady. Należy Ci się kostka."), "block", "#8a5a3b #a9713f #6b4226"),
+    _h("palm", tr("Niedziela Palmowa"), tr("Niedziela Palmowa."), "leaf petal", "#5fae5a #8fd17a #f6e27a"),
+    _h("earth", tr("Dzień Ziemi"), tr("Dzień Ziemi: wyłącz, czego nie używasz."), "leaf drop", "#5fae5a #8fd17a #4f97d8"),
+    _h("flag_day", tr("Dzień Flagi"), tr("Dzień Flagi Rzeczypospolitej."), "confetti", " ".join(FLAG)),
+    _h("firefighters", tr("Dzień Strażaka"), tr("Dzień Strażaka: szacunek dla strażaków."), "drop spark",
+       "#e0313f #f2b632 #4f97d8"),
+    _h("electrician", tr("Dzień Elektryka"), tr("Międzynarodowy Dzień Elektryka. Bez napięcia przy robocie!"), "bolt",
+       "#f6d32d #ffe66d #7fc4f0"),
+    _h("power", tr("Dzień Energetyka"), tr("Dzień Energetyka. Spokojnej sieci!"), "bolt", "#f6d32d #3fb56b"),
+    _h("coffee", tr("Dzień Kawy"), tr("Dzień Kawy. Zrób sobie przerwę."), "cup", "#d9b38c #f4f4f4 #a9713f", motion="rise"),
+    _h("teacher", tr("Dzień Nauczyciela"), tr("Dzień Nauczyciela."), "apple star", "#e0313f #f2b632 #8fd17a"),
+    _h("dogs", tr("Dzień Kundelka"), tr("Dzień Kundelka. Hau!"), "paw", "#c98a45 #e9dcc3 #8a6b52", motion="rise"),
+    _h("rail", tr("Dzień Kolejarza"), tr("Dzień Kolejarza. Szerokiej drogi!"), "spark block", "#9aa4b0 #e0313f #f2b632"),
+    _h("miners", tr("Barbórka"), tr("Barbórka. Szczęść Boże górnikom!"), "star spark", "#f2b632 #f4f4f4 #9aa4b0"),
     _h("three_kings", tr("Trzech Króli"), tr("Dziś Trzech Króli."), "star crown", "#f2c744 #e9d27a", garland="none"),
     _h("fat_thursday", tr("Tłusty czwartek"), tr("Tłusty czwartek: ile pączków?"), "donut", "#c98a45 #d99a55"),
     _h("valentines", tr("Walentynki"), tr("Miłych Walentynek!"), "heart", "#e0313f #ff6f91 #d96fd0", motion="rise"),
@@ -75,13 +99,16 @@ def easter(year: int) -> datetime.date:
     return datetime.date(year, month, (h + l - 7 * m + 33 * month + 19) % 32)
 
 
-FIXED = {(1, 6): "three_kings", (2, 14): "valentines", (3, 8): "women", (3, 21): "spring", (4, 1): "april",
-         (5, 1): "may", (5, 2): "may", (5, 3): "may", (5, 26): "mother", (6, 1): "child", (6, 23): "father",
+FIXED = {(1, 6): "three_kings", (2, 14): "valentines", (3, 8): "women", (1, 21): "grandparents", (1, 22): "grandparents", (2, 9): "pizza", (2, 17): "cat",
+         (3, 5): "mother_in_law", (3, 10): "men", (3, 14): "pi", (4, 12): "chocolate", (4, 22): "earth", (5, 4): "firefighters",
+         (6, 10): "electrician", (8, 14): "power", (10, 1): "coffee", (10, 14): "teacher", (10, 25): "dogs",
+         (11, 25): "rail", (12, 4): "miners", (3, 21): "spring", (4, 1): "april",
+         (5, 1): "may", (5, 2): "flag_day", (5, 3): "may", (5, 26): "mother", (6, 1): "child", (6, 23): "father",
          (8, 15): "assumption", (9, 30): "boys", (10, 31): "halloween", (11, 1): "all_saints",
          (11, 2): "all_saints", (11, 11): "independence", (11, 29): "andrew", (12, 6): "nicholas",
          (12, 31): "new_year", (1, 1): "new_year"}
 # days counted from Easter Sunday
-MOVABLE = {-52: "fat_thursday", 1: "dyngus", 49: "pentecost", 60: "corpus", **{d: "easter" for d in range(-3, 1)}}
+MOVABLE = {-52: "fat_thursday", -47: "ostatki", -46: "ash", -7: "palm", 1: "dyngus", 49: "pentecost", 60: "corpus", **{d: "easter" for d in range(-3, 1)}}
 
 
 def on(day: datetime.date) -> Holiday | None:

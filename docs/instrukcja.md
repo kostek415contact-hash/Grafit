@@ -64,6 +64,8 @@ Gdy Grafit nie znajdzie `llama-server`: **Ustawienia → Ogólne → Wykryj auto
 Przy 8 GB VRAM zacznij od kontekstu 16 tys.
 
 ## Okno programu
+
+Otwarte może być tylko jedno okno Grafit: ponowne uruchomienie pokazuje już działający program. W pasku bocznym rzadziej używane miejsca (Pluginy, Obrazy, Kolejka, Terminal, Monitor, Pobieranie) są pod **Więcej**.
 - **Z lewej:** nowy czat, Centrum modeli, Pluginy, Obrazy, Git, Terminal, Monitor, Pobieranie, projekty i ostatnie czaty.
 - **Na górze:** stan modelu, zużycie VRAM i RAM.
 - **Pole czatu:** `+` dodaje plik lub obraz, mikrofon nagrywa, strzałka wysyła.
@@ -114,6 +116,14 @@ Najważniejsze pola:
 - **Długie myślenie:** po przekroczeniu limitu (domyślnie 6000 tokenów na krok) Grafit pyta jeszcze raz bez myślenia.
 - **Długi czat:** starsza część jest zastępowana dla modelu streszczeniem (automatycznie lub przyciskiem „Streść”). Na ekranie i na dysku zostaje całość.
 - Ołówek nad listą czatów (lub dwuklik) zmienia nazwę, lupa szuka w treści. **Zapisz czat** tworzy plik `.md` w Dokumentach.
+
+**Pytania od modelu.** Gdy coś jest niejasne, model może zadać pytanie z 2–4 odpowiedziami do kliknięcia. Możesz też wpisać własną odpowiedź i nacisnąć Enter. „Zdecyduj sam” oddaje wybór modelowi.
+
+**PDF.** Noty katalogowe i instrukcje w PDF dodasz tak jak inne pliki (`@nota.pdf` albo **+**); model czyta ich tekst stronami. Potrzebny jest `poppler-utils`. Skan bez tekstu dołącz jako zrzut ekranu.
+
+## Edytor plików
+
+**Pliki** w pasku bocznym: lista plików projektu z wyszukiwaniem i edytor w tym samym oknie. **Ctrl+S** zapisuje, poprzednia wersja trafia do `.grafit/backups/editor/`. Niezapisany tekst nie ginie po zamknięciu strony (plik ma kropkę ●). Jeśli plik w międzyczasie zmienił się na dysku, program zapyta przed nadpisaniem. Pliki chronione przed modelem Ty możesz edytować.
 
 ## Zmiany w plikach i ochrona
 - **Zmiany: pytaj** – każda zmiana czeka na Twoją zgodę w panelu z prawej.
@@ -258,7 +268,7 @@ Potrzebne jest ComfyUI (domyślnie `~/ComfyUI`, zmiana w **Ustawienia → Narzę
 
 **Dyktowanie:** `sudo dnf install python3-pywhispercpp pipewire-utils`, potem **Ustawienia → Dyktowanie → Pobierz model mowy** (ok. 500 MB). Nagranie nie wychodzi z komputera i jest kasowane po zamianie na tekst.
 
-**Dekoracje świąteczne** w trybie „Automatycznie” pojawiają się same w dni świąt: Sylwester i Nowy Rok, Trzech Króli, tłusty czwartek, walentynki, Dzień Kobiet, pierwszy dzień wiosny, prima aprilis, Wielkanoc, śmigus-dyngus, majówka, Dzień Matki, Dzień Dziecka, Zielone Świątki, Boże Ciało, Dzień Ojca, 15 sierpnia, Dzień Programisty, Dzień Chłopaka, Halloween, Wszystkich Świętych i Zaduszki, 11 listopada, andrzejki, mikołajki i Boże Narodzenie (1 grudnia – 5 stycznia). W **Ustawienia → Wygląd** możesz obejrzeć każde święto albo wyłączyć dekoracje; szybki wyłącznik jest w **+ → Motyw**. Animacje stają, gdy okno jest zminimalizowane albo pracujesz w innym programie, i nie przeszkadzają w klikaniu.
+**Dekoracje świąteczne** w trybie „Automatycznie” pojawiają się same w dni świąt: Sylwester i Nowy Rok, Trzech Króli, tłusty czwartek, walentynki, Dzień Kobiet, pierwszy dzień wiosny, prima aprilis, Dni Babci i Dziadka, pizzy, kota, mężczyzn, liczby π, czekolady, Ziemi, flagi, strażaka, elektryka, energetyka, kawy, nauczyciela, kundelka, kolejarza, Barbórka, ostatki, Popielec, Niedziela Palmowa, Wielkanoc, śmigus-dyngus, majówka, Dzień Matki, Dzień Dziecka, Zielone Świątki, Boże Ciało, Dzień Ojca, 15 sierpnia, Dzień Programisty, Dzień Chłopaka, Halloween, Wszystkich Świętych i Zaduszki, 11 listopada, andrzejki, mikołajki i Boże Narodzenie (1 grudnia – 5 stycznia). W **Ustawienia → Wygląd** możesz obejrzeć każde święto albo wyłączyć dekoracje; szybki wyłącznik jest w **+ → Motyw**. Animacje stają, gdy okno jest zminimalizowane albo pracujesz w innym programie, i nie przeszkadzają w klikaniu.
 
 ## Skróty, dane, kopia zapasowa
 | Klawisze | Działanie |

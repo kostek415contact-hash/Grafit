@@ -79,6 +79,8 @@ Czat rysuje `render`: `ChatView.parts()` dzieli rozmowę na starsze wymiany i os
 - `docs.py` – dokumenty projektu
 - `tasks.py` – zadania z `ROADMAP.md`
 - `attach.py` – `@plik`
+- `pdftext.py` – tekst z plików PDF
+- `editfile.py` – odczyt i zapis w edytorze plików
 - `runner.py` – testy i build
 - `gitrepo.py` – polecenia Git
 - `unitycheck.py` – błędy kompilacji Unity
@@ -129,6 +131,7 @@ Czat rysuje `render`: `ChatView.parts()` dzieli rozmowę na starsze wymiany i os
 ### `agent/` – pętla agenta (bez widżetów)
 - `loop.py` – pętla narzędzi, ochrona przed zapętleniem, tryb planu
 - `builtin.py` – narzędzia z gotową odpowiedzią
+- `ask.py` – pytanie modelu do użytkownika
 - `policy.py` – co wymaga Twojej zgody
 - `request.py` – instrukcja systemowa i lista narzędzi
 - `prompts.py` – limity i teksty dla modelu
@@ -140,6 +143,7 @@ Czat rysuje `render`: `ChatView.parts()` dzieli rozmowę na starsze wymiany i os
 - `health.py` – czego brakuje w systemie
 - `report.py` – raport błędu
 - `updater.py` – aktualizacje z GitHuba
+- `single.py` – tylko jedno okno programu
 - `backup.py` – kopia ustawień i czatów
 - `remove.py` – usuwanie modelu
 - `voice.py` – nagrywanie i zamiana na tekst
@@ -207,6 +211,7 @@ Czat rysuje `render`: `ChatView.parts()` dzieli rozmowę na starsze wymiany i os
 - `preview_page.py` – widok „Podgląd”
 - `queue_page.py` – strona kolejki zadań
 - `compare_page.py` – strona porównania modeli
+- `editor_page.py` – edytor plików
 - `voice_page.py` – strona dyktowania
 - `update_panel.py` – aktualizacje w ustawieniach
 

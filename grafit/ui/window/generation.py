@@ -340,6 +340,8 @@ class Answers(Component):
         self.app.agent.loop.queue.clear()
         if self.app.agent.awaiting:
             self.app.changes._decide(False, "Interrupted by the user.", tr("przerwano"))
+        if self.app.agent.question:
+            self.app.agent.reply("Cancelled by the user.", tr("anulowano"), go_on=False)
         if self.app.outside.web_call:
             self.app.outside._web_finish("Error: cancelled by the user.", tr("anulowano"))
         if self.worker:

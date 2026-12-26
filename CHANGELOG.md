@@ -1,5 +1,13 @@
 # Zmiany w Grafit
 
+## 0.27.0
+- Model może **zadać pytanie** z odpowiedziami do kliknięcia
+- **PDF** (noty katalogowe) w czacie i w odczycie plików
+- **Edytor plików** w oknie programu (**Pliki** w pasku bocznym), z kopią przed zapisem
+- Krótszy pasek boczny: rzadziej używane pod **Więcej**
+- Można otworzyć tylko **jedno okno** programu
+- Nowe święta, m.in. Dzień Elektryka, Barbórka, Dzień Kota, Dzień Babci i Dziadka
+
 ## 0.26.0
 - **Wszystkie święta:** 24 okazje w roku mają własne animacje i powitanie (m.in. Wielkanoc z zającem, fajerwerki w sylwestra, Halloween z duchem, znicze 1 listopada). Ruchome święta liczą się same
 - W **Ustawienia → Wygląd → Dekoracje świąteczne** można obejrzeć każde święto od razu

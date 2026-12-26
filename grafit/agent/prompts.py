@@ -9,6 +9,7 @@ TOOLS_PROMPT = (
     "Every edit needs the user's approval. Do not guess file contents. When finished, summarize briefly. "
     "If a tool says a file is BLOCKED, do not work around it; tell the user."
 )
-PLAN_TOOLS = ("kicad_pins", "list_dir", "api_summary", "read_file", "search", "find_code", "read_log", "use_skill")
+PLAN_TOOLS = ("kicad_pins", "list_dir", "api_summary", "read_file", "search", "find_code", "read_log", "use_skill",
+              "ask_user")
 PLAN_PROMPT = ("PLAN MODE. Do not change any file. Read what you need, then answer with a short numbered plan: "
                "which files change and how, and what could go wrong. Then stop and wait.")

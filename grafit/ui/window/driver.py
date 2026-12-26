@@ -83,6 +83,9 @@ class Driver(Component):
             ok = self.approve(app.agent.awaiting[1]) if callable(self.approve) else self.approve
             app.changes._decide(bool(ok), "Refused: nobody is at the computer.", tr("odmówiono"))
             return
+        if app.agent.question:
+            self.ui.ask.buttons[-1].click()                     # "decide yourself"
+            return
         if not self.ui.ask.isHidden() and self.ui.ask.buttons:
             if not (self.on_ask and self.on_ask()):
                 self.ui.ask.buttons[-1].click()         # the last button always means "no"

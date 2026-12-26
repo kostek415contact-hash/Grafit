@@ -13,7 +13,7 @@ class Switches(Component):
     # ---------- helpers
     @property
     def busy(self) -> bool:
-        return bool(self.app.answers.worker or self.app.serving.pending or self.app.agent.loop.queue or self.app.agent.awaiting or self.app.offers.runner.running
+        return bool(self.app.answers.worker or self.app.serving.pending or self.app.agent.loop.queue or self.app.agent.awaiting or self.app.agent.question or self.app.offers.runner.running
                     or self.app.serving.slot_worker or self.app.serving.bench_worker or self.app.answers.summary_worker or self.app.imaging.image_job
                     or self.app.outside.web_call or self.app.plugins.mcp_call or self.app.plugins.ext_job or self.app.plugins.subagent)
     @property

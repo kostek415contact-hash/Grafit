@@ -25,12 +25,14 @@ def test_easter_and_the_days_that_move_with_it():
 
 
 def test_every_holiday_has_its_day_and_ordinary_days_have_none():
-    year = [day(2026, 1, 1) + datetime.timedelta(n) for n in range(365)]
+    # two years: a day that moves with Easter may hide a fixed one in one of them
+    year = [day(2026, 1, 1) + datetime.timedelta(n) for n in range(730)]
     seen = {holidays.on(d).key for d in year if holidays.on(d)}
     assert seen == set(holidays.ALL)
     assert key(2026, 7, 15) is None and key(2026, 1, 7) is None
     assert key(2026, 12, 26) == "christmas" and key(2026, 12, 31) == "new_year" and key(2027, 1, 6) == "three_kings"
     assert key(2026, 9, 13) == "programmer" and key(2028, 9, 12) == "programmer"
+    assert key(2027, 6, 10) == "electrician" and key(2027, 1, 21) == "grandparents" and key(2027, 5, 2) == "flag_day"
 
 
 def test_the_choice():

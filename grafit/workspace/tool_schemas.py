@@ -25,6 +25,8 @@ def describe_call(name: str, args: dict) -> str:
         return tr("lista zadań")
     if name == "run_agent":
         return tr("pomocnik %s") % args.get("name", "")
+    if name == "ask_user":
+        return tr("pytanie do Ciebie")
     if name == "remember":
         return tr("zapisuję w pamięci projektu")
     if name == "kicad_pins":

@@ -41,7 +41,7 @@ class FilesPage(QWidget):
         self.list.itemSelectionChanged.connect(self._update)
         col.addWidget(self.list, 1)
         bottom = QHBoxLayout()
-        note = QLabel(tr("Plik spoza projektu trafia do niego jako kopia. Do 10 plików, każdy do 8 MB."),
+        note = QLabel(tr("Plik spoza projektu trafia do niego jako kopia. Do 10 plików, każdy do 8 MB (PDF do 40 MB)."),
                       objectName="muted")
         bottom.addWidget(note)
         bottom.addStretch(1)

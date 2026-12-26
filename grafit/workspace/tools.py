@@ -8,6 +8,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from . import pdftext
 from . import tasks
 from .apisummary import Summarizer
 from .codeindex import CodeIndex
@@ -144,7 +145,8 @@ class ToolBox:
         p = self.project.resolve(rel)
         if not p.is_file():
             raise ToolError("Not a file: %s" % rel)
-        lines = self._read_text(p).splitlines()
+        text = pdftext.extract(p) if p.suffix.lower() == ".pdf" else self._read_text(p)
+        lines = text.splitlines()
         total = len(lines)
         start = max(1, tool_types._int(a, "start_line", 1))
         end = min(total, tool_types._int(a, "end_line", start + tool_types.DEFAULT_LINES - 1))

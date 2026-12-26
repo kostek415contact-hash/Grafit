@@ -258,6 +258,44 @@ class Layout(Component):
             btn.setIconSize(QSize(18, 18))
         btn.clicked.connect(lambda _=False: slot())
         return btn
+    def _build_more(self):
+        """What is used less often folds away, so the sidebar stays short."""
+        box = QWidget()
+        v = QVBoxLayout(box)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(2)
+        self.btn_more = QPushButton("", objectName="nav")
+        self.btn_more.clicked.connect(lambda _=False: self.show_more(self.more.isHidden()))
+        v.addWidget(self.btn_more)
+        self.more = QWidget()
+        m = QVBoxLayout(self.more)
+        m.setContentsMargins(10, 0, 0, 0)
+        m.setSpacing(2)
+        m.addWidget(self._nav(tr("Pluginy"), "plugin", self.app.pages.open_plugins))
+        m.addWidget(self._nav(tr("Obrazy"), "image", self.app.imaging.open_images))
+        m.addWidget(self._nav(tr("Kolejka zadań"), "queue", self.app.pages.open_queue))
+        m.addWidget(self._nav("Terminal", "terminal", self.app.pages.open_terminal))
+        m.addWidget(self._nav("Monitor", "chart", self.app.pages.open_monitor))
+        self.nav_downloads = self._nav(tr("Pobieranie"), "download", self.app.pages.open_downloads)
+        m.addWidget(self.nav_downloads)
+        v.addWidget(self.more)
+        self.downloading = False
+        self.show_more(bool(self.app.cfg.data.get("nav_more", False)), save=False)
+        return box
+
+    def show_more(self, on: bool, save: bool = True):
+        self.more.setVisible(on)
+        if save:
+            self.app.cfg.data["nav_more"] = on
+            self.app.cfg.save()
+        self.nav_more_label(self.downloading)
+
+    def nav_more_label(self, downloading: bool):
+        self.downloading = downloading
+        arrow = "▾" if not self.more.isHidden() else "▸"
+        note = tr(" · pobieranie") if downloading and self.more.isHidden() else ""
+        self.btn_more.setText("  %s  %s%s" % (arrow, tr("Więcej"), note))
+
     def _build_sidebar(self):
         side = QFrame(objectName="side")
         s = QVBoxLayout(side)
@@ -278,16 +316,11 @@ class Layout(Component):
         self.search.hide()
         s.addWidget(self.search)
         s.addWidget(self._nav(tr("Nowy czat"), "new", self.app.chats.new_session))
-        s.addWidget(self._nav(tr("Centrum modeli"), "model", self.app.models.open_library))
-        s.addWidget(self._nav(tr("Pluginy"), "plugin", self.app.pages.open_plugins))
-        s.addWidget(self._nav(tr("Obrazy"), "image", self.app.imaging.open_images))
+        s.addWidget(self._nav(tr("Pliki"), "file", self.app.pages.open_editor))
         s.addWidget(self._nav(tr("Podgląd"), "eye", self.app.pages.open_preview))
-        s.addWidget(self._nav(tr("Kolejka zadań"), "queue", self.app.pages.open_queue))
         s.addWidget(self._nav("Git", "git", self.app.projects.open_git))
-        s.addWidget(self._nav("Terminal", "terminal", self.app.pages.open_terminal))
-        s.addWidget(self._nav("Monitor", "chart", self.app.pages.open_monitor))
-        self.nav_downloads = self._nav(tr("Pobieranie"), "download", self.app.pages.open_downloads)
-        s.addWidget(self.nav_downloads)
+        s.addWidget(self._nav(tr("Centrum modeli"), "model", self.app.models.open_library))
+        s.addWidget(self._build_more())
         s.addSpacing(14)
         head = QHBoxLayout()
         head.addWidget(QLabel(tr("Projekty"), objectName="muted"))

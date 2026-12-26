@@ -12,6 +12,7 @@ Requires:   python3-pyqt6
 Recommends: python3-pyqt6-webengine
 Recommends: bubblewrap
 Recommends: git
+Recommends: poppler-utils
 Recommends: libsecret
 Recommends: python3-pywhispercpp
 Obsoletes:  kod-lokalny < 1.0

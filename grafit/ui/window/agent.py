@@ -4,7 +4,7 @@
 from ...extensions import web
 from ...workspace.tool_types import PendingEdit
 from ...core.i18n import tr
-from ...agent import builtin
+from ...agent import ask, builtin
 from ...agent.prompts import MAX_STEPS
 from ...agent.loop import ToolLoop
 from .component import Component
@@ -14,6 +14,7 @@ class Agent(Component):
     def __init__(self, app):
         super().__init__(app)
         self.awaiting = None         # (call, PendingEdit) waiting for the user's decision
+        self.question = None         # the call that asks the user something
         self.loop = ToolLoop(self)
 
     @property
@@ -23,7 +24,7 @@ class Agent(Component):
     # ---------- what the tool loop (agent/loop.py) asks its host
     @property
     def waiting(self) -> bool:
-        return bool(self.awaiting)
+        return bool(self.awaiting or self.question)
     def answer(self, call, text, status):
         self.app.answers._tool_result(call, text, status)
     def halt(self, message):
@@ -34,6 +35,8 @@ class Agent(Component):
         """Carry out one call the loop let through. True when the loop has to wait for the outcome."""
         if call["id"] not in self.loop.passed and self.app.plugins._pre_hooks(call, name, args):
             return True
+        if name == "ask_user":
+            return self._ask(call, args)
         if name == "run_agent" and self.app.projects.project:
             return self.app.plugins._agent_start(call, args)
         if name.startswith("mcp__"):
@@ -58,6 +61,33 @@ class Agent(Component):
             self.app.changes._update_edit_buttons()
             self.app.view.render()
         return True
+    def _ask(self, call, args) -> bool:
+        found = ask.parse(args)
+        if not found:
+            self.answer(call, "Error: give a question and 2 to 4 options.", tr("błąd argumentów"))
+            return False
+        question, options = found
+        self.question = call
+        buttons = [(text, lambda _, t=text: self.reply("The user chose: " + t, t)) for text in options]
+        # the last button is what happens when nobody is at the computer
+        buttons.append((tr("Zdecyduj sam"), lambda _: self.reply("The user leaves the choice to you.",
+                                                                  tr("Zdecyduj sam"))))
+        self.ui.ask.ask(tr("Model pyta: %s\nMożesz też wpisać własną odpowiedź i nacisnąć Enter.") % question, buttons)
+        self.app.offers._notify(tr("Model ma pytanie."))
+        self.app.view.render()
+        self.app.view._update_buttons()
+        return True
+    def reply(self, text: str, shown: str, go_on: bool = True):
+        """The answer to the model's question."""
+        call, self.question = self.question, None
+        if call is None:
+            return
+        self.ui.ask.close_bar()
+        self.answer(call, text, shown[:60])
+        self.app.chats._save_now()
+        if go_on:
+            self._next_tool()
+        self.app.view._update_buttons()
     def _next_tool(self):
         self.loop.advance()
     def _finish_tools(self):

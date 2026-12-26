@@ -1,5 +1,13 @@
 # Grafit changes
 
+## 0.27.0
+- The model can **ask a question** with answers to click
+- **PDF** files (datasheets) in the chat and in file reading
+- **File editor** inside the window (**Files** in the sidebar), with a copy before saving
+- Shorter sidebar: less used places under **More**
+- Only **one window** of the program can be open
+- New holidays, among them Electrician's Day, St Barbara's Day, Cat Day and Grandparents' Days
+
 ## 0.26.0
 - **Every holiday:** 24 occasions of the year have their own animation and greeting (Easter with a bunny, New Year fireworks, Halloween with a ghost, grave candles on 1 November and more). Movable feasts are computed
 - **Settings → Appearance → Christmas decorations** can preview any holiday at once

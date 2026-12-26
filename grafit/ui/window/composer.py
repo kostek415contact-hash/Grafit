@@ -8,6 +8,7 @@ from PyQt6.QtGui import QKeySequence, QShortcut
 
 from .. import pictures
 from ..pictures import PicturePage
+from ...workspace import pdftext
 from ...workspace import attach
 from ...extensions import plugins
 from ...llm import server as srv
@@ -151,8 +152,9 @@ class Composer(Component):
                 if real.is_relative_to(self.app.projects.project.root):
                     target = real                     # already in the project
                 else:                                 # you dropped it, so a copy goes in
-                    if source.stat().st_size > attach.MAX_IMAGE:
-                        raise OSError(tr("plik większy niż 8 MB"))
+                    limit = pdftext.MAX_SIZE if source.suffix.lower() == ".pdf" else attach.MAX_IMAGE
+                    if source.stat().st_size > limit:
+                        raise OSError(tr("plik większy niż %d MB") % (limit // 1_000_000))
                     target = self._attach_dir() / re.sub(r'[^\w ._-]', "_", source.name)
                     shutil.copyfile(source, target)
                 if target.suffix.lower() in attach.IMAGE_TYPES:

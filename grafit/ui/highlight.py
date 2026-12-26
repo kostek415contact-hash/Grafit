@@ -29,23 +29,32 @@ def lang_of(path: str) -> str:
     return path.rsplit(".", 1)[-1].lower() if "." in path else ""
 
 
+def pattern_for(lang: str):
+    lang = lang.strip().lower()
+    return _PATTERNS["hash"] if lang in _HASH else _PATTERNS["c"] if lang in _C_LIKE else None
+
+
+def spans(pattern, code: str):
+    """(start, length, kind) of everything that gets a colour."""
+    for m in pattern.finditer(code):
+        kind, text = m.lastgroup, m.group(0)
+        if kind == "w" and text not in _WORDS:
+            if not (len(text) > 1 and text[0].isupper() and any(x.islower() for x in text)):
+                continue
+            kind = "type"
+        yield m.start(), len(text), kind
+
+
 def colorize(code: str, lang: str) -> str:
     """The code as HTML; an unknown language stays one colour."""
-    lang = lang.strip().lower()
-    pattern = _PATTERNS["hash"] if lang in _HASH else _PATTERNS["c"] if lang in _C_LIKE else None
+    pattern = pattern_for(lang)
     if pattern is None or len(code) > 60_000:
         return html.escape(code)
     out, pos = [], 0
-    for m in pattern.finditer(code):
-        kind, text = m.lastgroup, m.group(0)
-        if kind == "w":
-            if text not in _WORDS:
-                if not (len(text) > 1 and text[0].isupper() and any(x.islower() for x in text)):
-                    continue
-                kind = "type"
-        out.append(html.escape(code[pos:m.start()]))
-        out.append('<span style="color:%s">%s</span>' % (c(COLORS[kind]), html.escape(text)))
-        pos = m.end()
+    for start, length, kind in spans(pattern, code):
+        out.append(html.escape(code[pos:start]))
+        out.append('<span style="color:%s">%s</span>' % (c(COLORS[kind]), html.escape(code[start:start + length])))
+        pos = start + length
     out.append(html.escape(code[pos:]))
     return "".join(out)
 

@@ -106,6 +106,7 @@ class Config:
             "mcp_tools": {},                 # tools each MCP server offered, for the plugin page
             "mcp_off": {},                   # MCP tools the user switched off
             "tools_on": True,
+            "nav_more": False,               # sidebar: the less used places unfolded
             "seen_version": "",              # for "what is new" after an update
             "language": "pl",                # interface: pl | en
             "voice": {"model": "", "language": "pl"},

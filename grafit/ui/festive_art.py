@@ -107,18 +107,50 @@ def shape(p: QPainter, name: str, s: float, colour: QColor, phase: float):
         path.quadTo(s * .34, -s * .55, 0, -s * .38)
         path.quadTo(-s * .34, -s * .55, lean, -s * 1.15)
         p.drawPath(path)
+    elif name == "bolt":
+        _poly(p, [(s * .25, -s), (-s * .55, s * .15), (-s * .05, s * .15), (-s * .3, s), (s * .6, -s * .2),
+                  (s * .08, -s * .2)])
+    elif name == "paw":
+        dot(0, s * .3, s * .5, s * .4)
+        for x, y in ((-s * .65, -s * .15), (-s * .25, -s * .55), (s * .25, -s * .55), (s * .65, -s * .15)):
+            dot(x, y, s * .2, s * .25)
+    elif name == "pizza":
+        _poly(p, [(-s * .8, -s * .6), (s * .8, -s * .6), (0, s)])
+        p.setBrush(QColor("#b5742f"))
+        p.drawRoundedRect(QRectF(-s * .9, -s * .85, s * 1.8, s * .32), s * .15, s * .15)
+        p.setBrush(QColor("#c0392b"))
+        for x, y in ((-s * .3, -s * .25), (s * .3, -s * .2), (0, s * .3)):
+            dot(x, y, s * .17)
+    elif name == "block":                                     # a piece of chocolate, a wagon
+        p.drawRoundedRect(QRectF(-s * .75, -s * .75, s * 1.5, s * 1.5), s * .2, s * .2)
+        p.setBrush(colour.lighter(125))
+        p.drawRoundedRect(QRectF(-s * .45, -s * .45, s * .9, s * .9), s * .12, s * .12)
+    elif name == "cup":
+        p.drawRoundedRect(QRectF(-s * .65, -s * .2, s * 1.1, s * .95), s * .25, s * .25)
+        p.setPen(QPen(colour, max(1.0, s * .16)))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawArc(QRectF(s * .25, -s * .05, s * .55, s * .55), -90 * 16, 180 * 16)
+        for x in (-s * .3, s * .15):
+            steam = QPainterPath(QPointF(x, -s * .4))
+            steam.cubicTo(x + s * .3, -s * .65, x - s * .3, -s * .8, x, -s * 1.05)
+            p.drawPath(steam)
+    elif name == "apple":
+        dot(-s * .25, s * .1, s * .55, s * .65)
+        dot(s * .25, s * .1, s * .55, s * .65)
+        p.setBrush(GREEN)
+        dot(s * .25, -s * .7, s * .3, s * .16)
     elif name == "moon":
         path, bite = QPainterPath(), QPainterPath()
         path.addEllipse(QPointF(0, 0), s * .85, s * .85)
         bite.addEllipse(QPointF(s * .4, -s * .25), s * .75, s * .75)
         p.drawPath(path.subtracted(bite))
-    else:                                                     # "question" and "bit": a character
+    else:                                                     # "question", "pi" and "bit": a character
         font = QFont(p.font())
         font.setPixelSize(int(s * 2.2))
         font.setBold(True)
         p.setFont(font)
         p.setPen(colour)
-        text = "?" if name == "question" else "01"[int(phase * 10) % 2]
+        text = {"question": "?", "pi": "π"}.get(name) or "01"[int(phase * 10) % 2]
         p.drawText(QRectF(-s, -s * 1.3, s * 2, s * 2.6), Qt.AlignmentFlag.AlignCenter, text)
 
 

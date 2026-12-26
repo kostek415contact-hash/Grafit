@@ -79,6 +79,8 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 - `docs.py` – project documents
 - `tasks.py` – tasks from `ROADMAP.md`
 - `attach.py` – `@file` mentions
+- `pdftext.py` – the text of PDF files
+- `editfile.py` – reading and saving for the file editor
 - `runner.py` – tests and build
 - `gitrepo.py` – Git commands
 - `unitycheck.py` – Unity compile errors
@@ -129,6 +131,7 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 ### `agent/` – the agent loop (no widgets)
 - `loop.py` – tool loop, guard against repeats, plan mode
 - `builtin.py` – tools answered at once
+- `ask.py` – the model asking the user
 - `policy.py` – what needs your consent
 - `request.py` – system prompt and tool list
 - `prompts.py` – limits and prompts
@@ -140,6 +143,7 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 - `health.py` – what is missing on the system
 - `report.py` – fault report
 - `updater.py` – updates from GitHub
+- `single.py` – one window only
 - `backup.py` – settings and chats backup
 - `remove.py` – model deletion
 - `voice.py` – recording and speech to text
@@ -207,6 +211,7 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 - `preview_page.py` – the Preview view
 - `queue_page.py` – the task queue page
 - `compare_page.py` – the model comparison page
+- `editor_page.py` – the file editor
 - `voice_page.py` – dictation page
 - `update_panel.py` – updates in the settings
 

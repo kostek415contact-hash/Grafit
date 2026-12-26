@@ -8,8 +8,9 @@ from PyQt6.QtCore import QTimer, Qt
 from PyQt6.QtWidgets import QApplication, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from ... import __version__
-from ...system import updater
+from ...system import single, updater
 from ..pages.compare_page import ComparePage
+from ..pages.editor_page import EditorPage
 from ..pages.update_panel import UpdatePanel
 from ...llm import server as srv
 from ..pages.monitor import MonitorPage
@@ -128,6 +129,8 @@ class Pages(Component):
             self.leave_page()
     def open_preview(self, path: str = ""):
         self.show_page(tr("Podgląd"), PreviewPage(self.app, path if isinstance(path, str) else ""))
+    def open_editor(self, rel: str = ""):
+        self.show_page(tr("Pliki"), EditorPage(self.app, rel if isinstance(rel, str) else ""))
     def open_queue(self):
         self.show_page(tr("Kolejka zadań"), QueuePage(self.app))
     def open_compare(self):
@@ -242,6 +245,7 @@ class Pages(Component):
             if d.queue:
                 text += " (+%d)" % len(d.queue)
         self.ui.nav_downloads.setText("  " + text)
+        self.ui.nav_more_label(bool(d.running))
     def open_plugins(self):
         self.show_page(tr("Pluginy"), PluginPage(self.app))
 
@@ -262,6 +266,7 @@ class Pages(Component):
         self.quitting = True             # do not just hide to the tray
         if not self.app.close():
             return
+        single.release_current()         # the new process must not take itself for a second window
         code = ("import sys; sys.path.insert(0, %r); from grafit.__main__ import main; sys.exit(main())"
                 % str(updater.APP_ROOT))
         self.spawn(sys.executable, ["-c", code], str(Path.home()))

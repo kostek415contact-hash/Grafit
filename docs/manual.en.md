@@ -65,6 +65,8 @@ If `llama-server` is not found: **Settings → General → Detect automatically*
 With 8 GB of VRAM start with a 16k context.
 
 ## The window
+
+Only one Grafit window can be open: starting it again shows the running program. Less used places in the sidebar (Plugins, Images, Queue, Terminal, Monitor, Downloads) are under **More**.
 - **Left:** new chat, Model hub, Plugins, Images, Git, Terminal, Monitor, Downloads, projects and recent chats.
 - **Top:** model state, VRAM and RAM use.
 - **Chat box:** `+` adds a file or picture, the microphone records, the arrow sends.
@@ -113,6 +115,14 @@ The **gear** next to a model opens its settings. Each model has its own **profil
 - **Long thinking:** past the limit (6000 tokens per step by default) Grafit asks again without thinking.
 - **Long chats:** the older part is replaced by a summary for the model (automatically or with **Summarize**). The screen and the disk keep everything.
 - The pencil above the chat list (or a double click) renames, the magnifier searches the text. **Save chat** writes a `.md` file to Documents.
+
+**Questions from the model.** When something is unclear, the model may ask a question with 2–4 answers to click. You can also type your own answer and press Enter. “Decide yourself” leaves the choice to the model.
+
+**PDF.** Add datasheets and manuals in PDF like any other file (`@sheet.pdf` or **+**); the model reads their text page by page. Needs `poppler-utils`. Attach a scan without text as a screenshot.
+
+## File editor
+
+**Files** in the sidebar: the project's files with a filter, and an editor in the same window. **Ctrl+S** saves, the previous version goes to `.grafit/backups/editor/`. Unsaved text is kept when you leave the page (the file gets a ● mark). If the file changed on disk meanwhile, you are asked before it is overwritten. You can edit files that are protected from the model.
 
 ## File changes and protection
 - **Changes: ask** – every change waits for your approval in the right panel.

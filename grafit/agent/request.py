@@ -6,6 +6,7 @@ from ..modes.pcb import design as pcb
 from ..modes.pcb import symbols
 from ..workspace import docs
 from ..workspace.project import is_unity
+from . import ask
 from .prompts import PLAN_PROMPT, PLAN_TOOLS, TOOLS_PROMPT
 
 KIND_PROMPTS = {workkind.PROP: props.PROP_PROMPT, workkind.UI: uimode.UI_PROMPT, workkind.PCB: pcb.PCB_PROMPT}
@@ -43,6 +44,8 @@ def tool_list(cfg: dict, toolbox, mcp_servers: list, kind: int, project_key, pla
         tools += web.SCHEMAS
     table = {}
     if tools_on:
+        if toolbox:
+            tools.append(ask.SCHEMA)
         if plugins.skills(project_key):
             tools.append(plugins.SKILL_SCHEMA)
         extra, table = mcp.schemas(mcp_servers, cfg.get("mcp_off"))

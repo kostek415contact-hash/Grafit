@@ -4,6 +4,7 @@ import os
 import re
 from pathlib import Path
 
+from . import pdftext
 from .project import Project, ToolError
 
 AT = re.compile(r"(?<![\w@])@")       # also right after "?" or "(", not inside an e-mail
@@ -64,6 +65,9 @@ def expand(text: str, project: Project | None):
         for token in options:
             try:
                 p = project.resolve(token)
+                if p.is_file() and p.suffix.lower() == ".pdf":
+                    data = pdftext.extract(p).encode("utf-8")
+                    break
                 if p.is_file() and p.stat().st_size <= 2_000_000:
                     data = p.read_bytes()
                     break
