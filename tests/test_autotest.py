@@ -111,3 +111,13 @@ def test_stop_ends_the_whole_run(window, tmp_path):
     win.answers.stop_generation()
     finish(win, 30)
     assert [r.state for r in win.autotest.results] == [autotest.SKIP]
+
+
+def test_a_loop_stop_fails_one_test_and_the_run_goes_on(window, tmp_path):
+    win = window
+    win.autotest.start("all", False, tmp_path / "auto", only=("T07", "T08"))
+    loop = win.agent.loop
+    loop.cancelled, loop.halted = True, "loop found"      # what ToolLoop._stop leaves behind
+    finish(win, 60)
+    states = [(r.state, r.note) for r in win.autotest.results]
+    assert states[0] == (autotest.BAD, "loop found") and len(states) == 2 and states[1][0] == autotest.OK

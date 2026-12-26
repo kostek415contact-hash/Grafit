@@ -12,7 +12,7 @@ from .component import Component
 
 SETTLED = 3          # quiet ticks before a step counts as finished
 TICK_MS = 500
-FINISHED, STOPPED, TIMEOUT, FAILED = "finished", "stopped", "timeout", "failed"
+FINISHED, STOPPED, TIMEOUT, FAILED, HALTED = "finished", "stopped", "timeout", "failed", "halted"
 
 
 class Now:
@@ -53,7 +53,7 @@ class Driver(Component):
         self.waiting = self.on_ask = None
         self.approve = self.timed_out = self.own_stop = False
         self.idle, self.started = SETTLED - 1, time.monotonic()
-        self.app.agent.loop.cancelled = False
+        self.app.agent.loop.cancelled, self.app.agent.loop.halted = False, ""
         self.timer.start()                  # the first step comes from the timer: the window stays responsive
         self.app.view._update_buttons()
 
@@ -96,7 +96,8 @@ class Driver(Component):
         if self.script is None:
             return
         if self.app.agent.loop.cancelled and not self.own_stop:
-            self.end(STOPPED, None)
+            why = self.app.agent.loop.halted          # loop protection is a failed step, not your Stop
+            self.end(HALTED if why else STOPPED, why or None)
             return
         self.answer_questions()
         if self.script is None:

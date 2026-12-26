@@ -22,6 +22,7 @@ class ToolLoop:
     def reset(self):
         """A new request of the user."""
         self.steps, self.recent, self.cancelled = 0, [], False
+        self.halted = ""                    # why the loop stopped itself; empty when the user did
         self.passed = set()                  # calls that plugin hooks have already let through
         self.followups = []                  # finished calls whose PostToolUse hooks still have to run
 
@@ -86,5 +87,5 @@ class ToolLoop:
         for rest in self.queue:              # every call needs an answer, or the request never ends
             self.host.answer(rest, "Error: stopped.", tr("pętla"))
         self.queue.clear()
-        self.cancelled = True
+        self.cancelled, self.halted = True, why
         self.host.halt(why)

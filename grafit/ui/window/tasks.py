@@ -149,7 +149,7 @@ class TaskRunner(Component):
             self._task_done(False, tr("przerwane przez Ciebie"), go_on=False)
         elif kind == driver.TIMEOUT:
             self._task_done(False, tr("limit czasu"))
-        elif kind == driver.FAILED:
+        elif kind in (driver.FAILED, driver.HALTED):
             self._task_done(False, str(value)[:200])
         else:
             ok, note = value

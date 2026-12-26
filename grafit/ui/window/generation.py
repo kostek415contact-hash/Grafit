@@ -325,7 +325,7 @@ class Answers(Component):
         self.app.view._update_buttons()
     def stop_generation(self):
         self.app.serving.pending = None
-        self.app.agent.loop.cancelled = True
+        self.app.agent.loop.cancelled, self.app.agent.loop.halted = True, ""
         if self.app.plugins.ext_job or self.app.plugins.mcp_call:
             self.app.plugins._stop_ext()
         if self.app.plugins.subagent:

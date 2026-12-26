@@ -130,6 +130,8 @@ class AutoTest(Component):
                                                 autotest.SKIP, tr("przerwane przez Ciebie")))
             self.queue = []
             self._finish()
+        elif kind == driver.HALTED:
+            self._note(autotest.BAD, value)
         elif kind == driver.TIMEOUT:
             self._note(autotest.BAD, tr("limit czasu"))
         elif kind == driver.FAILED and isinstance(value, autotest.Skip):

@@ -1,5 +1,9 @@
 # Grafit changes
 
+## 0.32.6
+- **PCB:** for a footprint that does not exist the model is given similar KiCad names; for a shorted two-pin part it is told which net to take it out of
+- **Tests and task queue:** a stop by the loop protection is a failed item with the reason, not "stopped by you", and the next items still run
+
 ## 0.32.5
 - Fixed: after a failed check (a board, say) the model goes on with the same task. It is reminded what you asked for, and the chat does not start a new answer
 

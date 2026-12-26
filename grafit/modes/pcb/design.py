@@ -60,6 +60,21 @@ def pads(footprint: str, dirs: list):
     return None
 
 
+def similar(footprint: str, dirs: list, limit: int = 3) -> list:
+    """Footprints that exist and share the words of a name that does not."""
+    words = {w for w in re.split(r"[^a-z0-9]+", footprint.lower()) if len(w) >= 3}
+    own = {w for w in re.split(r"[^a-z0-9]+", footprint.lower().split(":")[-1]) if len(w) >= 3}
+    found = []
+    for d in dirs:
+        for f in d.glob("*.pretty/*.kicad_mod"):
+            name = "%s:%s" % (f.parent.stem, f.stem)
+            flat = re.sub(r"[^a-z0-9]", "", name.lower())
+            part = re.sub(r"[^a-z0-9]", "", f.stem.lower())
+            if sum(len(w) for w in own if w in part) >= 4:          # the library's name alone says too little
+                found.append((-sum(len(w) for w in words if w in flat), len(name), name))
+    return [name for *_, name in sorted(found)[:limit]]
+
+
 def check(design: dict, dirs: list | None = None, symbols: list | None = None) -> tuple:
     """(errors, warnings, normalised design)."""
     dirs = footprint_dirs() if dirs is None else dirs
@@ -83,7 +98,9 @@ def check(design: dict, dirs: list | None = None, symbols: list | None = None) -
         elif dirs:
             found = pads(fp, dirs)
             if found is None:
-                errors.append("%s: footprint %s does not exist in the KiCad libraries." % (ref, fp))
+                close = similar(fp, dirs)
+                errors.append("%s: footprint %s does not exist in the KiCad libraries." % (ref, fp)
+                              + (" Ones that do: %s." % ", ".join(close) if close else ""))
         comps[ref] = {"ref": ref, "value": str(c.get("value", "")), "footprint": fp,
                       "description": str(c.get("description", "")), "pads": found,
                       "group": str(c.get("group", ""))}
@@ -105,7 +122,8 @@ def check(design: dict, dirs: list | None = None, symbols: list | None = None) -
                 pin = shield
             key = "%s.%s" % (ref, pin)
             if key in used and used[key] != name:
-                errors.append("Pin %s is in two nets (%s and %s): that shorts them." % (key, used[key], name))
+                errors.append("Pin %s is in two nets (%s and %s): that shorts them." % (key, used[key], name)
+                              + _wrong_net(comps[ref], pin, used[key], name, design["nets"]))
                 continue
             if comps[ref]["pads"] is not None and pin not in comps[ref]["pads"]:
                 errors.append("%s has no pad %s (pads: %s)." % (ref, pin, ", ".join(sorted(comps[ref]["pads"], key=_natural)[:40])))
@@ -149,6 +167,9 @@ def check_two_pin(comps: dict, used: dict, no_connect: set) -> list:
                 c["pads"] is None or set(c["pads"]) != {"1", "2"}:
             continue
         a, b = used.get(ref + ".1"), used.get(ref + ".2")
+        if a and a == b:
+            errors.append("%s has both ends in net %s, so it is shorted out: a two-pin part goes between two "
+                          "different nets." % (ref, a))
         free = [p for p, net in (("1", a), ("2", b)) if net is None and ref + "." + p not in no_connect]
         if len(free) == 1:
             errors.append("%s: only one end is wired, pad %s is in no net "
@@ -157,6 +178,19 @@ def check_two_pin(comps: dict, used: dict, no_connect: set) -> list:
             errors.append("%s is backwards: in KiCad pad 1 of an LED is the cathode and pad 2 the anode. "
                           "Swap %s.1 and %s.2." % (ref, ref, ref))
     return errors
+
+
+def _wrong_net(comp: dict, pin: str, first: str, second: str, nets: dict) -> str:
+    """For a two-pin part: the net that also lists its other pad is the one this pad does not belong in."""
+    if comp["pads"] != {"1", "2"} or pin not in comp["pads"]:
+        return ""
+    other = "%s.%s" % (comp["ref"], "2" if pin == "1" else "1")
+    for wrong, right in ((second, first), (first, second)):
+        listed = nets.get(wrong)
+        if isinstance(listed, list) and other in map(str, listed):
+            return (" %s also lists %s, and a two-pin part goes between two nets: remove %s.%s from %s and keep "
+                    "it in %s." % (wrong, other, comp["ref"], pin, wrong, right))
+    return ""
 
 
 def check_relay_coils(comps: dict, nets: dict, used: dict) -> list:

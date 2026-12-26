@@ -79,3 +79,43 @@ def test_a_failed_check_continues_the_same_task(env, monkeypatch):
     assert shown.count('class="who"') == 1 and "Poprawiam" in shown
     win.offers._send_errors("PCB", "PCB check", 1, "again")          # the request, not the earlier report
     assert [m for m in chat.messages if m["role"] == "user"][-1]["content"].count("not a new request") == 1
+
+
+def test_a_wrong_footprint_gets_real_names_to_choose_from(tmp_path):
+    from grafit.modes.pcb import design
+    for rel in ("Connector_BarrelJack.pretty/BarrelJack_Horizontal", "Connector_USB.pretty/USB_A"):
+        f = tmp_path / (rel + ".kicad_mod")
+        f.parent.mkdir(exist_ok=True)
+        f.write_text('(pad "1" thru_hole)(pad "2" thru_hole)')
+    errors = design.check({"components": [{"ref": "J1", "footprint": "Connector:Barrel_Jack"}], "nets": {}},
+                          [tmp_path], [])[0]
+    assert "Ones that do: Connector_BarrelJack:BarrelJack_Horizontal." in errors[0]
+
+
+def test_both_pads_in_one_net_say_which_to_remove():
+    from grafit.modes.pcb import design
+    parts = {"components": [{"ref": "C1", "footprint": "Capacitor_SMD:C"}, {"ref": "U1", "footprint": "A:B"}],
+             "nets": {"GND": ["C1.2", "U1.8"], "XTAL1": ["U1.9", "C1.1", "C1.2"]}}
+    real = design.pads
+    design.pads = lambda fp, dirs: {"1", "2"} if fp.startswith("Capacitor") else {"8", "9"}
+    try:
+        for order in (("GND", "XTAL1"), ("XTAL1", "GND")):
+            parts["nets"] = {n: parts["nets"][n] for n in order}
+            said = " ".join(design.check(parts, ["x"], [])[0])
+            assert "remove C1.2 from XTAL1 and keep it in GND" in said, said
+    finally:
+        design.pads = real
+
+
+def test_the_loop_protection_is_not_reported_as_your_stop():
+    from grafit.agent.loop import ToolLoop
+
+    class Host:
+        def answer(self, *_): pass
+        def halt(self, *_): pass
+
+    loop = ToolLoop(Host())
+    loop._stop({"id": "1"}, "Error: repeated call.", "loop found")
+    assert loop.cancelled and loop.halted == "loop found"
+    loop.reset()
+    assert not loop.halted

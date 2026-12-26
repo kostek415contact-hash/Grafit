@@ -1,5 +1,9 @@
 # Zmiany w Grafit
 
+## 0.32.6
+- **PCB:** przy nieistniejącej obudowie model dostaje podobne nazwy z KiCad. Przy zwartej części z dwiema nóżkami dostaje wskazówkę, z której sieci ją usunąć
+- **Testy i kolejka zadań:** zatrzymanie przez zabezpieczenie przed pętlą to niezaliczony punkt z opisem, a nie „przerwane przez Ciebie”. Następne punkty wykonują się dalej
+
 ## 0.32.5
 - Poprawione: po nieudanym sprawdzeniu (np. płytki) model kontynuuje to samo zadanie. Dostaje przypomnienie, o co prosiłeś, a w czacie nie zaczyna się nowa odpowiedź
 
