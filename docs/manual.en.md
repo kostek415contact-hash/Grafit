@@ -267,7 +267,7 @@ ComfyUI is required (`~/ComfyUI` by default, change in **Settings → Tools**).
 
 **Dictation:** `sudo dnf install python3-pywhispercpp pipewire-utils`, then **Settings → Dictation → download the speech model** (about 500 MB). Recordings stay on your computer and are deleted after transcription.
 
-**Holiday decorations** in "Automatic" mode appear by themselves on holidays of the Polish calendar, from New Year, Easter and Mother's Day to Halloween, All Saints and Christmas (1 December – 5 January). They are drawn behind the text; the **Amount of particles** slider sets how many there are (5–100%, 25% at first). **Settings → Appearance** offers Automatic or Off; a quick switch is in **+ → Theme**. They stop when the window is minimized or you work in another program, and clicks go through them.
+**Holiday decorations** in "Automatic" mode appear by themselves on holidays of the Polish calendar, from New Year, Easter and Mother's Day to Halloween, All Saints and Christmas (1 December – 5 January). They are drawn behind the text; the **Amount of particles** slider sets how many there are (5–300%, 25% at first). **Settings → Appearance** offers Automatic or Off; a quick switch is in **+ → Theme**. They stop when the window is minimized or you work in another program, and clicks go through them.
 
 ## Shortcuts, data, backup
 | Keys | Action |

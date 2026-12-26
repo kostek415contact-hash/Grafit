@@ -6,6 +6,7 @@ redrawn as a whole, and nothing moves while the window cannot be seen or you are
 import datetime
 import math
 import random
+import time
 
 from PyQt6.QtCore import QPointF, QRect, Qt, QTimer
 from PyQt6.QtGui import QColor, QPainter, QRegion
@@ -15,16 +16,17 @@ from . import festive_art, theme
 from ..core import holidays
 
 AUTO, OFF = "auto", "off"
-TICK_MS = 66
+TICK_MS = 33                    # thirty frames a second
+STEP = 0.066                    # speeds below are "per STEP seconds", so they do not depend on the frame rate
 GARLAND_GAP = 46
 GARLAND_H = 20
 FLYER_Y = 60                    # below the top bar of the window
 FLYER_EVERY = 45.0              # seconds
 COUNT = {"fall": 16, "rise": 12, "burst": 0, "still": 9}
 FLAKES = 24                     # snowflakes are small, so a few more of them
-AMOUNT = (5, 100)               # the setting, in percent of the most that can be asked for
+AMOUNT = (5, 300)               # the setting, in percent
 USUAL = 25                      # where the slider stands at first
-FULL = 3.75                     # at 100% this many times the counts above (80% is three times)
+FULL = 3.75                     # at 100% this many times the counts above (80% is already three times)
 
 
 def amount_of(value) -> int:
@@ -72,7 +74,9 @@ class Festive(QWidget):
         self.enabled = False
         self.timer = QTimer(self)
         self.timer.setInterval(TICK_MS)
-        self.timer.timeout.connect(self.tick)
+        self.timer.setTimerType(Qt.TimerType.PreciseTimer)      # a coarse one is uneven enough to be seen
+        self.timer.timeout.connect(self._frame)
+        self.last = 0.0
         self.midnight = QTimer(self)
         self.midnight.timeout.connect(self._new_day)
         self.midnight.start(60_000)
@@ -156,7 +160,7 @@ class Festive(QWidget):
             self.items.append(self._item(True))
         self.update()
 
-    def _move(self, dirty: QRegion) -> QRegion:
+    def _move(self, dirty: QRegion, step: float) -> QRegion:
         h = self.holiday
         if h.motion == "burst":
             if self.time >= self.next_burst:
@@ -168,22 +172,30 @@ class Festive(QWidget):
         for i, it in enumerate(self.items):
             dirty += self._rect(it)
             if h.motion == "still":
-                it["phase"] += .12
+                it["phase"] += .12 * step
             elif it["life"] is not None:                 # a spark slows down, drops and goes out
-                it["life"] -= 1
-                it["vx"], it["vy"] = it["vx"] * .93, it["vy"] * .93 + .14
-                it["x"], it["y"] = it["x"] + it["vx"], it["y"] + it["vy"]
+                it["life"] -= step
+                slow = .93 ** step
+                it["vx"], it["vy"] = it["vx"] * slow, it["vy"] * slow + .14 * step
+                it["x"], it["y"] = it["x"] + it["vx"] * step, it["y"] + it["vy"] * step
             else:
-                it["phase"] += .05
-                it["x"] += math.sin(self.time * 1.3 + it["phase"]) * .6
-                it["y"] += it["vy"]
+                it["phase"] += .05 * step
+                it["x"] += math.sin(self.time * 1.3 + it["phase"]) * .6 * step
+                it["y"] += it["vy"] * step
                 if it["y"] > self.height() + 30 or it["y"] < -40:
                     it = self.items[i] = self._item(False)
             dirty += self._rect(it)
         self.items = [it for it in self.items if it["life"] is None or it["life"] > 0]
         return dirty
 
-    def tick(self):
+    def _frame(self):
+        """One frame of the timer: things move as far as the time that really passed, so a late frame
+        does not slow them down and an early one does not make them jump."""
+        now = time.monotonic()
+        passed, self.last = now - self.last, now
+        self.tick(max(.01, min(passed, .1)))            # after a pause: go on, do not leap
+
+    def tick(self, passed: float = TICK_MS / 1000):
         window = self.window()
         away = QApplication.applicationState() == Qt.ApplicationState.ApplicationInactive
         if not self.enabled or not self.isVisible() or window.isMinimized() or away or self.width() < 50:
@@ -191,18 +203,20 @@ class Festive(QWidget):
         # no event filter on the window: it could still be called while the window is being destroyed
         if self.size() != self.parentWidget().size():
             self.place()
-        self.time += TICK_MS / 1000
-        dirty = self._move(QRegion())
+        step = passed / STEP
+        blink = int(self.time * 2)
+        self.time += passed
+        dirty = self._move(QRegion(), step)
         if self.holiday.flyer:
             if self.flyer is None and self.time >= self.next_flyer:
                 self.flyer = float(-festive_art.FLYERS[self.holiday.flyer][1])
             if self.flyer is not None:
                 dirty += self._flyer_rect()
-                self.flyer += 8
+                self.flyer += 8 * step
                 dirty += self._flyer_rect()
                 if self.flyer > self.width():
                     self.flyer, self.next_flyer = None, self.time + FLYER_EVERY
-        if int(self.time * 1000) % 500 < TICK_MS:              # the lights change twice a second
+        if int(self.time * 2) != blink:                        # the lights change twice a second
             dirty += QRect(0, 0, self.width(), GARLAND_H)
         self.update(dirty)
 
@@ -222,7 +236,7 @@ class Festive(QWidget):
             if light and colour.lightness() > 215:           # white does not show on a light theme
                 colour = QColor("#8fb3d9")
             if it["life"] is not None:
-                colour.setAlpha(min(255, it["life"] * 18))
+                colour.setAlpha(max(0, min(255, int(it["life"] * 18))))
             elif it["shape"] != "candle":
                 colour.setAlpha(min(225, 110 + int(it["size"] * 24)))
             p.save()

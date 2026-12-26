@@ -1,5 +1,9 @@
 # Zmiany w Grafit
 
+## 0.31.0
+- **Płynniejsze animacje:** 30 klatek na sekundę zamiast 15, sanie i płatki nie skaczą
+- **Ilość cząsteczek**: suwak sięga 300%. To, co w 0.29.0 było przy 300%, jest teraz przy 80%, więc na końcu skali jest dużo więcej
+
 ## 0.30.0
 - Poprawione: tuż po włączeniu komputera tekst wiadomości w czacie mógł być pusty
 - **Ilość cząsteczek** ma nową skalę: 5–100%. Dawne 300% to teraz 80%, a 100% daje jeszcze więcej; domyślnie 25% (tyle co dotąd)

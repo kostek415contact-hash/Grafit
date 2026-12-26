@@ -1,5 +1,9 @@
 # Grafit changes
 
+## 0.31.0
+- **Smoother animations:** 30 frames a second instead of 15, the sleigh and flakes no longer jump
+- **Amount of particles**: the slider goes up to 300%. What 0.29.0 had at 300% is now at 80%, so the far end has far more
+
 ## 0.30.0
 - Fixed: right after the computer started, the text of chat messages could be empty
 - **Amount of particles** has a new scale: 5–100%. The former 300% is now 80%, and 100% gives even more; 25% at first (as much as before)

@@ -112,6 +112,22 @@ def test_flakes_show_in_the_empty_parts_of_the_chat_area(env):
         QApplication.instance().setStyleSheet("")
 
 
+def test_speed_does_not_depend_on_the_frame_rate(env):
+    win, proj, H = env
+    layer = win.ui.festive
+    win.show()
+    QApplication.processEvents()
+    layer.set_choice("nicholas")
+    assert layer.timer.interval() <= 34
+    moved = []
+    for passed, frames in ((.033, 20), (.066, 10)):
+        layer.flyer = 0.0
+        for _ in range(frames):
+            layer.tick(passed)
+        moved.append(layer.flyer)
+    assert abs(moved[0] - moved[1]) < .01 and 75 < moved[0] < 85          # the same way in the same time
+
+
 def test_the_amount_of_particles_is_a_setting(env):
     win, proj, H = env
     layer = win.ui.festive
@@ -120,14 +136,14 @@ def test_the_amount_of_particles_is_a_setting(env):
     for holiday, usual in (("christmas", festive.FLAKES), ("valentines", festive.COUNT["rise"]),
                            ("all_saints", festive.COUNT["still"])):
         layer.set_choice(holiday)
-        for percent in (5, 80, 100, 25):
+        for percent in (5, 80, 300, 25):
             layer.set_amount(percent)
             layer.tick()
             assert len(layer.items) == max(1, round(usual * festive.FULL * percent / 100)), (holiday, percent)
     layer.set_choice("christmas")
     layer.set_amount(80)
     assert layer.wanted() == festive.FLAKES * 3              # 80% is what 300% was in 0.29.0
-    assert festive.amount_of("x") == 25 and festive.amount_of(9999) == 100
+    assert festive.amount_of("x") == 25 and festive.amount_of(9999) == 300
     assert festive.saved_amount({"festive_amount": 300}) == 80 and festive.saved_amount({}) == 25
     assert festive.saved_amount({"festive_amount": 300, "festive_level": 40}) == 40
     win.cfg.data["festive"] = "auto"

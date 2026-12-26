@@ -64,6 +64,7 @@
 - [ ] Duży test na prawdziwym modelu i poprawki z raportu
 - [x] 0.26.0: animacje na wszystkie święta w roku
 - [x] 0.27.0: pytania od modelu, PDF, edytor plików, porządek w pasku, jedno okno, więcej świąt
+- [x] 0.31.0: suwak cząsteczek do 300%
 - [x] 0.30.0: nowa skala ilości cząsteczek
 - [x] 0.29.0: ilość cząsteczek, poprawki przed 1.0.0, spójność dokumentacji
 - [x] 0.28.0: „Popraw to” w edytorze, klikalne nazwy plików w czacie, kolejne święta
