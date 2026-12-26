@@ -24,6 +24,7 @@ class View(Component):
         self.chat_open = {}          # blocks of the chat the user folded or unfolded
         self.tray = None
         self.mem_shown = 0.0
+        self.draw_at = 0.0           # the chat is not redrawn before this moment: see _tick
         self.render_timer = QTimer(self.app, interval=80)
         self.render_timer.timeout.connect(self._tick)
         self.render_timer.start()
@@ -89,8 +90,11 @@ class View(Component):
             cfg["festive_hint"] = cfg.get("festive_hint", 0) + 1
             self.app.cfg.save()
         if self.app.answers.worker:
-            if self.app.chats.viewing is None:
+            now = time.monotonic()
+            if self.app.chats.viewing is None and now >= self.draw_at:
                 self.render()
+                took = time.monotonic() - now       # a very long answer is redrawn less often, or the window stalls
+                self.draw_at = now + min(1.0, 6 * took)
             now = time.monotonic()
             speed = self.app.answers.chunks / max(now - self.app.answers.t_first, .5) if self.app.answers.t_first and self.app.answers.chunks > 5 else 0
             self.ui.lbl_stats.setText(self.app.answers._progress_text() + "  %.0f s" % (now - self.app.answers.t_start)

@@ -1,5 +1,9 @@
 # Zmiany w Grafit
 
+## 0.32.9
+- **Czat:** długa odpowiedź jest odświeżana rzadziej, żeby okno nie stawało. Lista zmian nie zwija się w trakcie pracy, a tekst do kopiowania nie zapełnia pamięci
+
+
 ## 0.32.8
 - **Czat:** przycisk „kopiuj odpowiedź” i kopiowanie raportów. Gdy praca kończy się bez słowa (np. limit kroków), model dostaje jedną prośbę o podsumowanie. Długa lista zmian jest zwinięta
 - **PCB:** błędy ERC wewnątrz gotowych bloków nie wracają do modelu. Nóżki symbolu, których nie ma w obudowie, są oznaczane jako nieużywane

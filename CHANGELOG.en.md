@@ -1,5 +1,9 @@
 # Grafit changes
 
+## 0.32.9
+- **Chat:** a long answer is redrawn less often so the window does not stall. The list of changes no longer folds during the work, and the text to copy does not fill the memory
+
+
 ## 0.32.8
 - **Chat:** a button that copies the answer, and copying of reports. When work ends without a word (e.g. the step limit) the model is asked once for a summary. A long list of changes is folded
 - **PCB:** ERC errors inside ready-made blocks are not sent back to the model. Symbol pins the footprint does not have are marked unused

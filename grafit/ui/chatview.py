@@ -193,9 +193,9 @@ class ChatView:
         return ('<table cellspacing="0" cellpadding="6" style="margin-top:6px"><tr><td bgcolor="%s">'
                 '<a class="step" href="stats:%d">&nbsp;%s&nbsp;</a></td></tr></table>' % (c("#262626"), i, label))
 
-    def changes(self, i: int, calls: list) -> str:
+    def changes(self, i: int, calls: list, current: bool = False) -> str:
         key = "f%d" % i
-        opened = self.is_open(key, len(calls) <= AUTO_OPEN or any(x["id"] == self.awaiting for x in calls))
+        opened = self.is_open(key, current or len(calls) <= AUTO_OPEN or any(x["id"] == self.awaiting for x in calls))
         rows, plus, minus = [], 0, 0
         for call in calls:
             name, args = call["function"]["name"], args_of(call)
@@ -271,14 +271,14 @@ class ChatView:
                 out.append(tr('<div class="note">[odpowiedź przerwana]</div>'))
         flush()
         if edits:
-            out.append(self.changes(start, edits))
+            out.append(self.changes(start, edits, current))
         if not current:
             runs = [r for _i, m in msgs for r in m.get("runs") or []]
             if runs:
                 out.append(self.stats(start, runs))
             text = "\n\n".join(m["content"] for i, m in msgs if m.get("content")
                                and (m["role"] == "note" or m["role"] == "assistant" and i >= redo))
-            if text:
+            if text and not current:          # while it grows, each version would be kept in memory
                 out.append(copy_link(text, tr("⧉ kopiuj odpowiedź")))
         return "".join(out)
 
