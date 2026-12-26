@@ -96,6 +96,7 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 - `blender_obj.py` – FBX to OBJ inside Blender
 - `model3d.py` – reads OBJ and STL
 - `catalog.py` – what the project has to show
+- `results.py` – files kept from the automatic tests
 - `uimode.py` – UI mockups
 - `ui_shot.py` – renders a mockup in its own process
 - `comfy.py` – ComfyUI connection
@@ -157,6 +158,7 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 ### `ui/` – everything you see
 - `main_window.py` – start and close of the window, creates the parts in `window/`
 - `chatview.py` – the chat as HTML
+- `chatstats.py` – the numbers under an answer
 - `chatpane.py` – replaces only the changed end on screen
 - `textfmt.py` – minimal markdown, copy button
 - `highlight.py` – code colouring

@@ -144,3 +144,39 @@ def test_a_retried_check_is_one_answer_with_one_ending(env, monkeypatch):
     old = next(i for i, m in enumerate(chat.messages) if m.get("content") == "Pierwsze podsumowanie")
     opened["o%d" % old] = True
     assert "Pierwsze podsumowanie" in "".join(ChatView(chat, opened, False, "", project=None).parts())
+
+
+def test_erc_errors_of_ready_made_blocks_are_not_sent_to_the_model():
+    from grafit.modes.pcb import blocks
+    design = {"components": [{"ref": "R9", "footprint": "A:B"}], "nets": {},
+              "blocks": [{"type": "usb_c"}, {"type": "ldo_3v3"}]}
+    inside = "Pin not connected: Symbol J1 Pin A2 [TX1+] @(1, 2)"
+    mine = "Pin not connected: Symbol R9 Pin 1 @(1, 2)"
+    mixed = "Outputs joined: Symbol U1 Pin 2; Symbol R9 Pin 2"
+    assert blocks.fixable([inside, mine, mixed], design) == [mine, mixed]
+
+
+def test_a_pin_the_footprint_lacks_is_marked_unused(monkeypatch):
+    from grafit.modes.pcb import schematic
+    monkeypatch.setattr(schematic, "_choose", lambda comp, wired, lib: schematic._box("J1", ["1", "A2"]))
+    comp = {"ref": "J1", "value": "USB", "footprint": "A:B", "description": "", "pads": {"1"}}
+    made = schematic.schematic({"components": {"J1": comp}, "nets": {"A": [("J1", "1")]}}, "x", dirs=[])
+    assert made.count("(no_connect") == 1
+
+
+def test_work_that_ends_without_words_asks_once_for_a_summary(env, monkeypatch):
+    from grafit.ui.chatview import ChatView
+    win, proj, H = env
+    win.chats.new_session()
+    chat = win.chats.session
+    chat.add_user("Zrób płytkę")
+    chat.messages.append({"role": "assistant", "content": "Zaczynam od listy części"})
+    begun = []
+    monkeypatch.setattr(win.answers, "_begin", begun.append)
+    assert win.agent.wrap_up("limit") and not win.agent.wrap_up("limit")
+    assert begun == ["chat"] and win.agent.loop.wrapped
+    shown = "".join(ChatView(chat, {}, False, "", project=None).parts())
+    assert "Zaczynam od listy" in shown and shown.count('class="who"') == 1     # nothing came after: it stays
+    assert "kopiuj odpowiedź" in shown
+    win.agent.loop.reset()
+    assert not win.agent.loop.wrapped

@@ -1,5 +1,9 @@
 # Grafit changes
 
+## 0.32.8
+- **Chat:** a button that copies the answer, and copying of reports. When work ends without a word (e.g. the step limit) the model is asked once for a summary. A long list of changes is folded
+- **PCB:** ERC errors inside ready-made blocks are not sent back to the model. Symbol pins the footprint does not have are marked unused
+
 ## 0.32.7
 - **Chat:** a failed check and the fix stay inside one answer, with one list of changes and one tok/s counter at the end. The description from before the check folds behind an arrow
 

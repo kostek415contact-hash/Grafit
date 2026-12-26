@@ -96,6 +96,7 @@ Czat rysuje `render`: `ChatView.parts()` dzieli rozmowę na starsze wymiany i os
 - `blender_obj.py` – FBX na OBJ w Blenderze
 - `model3d.py` – czyta OBJ i STL
 - `catalog.py` – co projekt ma do pokazania
+- `results.py` – pliki zachowane po testach automatycznych
 - `uimode.py` – makiety UI
 - `ui_shot.py` – zrzut makiety w osobnym procesie
 - `comfy.py` – połączenie z ComfyUI
@@ -157,6 +158,7 @@ Czat rysuje `render`: `ChatView.parts()` dzieli rozmowę na starsze wymiany i os
 ### `ui/` – wszystko, co widać
 - `main_window.py` – start i zamknięcie okna, tworzy części z `window/`
 - `chatview.py` – rozmowa jako HTML
+- `chatstats.py` – liczby pod odpowiedzią
 - `chatpane.py` – podmienia tylko zmieniony koniec czatu
 - `textfmt.py` – prosty markdown, przycisk kopiowania
 - `highlight.py` – kolorowanie kodu

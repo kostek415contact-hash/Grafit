@@ -291,7 +291,7 @@ def schematic(design: dict, name: str, dirs: list | None = None, no_connect=()) 
             if net is not None and (sx, sy, net) not in done:       # stacked pins share one label
                 done.add((sx, sy, net))
                 pins_drawn.append((sx, sy, net, angle, "%s/%s/%s/%d" % (name, ref, pad, unit)))
-            elif net is None and "%s.%s" % (ref, pad) in free:
+            elif net is None and ("%s.%s" % (ref, pad) in free or comp and comp.get("pads") and pad not in comp["pads"]):
                 items.append("  (no_connect (at %s %s) (uuid %s))" % (sx, sy, _id(name, ref, pad, unit, "nc")))
         _cover(sheet, cx, cy, pins.values())
         x += right - left + 7.62

@@ -100,10 +100,27 @@ class Agent(Component):
             self.app.view._update_buttons()
             return
         if self.loop.over_limit:
-            self.ui.lbl_stats.setText(tr("Limit %d kroków agenta. Napisz „kontynuuj”, żeby pracować dalej.") % MAX_STEPS)
+            why = tr("Limit %d kroków agenta. Napisz „kontynuuj”, żeby pracować dalej.") % MAX_STEPS
+            if self.wrap_up(why):
+                return
+            self.ui.lbl_stats.setText(why)
             self.app.chats._save_now()
             self.app.view._update_buttons()
             return
         self.app.chats.session.start_assistant()
         self.app.chats._save_now()
         self.app.answers._begin("chat")
+
+    def wrap_up(self, why: str) -> bool:
+        """The work ended without an answer: ask once for a short summary. False when it was asked already."""
+        if self.loop.wrapped:
+            return False
+        self.loop.wrapped = True
+        chat = self.app.chats.session
+        chat.add_user("Stop working now and call no more tools. In a few sentences, in the language of the request, "
+                      "say what you made or changed, what is still wrong and what the user should check.")
+        chat.messages[-1].update(auto=why, retry=True)       # shown inside the same answer
+        chat.start_assistant()
+        self.app.chats._save_now()
+        self.app.answers._begin("chat")
+        return True

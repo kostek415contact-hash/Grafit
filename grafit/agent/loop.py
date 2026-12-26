@@ -23,6 +23,7 @@ class ToolLoop:
         """A new request of the user."""
         self.steps, self.recent, self.cancelled = 0, [], False
         self.halted = ""                    # why the loop stopped itself; empty when the user did
+        self.wrapped = False                # the summary was asked for: no more tools
         self.passed = set()                  # calls that plugin hooks have already let through
         self.followups = []                  # finished calls whose PostToolUse hooks still have to run
 

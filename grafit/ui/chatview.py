@@ -10,7 +10,7 @@ from PyQt6.QtCore import QUrl
 
 from ..extensions import web
 from .highlight import diff_line, lang_of
-from .textfmt import md_to_html
+from .textfmt import copy_link, md_to_html
 from .theme import c
 from ..workspace.tool_schemas import describe_call
 from ..workspace import attach
@@ -195,7 +195,7 @@ class ChatView:
 
     def changes(self, i: int, calls: list) -> str:
         key = "f%d" % i
-        opened = self.is_open(key, True)
+        opened = self.is_open(key, len(calls) <= AUTO_OPEN or any(x["id"] == self.awaiting for x in calls))
         rows, plus, minus = [], 0, 0
         for call in calls:
             name, args = call["function"]["name"], args_of(call)
@@ -239,6 +239,8 @@ class ChatView:
                 work.clear()
         total = len(self.session.messages)
         redo = max((i for i, m in msgs if m.get("retry")), default=-1)     # what was said before it is out of date
+        said = [i for i, m in msgs if m["role"] == "assistant" and m.get("content")]
+        redo = min(redo, said[-1] if said else -1)          # the last words stay, when nothing came after them
         for i, m in msgs:
             if m["role"] != "assistant":                 # a failed check and its notes, inside the same answer
                 flush()
@@ -274,6 +276,10 @@ class ChatView:
             runs = [r for _i, m in msgs for r in m.get("runs") or []]
             if runs:
                 out.append(self.stats(start, runs))
+            text = "\n\n".join(m["content"] for i, m in msgs if m.get("content")
+                               and (m["role"] == "note" or m["role"] == "assistant" and i >= redo))
+            if text:
+                out.append(copy_link(text, tr("⧉ kopiuj odpowiedź")))
         return "".join(out)
 
     def aside(self, i: int, m: dict) -> str:
@@ -281,7 +287,8 @@ class ChatView:
         if m["role"] == "note":
             img = ('<br><img src="%s" width="480">' % QUrl.fromLocalFile(m["image"]).toString()
                    if m.get("image") and Path(m["image"]).is_file() else "")
-            return '<div class="a">%s%s</div>' % (md_to_html(m["content"]), img)
+            copy = copy_link(m["content"]) if len(m["content"]) > 200 else ""          # a report
+            return '<div class="a">%s%s</div>%s' % (md_to_html(m["content"]), img, copy)
         key = "u%d" % i
         shown = self.is_open(key, False)
         out = '<div class="row">%s</div>' % self.arrow(key, shown, html.escape(m["auto"]))

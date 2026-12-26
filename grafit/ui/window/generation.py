@@ -266,7 +266,7 @@ class Answers(Component):
         if self.overthought and not self.app.agent.loop.cancelled:
             self._cut_thinking()
             return
-        calls = info.get("tool_calls") or []
+        calls = [] if self.app.agent.loop.wrapped else info.get("tool_calls") or []
         if info.get("tokens"):
             self.app.stats.add(answers=0 if calls else 1, tokens=info["tokens"],
                            seconds=max(0.0, time.monotonic() - self.t_start))
@@ -284,9 +284,12 @@ class Answers(Component):
             self.app.agent.loop.start(calls)
             self.app.view._update_buttons()
             return
+        silent = self.app.agent.loop.steps and not self.app.chats.session.messages[-1].get("content")
         if not info["stopped"] and info["finish"] != "length":
             self.app.chats.session.finish()
         self.app.chats.session.drop_empty_partial()
+        if silent and not info["stopped"] and self.app.agent.wrap_up(tr("Prośba o podsumowanie")):
+            return
         self.app.chats._save_now()
         self.app.chats._refresh_sessions(self.app.chats.session.id)
         if info["stopped"]:

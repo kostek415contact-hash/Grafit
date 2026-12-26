@@ -22,6 +22,19 @@ def catalogue() -> str:
                      for name, b in library().items())
 
 
+def fixable(errors: list, design) -> list:
+    """The ERC errors the model can do something about: not the ones that only name parts of ready-made blocks."""
+    if not isinstance(design, dict):
+        return errors
+    full, _ = expand(dict({"components": [], "nets": {}}, **design))
+    ready = {c.get("ref") for c in full.get("components") or [] if isinstance(c, dict) and c.get("group")}
+
+    def own(message):
+        refs = re.findall(r"Symbol (#?[A-Z]+\d+)", message)
+        return not refs or not set(refs) <= ready
+    return [m for m in errors if own(m)]
+
+
 def expand(design: dict) -> tuple:
     """(design with the blocks turned into components and nets, errors)."""
     wanted = design.get("blocks") if isinstance(design, dict) else None

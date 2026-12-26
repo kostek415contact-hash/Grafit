@@ -9,10 +9,10 @@ _FENCE = re.compile(r"```[^\n]*\n.*?(?:```|\Z)", re.S)
 SNIPPETS = {}          # code of the finished blocks on screen, by the id in their "copy:" link
 
 
-def _copy_link(code: str) -> str:
+def copy_link(code: str, label: str = "") -> str:
     key = "%x" % (hash(code) & 0xffffffffffff)
     SNIPPETS[key] = code
-    return '<div align="right"><a class="step" href="copy:%s">%s</a></div>' % (key, tr("⧉ kopiuj"))
+    return '<div align="right"><a class="step" href="copy:%s">%s</a></div>' % (key, label or tr("⧉ kopiuj"))
 
 
 def _inline(t: str) -> str:
@@ -31,7 +31,7 @@ def md_to_html(text: str) -> str:
         first, body = m.group(0).split("\n", 1)
         if body.endswith("```"):           # a block still being written gets no button yet
             body = body[:-3]
-            out.append(_copy_link(body.rstrip("\n")))
+            out.append(copy_link(body.rstrip("\n")))
         out.append('<pre class="code">%s</pre>' % colorize(body.rstrip("\n"), first[3:].strip().split(" ")[0]))
         pos = m.end()
     out.append(_inline(text[pos:].lstrip("\n") if pos else text))

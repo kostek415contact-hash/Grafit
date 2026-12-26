@@ -1,10 +1,12 @@
 """PCB designs: the netlist and schematic, the draft board in the background, its pictures and KiCad's checks."""
+import json
 import shutil
 import time
 
 from PyQt6.QtCore import QProcess, QTimer
 
 from ...core.i18n import tr
+from ...modes.pcb import blocks
 from ...modes.pcb import design as pcb
 from ...modes.pcb import drawings
 from ...workspace.project import ToolError
@@ -139,12 +141,19 @@ class Boards(Component):
         if parts:
             self.app.offers._add_note("\n".join(parts))
         # only the schematic follows from the design; the layout behind DRC is Grafit's, the model cannot fix it
-        wrong = [m for s, m in result["erc"] or [] if s == "error"]
+        wrong = self._fixable(rel, [m for s, m in result["erc"] or [] if s == "error"])
         if wrong and self.app.offers.fix_rounds < MAX_FIX_ROUNDS:
             self.app.offers._send_errors("ERC", "KiCad ERC of the schematic generated from " + rel, 1,
                                          "\n".join(wrong[:30]))
             return
         self._offer_editor(target)
+
+    def _fixable(self, rel, errors: list) -> list:
+        try:
+            design = json.loads((self.app.projects.project.root / rel).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return errors
+        return blocks.fixable(errors, design)
 
     def _offer_editor(self, target):
         editor = shutil.which("pcbnew")

@@ -1,5 +1,9 @@
 # Zmiany w Grafit
 
+## 0.32.8
+- **Czat:** przycisk „kopiuj odpowiedź” i kopiowanie raportów. Gdy praca kończy się bez słowa (np. limit kroków), model dostaje jedną prośbę o podsumowanie. Długa lista zmian jest zwinięta
+- **PCB:** błędy ERC wewnątrz gotowych bloków nie wracają do modelu. Nóżki symbolu, których nie ma w obudowie, są oznaczane jako nieużywane
+
 ## 0.32.7
 - **Czat:** nieudane sprawdzenie i poprawka mieszczą się w jednej odpowiedzi, z jedną listą zmian i jednym licznikiem tok/s na końcu. Opis sprzed sprawdzenia zwija się pod strzałką
 
