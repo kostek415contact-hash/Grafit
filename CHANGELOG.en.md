@@ -1,5 +1,9 @@
 # Grafit changes
 
+## 0.26.0
+- **Every holiday:** 24 occasions of the year have their own animation and greeting (Easter with a bunny, New Year fireworks, Halloween with a ghost, grave candles on 1 November and more). Movable feasts are computed
+- **Settings → Appearance → Christmas decorations** can preview any holiday at once
+
 ## 0.25.0
 - **Christmas:** falling snow, lights and a sleigh flying by. On by itself in December; switch off with **+ → Theme → Snow and lights** or in Settings → Appearance
 

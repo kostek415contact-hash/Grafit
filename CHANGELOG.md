@@ -1,5 +1,9 @@
 # Zmiany w Grafit
 
+## 0.26.0
+- **Wszystkie święta:** 24 okazje w roku mają własne animacje i powitanie (m.in. Wielkanoc z zającem, fajerwerki w sylwestra, Halloween z duchem, znicze 1 listopada). Ruchome święta liczą się same
+- W **Ustawienia → Wygląd → Dekoracje świąteczne** można obejrzeć każde święto od razu
+
 ## 0.25.0
 - **Święta:** padający śnieg, lampki i przelatujące sanie. W grudniu włączają się same; wyłączysz je w **+ → Motyw → Śnieg i lampki** albo w Ustawieniach → Wygląd
 

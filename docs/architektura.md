@@ -52,6 +52,7 @@ Czat rysuje `render`: `ChatView.parts()` dzieli rozmowę na starsze wymiany i os
 ### `core/` – ustawienia i język (nic z Grafita nie potrzebuje)
 - `config.py` – ustawienia i profile modeli
 - `paths.py` – foldery z danymi
+- `holidays.py` – kalendarz świąt (same daty)
 - `profile_files.py` – eksport i import profili
 - `i18n.py` – wybór języka
 - `en.py` – teksty angielskie
@@ -162,7 +163,8 @@ Czat rysuje `render`: `ChatView.parts()` dzieli rozmowę na starsze wymiany i os
 - `modelcards.py` – nazwa modelu, karta, przełącznik, pasek potwierdzenia
 - `plusmenu.py` – menu pod „+” przy polu wiadomości
 - `zoomview.py` – powiększany podgląd obrazów i SVG
-- `festive.py` – śnieg, lampki i sanie nad oknem
+- `festive.py` – animacje świąteczne nad oknem
+- `festive_art.py` – rysunki do nich
 - `meshview.py` – obracany widok 3D
 - `autotests/` – testy automatyczne: `app_cases`, `model_cases`, `pcb_cases`
 - `modelpage.py` – suwaki i podsumowanie pamięci

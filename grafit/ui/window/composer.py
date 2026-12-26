@@ -108,7 +108,7 @@ class Composer(Component):
         self.app.view.apply_theme(self.app.cfg.data["theme"])
 
     def toggle_festive(self):
-        choice = "off" if self.ui.festive.enabled else "on"
+        choice = "auto" if self.app.cfg.data.get("festive") == "off" else "off"
         self.app.cfg.data["festive"] = choice
         self.app.cfg.save()
         self.ui.festive.set_choice(choice)

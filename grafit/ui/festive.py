@@ -1,4 +1,4 @@
-"""Christmas decorations over the window: falling snow, a string of lights and, now and then, a sleigh.
+"""Holiday decorations over the window: what belongs to the day (core/holidays.py) falls, rises or flies by.
 
 The layer lets every click through. Only the places that changed are repainted, so what lies underneath is not
 redrawn as a whole, and nothing moves while the window cannot be seen or you are working in another program."""
@@ -6,29 +6,31 @@ import datetime
 import math
 import random
 
-from PyQt6.QtCore import QPointF, QRect, QRectF, Qt, QTimer
-from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPen, QRegion
+from PyQt6.QtCore import QPointF, QRect, Qt, QTimer
+from PyQt6.QtGui import QColor, QPainter, QRegion
 from PyQt6.QtWidgets import QApplication, QWidget
 
-from . import theme
+from . import festive_art, theme
+from ..core import holidays
 
-AUTO, ON, OFF = "auto", "on", "off"
+AUTO, OFF = "auto", "off"
 TICK_MS = 66
-FLAKES = 55
-LIGHTS_GAP = 46                 # pixels between two bulbs
-BULBS = ("#e0313f", "#f2b632", "#3fb56b", "#3f8fe0", "#d96fd0")
-GARLAND_H = 18
-SLEIGH_Y = 60                   # below the top bar of the window
-SLEIGH_EVERY = 45.0             # seconds
-SLEIGH_W, SLEIGH_H = 190, 46
+GARLAND_GAP = 46
+GARLAND_H = 20
+FLYER_Y = 60                    # below the top bar of the window
+FLYER_EVERY = 45.0              # seconds
+COUNT = {"fall": 34, "rise": 22, "burst": 0, "still": 9}
 
 
-def in_season(today: datetime.date) -> bool:
-    return today.month == 12 or (today.month == 1 and today.day <= 6)
-
-
-def wanted(choice: str, today: datetime.date | None = None) -> bool:
-    return choice == ON or (choice != OFF and in_season(today or datetime.date.today()))
+def chosen(choice: str, today: datetime.date | None = None):
+    """The holiday to show: the day's own ("auto"), a picked one, or None."""
+    if choice == OFF:
+        return None
+    if choice in holidays.ALL:
+        return holidays.ALL[choice]
+    if choice == "on":                                   # saved by 0.25.0
+        return holidays.ALL["christmas"]
+    return holidays.on(today or datetime.date.today())
 
 
 class Festive(QWidget):
@@ -38,18 +40,29 @@ class Festive(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.random = random.Random()
-        self.flakes = []                    # [x, y, size, fall speed, sway phase]
+        self.holiday = None
+        self.choice = choice
+        self.items = []                  # dicts: x, y, vx, vy, size, phase, shape, colour, life
         self.time = 0.0
-        self.sleigh = None                  # x of the sleigh while it flies
-        self.next_sleigh = 8.0
+        self.flyer = None                # x of the sleigh, bunny or ghost while it crosses
+        self.next_flyer = 8.0
+        self.next_burst = 0.5
+        self.day = None
         self.enabled = False
         self.timer = QTimer(self)
         self.timer.setInterval(TICK_MS)
         self.timer.timeout.connect(self.tick)
+        self.midnight = QTimer(self)
+        self.midnight.timeout.connect(self._new_day)
+        self.midnight.start(60_000)
         self.set_choice(choice)
 
     def set_choice(self, choice: str):
-        self.enabled = wanted(choice)
+        self.choice, self.day = choice, datetime.date.today()
+        self.holiday = chosen(choice, self.day)
+        self.enabled = self.holiday is not None
+        self.items, self.flyer, self.next_flyer = [], None, self.time + 8
+        self.next_burst = self.time + .3
         self.setVisible(self.enabled)
         if self.enabled:
             self.place()
@@ -57,29 +70,84 @@ class Festive(QWidget):
         else:
             self.timer.stop()
 
+    def _new_day(self):
+        """The program may stay open over midnight."""
+        if datetime.date.today() != self.day:
+            self.set_choice(self.choice)
+
     def place(self):
         self.setGeometry(self.parentWidget().rect())
         self.raise_()
 
     # ---------- movement
-    def _flake(self, top: bool) -> list:
+    def _item(self, anywhere: bool) -> dict:
+        r, h = self.random, self.holiday
+        size = r.choice((1.8, 2.6, 3.6, 4.6, 6.5) if h.shapes == ("flake",) else (6, 7, 8, 9, 11))
+        width, height = max(1, self.width()), max(1, self.height())
+        speed = 0.7 + size * 0.22
+        item = {"x": r.uniform(0, width), "size": size, "phase": r.uniform(0, 6.28), "life": None, "vx": 0.0,
+                "shape": r.choice(h.shapes), "colour": r.choice(h.colours)}
+        if h.motion == "still":                  # candles stand along the bottom edge, evenly
+            item.update(x=(len(self.items) + .5) * width / COUNT["still"], size=11.0, vy=0.0, y=height - 16.0)
+        elif h.motion == "rise":
+            item.update(vy=-speed, y=r.uniform(0, height) if anywhere else height + 24)
+        else:
+            item.update(vy=speed, y=r.uniform(0, height) if anywhere else r.uniform(-30, -10))
+        return item
+
+    def _burst(self):
+        """One firework."""
         r = self.random
-        size = r.choice((1.4, 1.8, 2.2, 2.6, 3.4, 4.6))
-        return [r.uniform(0, max(1, self.width())), r.uniform(-20, 0) if top else r.uniform(0, max(1, self.height())),
-                size, 0.35 + size * 0.28, r.uniform(0, 6.28)]
+        x, y = r.uniform(.1, .9) * self.width(), r.uniform(.12, .5) * self.height()
+        colour = r.choice(self.holiday.colours)
+        for k in range(32):
+            a, speed = k * math.tau / 32, r.uniform(2.6, 6.0)
+            self.items.append({"x": x, "y": y, "vx": math.cos(a) * speed, "vy": math.sin(a) * speed, "size": 7.0,
+                               "phase": 0.0, "shape": "spark", "colour": colour, "life": r.randint(14, 24)})
 
     @staticmethod
-    def _flake_rect(flake: list) -> QRect:
-        x, y, size = flake[:3]
-        return QRect(int(x - size) - 2, int(y - size) - 2, int(size * 2) + 5, int(size * 2) + 5)
+    def _rect(item: dict) -> QRect:
+        s = item["size"] * 2.4
+        return QRect(int(item["x"] - s), int(item["y"] - s), int(s * 2) + 2, int(s * 2) + 2)
 
-    def _sleigh_rect(self) -> QRect:
-        return QRect(int(self.sleigh) - 4, SLEIGH_Y - 16, SLEIGH_W + 8, SLEIGH_H + 24)
+    def _flyer_rect(self) -> QRect:
+        width = festive_art.FLYERS[self.holiday.flyer][1]
+        return QRect(int(self.flyer) - 6, FLYER_Y - 24, width + 16, 72)
+
+    def _move(self, dirty: QRegion) -> QRegion:
+        h = self.holiday
+        if h.motion == "burst":
+            if self.time >= self.next_burst:
+                self._burst()
+                self.next_burst = self.time + self.random.uniform(.5, 1.3)
+        elif len(self.items) != COUNT[h.motion]:
+            self.items = []
+            for _ in range(COUNT[h.motion] if h.shapes != ("flake",) else 55):
+                self.items.append(self._item(True))
+        for i, it in enumerate(self.items):
+            dirty += self._rect(it)
+            if h.motion == "still":
+                it["phase"] += .12
+            elif it["life"] is not None:                 # a spark slows down, drops and goes out
+                it["life"] -= 1
+                it["vx"], it["vy"] = it["vx"] * .93, it["vy"] * .93 + .14
+                it["x"], it["y"] = it["x"] + it["vx"], it["y"] + it["vy"]
+            else:
+                it["phase"] += .05
+                it["x"] += math.sin(self.time * 1.3 + it["phase"]) * .6
+                it["y"] += it["vy"]
+                if it["y"] > self.height() + 30 or it["y"] < -40:
+                    it = self.items[i] = self._item(False)
+            dirty += self._rect(it)
+        self.items = [it for it in self.items if it["life"] is None or it["life"] > 0]
+        if h.shapes == ("flake",) and len(self.items) < 55:
+            self.items += [self._item(True) for _ in range(55 - len(self.items))]
+        return dirty
 
     def tick(self):
         window = self.window()
         away = QApplication.applicationState() == Qt.ApplicationState.ApplicationInactive
-        if not self.isVisible() or window.isMinimized() or away or self.width() < 50:
+        if not self.enabled or not self.isVisible() or window.isMinimized() or away or self.width() < 50:
             return
         # no event filter on the window: it could still be called while the window is being destroyed
         if self.size() != self.parentWidget().size():
@@ -87,115 +155,40 @@ class Festive(QWidget):
         elif self.parentWidget().children()[-1] is not self:   # a page or card opened after us
             self.raise_()
         self.time += TICK_MS / 1000
-        dirty = QRegion()
-        if len(self.flakes) != FLAKES:
-            self.flakes = [self._flake(False) for _ in range(FLAKES)]
-        for i, f in enumerate(self.flakes):
-            dirty += self._flake_rect(f)
-            f[0] += math.sin(self.time * 1.3 + f[4]) * 0.6
-            f[1] += f[3] * 1.3
-            if f[1] > self.height() + 6:
-                f = self.flakes[i] = self._flake(True)
-            dirty += self._flake_rect(f)
-        if self.sleigh is None and self.time >= self.next_sleigh:
-            self.sleigh = float(-SLEIGH_W)
-        if self.sleigh is not None:
-            dirty += self._sleigh_rect()
-            self.sleigh += 8
-            dirty += self._sleigh_rect()
-            if self.sleigh > self.width():
-                self.sleigh, self.next_sleigh = None, self.time + SLEIGH_EVERY
+        dirty = self._move(QRegion())
+        if self.holiday.flyer:
+            if self.flyer is None and self.time >= self.next_flyer:
+                self.flyer = float(-festive_art.FLYERS[self.holiday.flyer][1])
+            if self.flyer is not None:
+                dirty += self._flyer_rect()
+                self.flyer += 8
+                dirty += self._flyer_rect()
+                if self.flyer > self.width():
+                    self.flyer, self.next_flyer = None, self.time + FLYER_EVERY
         if int(self.time * 1000) % 500 < TICK_MS:              # the lights change twice a second
             dirty += QRect(0, 0, self.width(), GARLAND_H)
         self.update(dirty)
 
     # ---------- drawing
     def paintEvent(self, e):
+        h = self.holiday
+        if h is None:
+            return
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         light = QColor(theme.c("#1a1a1a")).lightness() > 128
-        self._lights(p, light)
-        if self.sleigh is not None:
-            self._sleigh(p, light)
-        snow = QColor("#8fb3d9" if light else "#ffffff")      # white snow does not show on a light theme
-        p.setPen(Qt.PenStyle.NoPen)
-        for x, y, size, _speed, _phase in self.flakes:
-            snow.setAlpha(min(220, 80 + int(size * 32)))
-            p.setBrush(snow)
-            p.drawEllipse(QPointF(x, y), size, size)
-
-    def _lights(self, p: QPainter, light: bool):
-        step = int(self.time * 2)
-        wire = QPainterPath(QPointF(0, 1))
-        n = self.width() // LIGHTS_GAP + 1
-        for i in range(n):
-            wire.quadTo(QPointF(i * LIGHTS_GAP + LIGHTS_GAP / 2, 9), QPointF((i + 1) * LIGHTS_GAP, 1))
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setPen(QPen(QColor("#3c6b47" if light else "#2f5c3c"), 1.6))
-        p.drawPath(wire)
-        p.setPen(Qt.PenStyle.NoPen)
-        for i in range(n):
-            x = i * LIGHTS_GAP + LIGHTS_GAP / 2
-            colour = QColor(BULBS[i % len(BULBS)])
-            lit = (i + step) % 3 != 0
-            if lit:
-                glow = QColor(colour)
-                glow.setAlpha(55)
-                p.setBrush(glow)
-                p.drawEllipse(QPointF(x, 10), 6, 7)
-            p.setBrush(colour if lit else colour.darker(220))
-            p.drawEllipse(QPointF(x, 10), 2.6, 3.8)
-            p.setBrush(QColor("#8a8f7a"))
-            p.drawRect(QRectF(x - 1.5, 4.5, 3, 2.5))
-
-    def _sleigh(self, p: QPainter, light: bool):
-        """Two reindeer and a sleigh, as a silhouette, gently rising and falling."""
-        x, y = self.sleigh, SLEIGH_Y + math.sin(self.time * 3) * 4
-        ink = QColor("#5a4632" if light else "#e9dcc3")
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor("#c8323f"))                          # the sleigh
-        body = QPainterPath(QPointF(x, y + 10))
-        body.lineTo(x + 8, y + 28)
-        body.lineTo(x + 40, y + 28)
-        body.quadTo(x + 50, y + 24, x + 46, y + 14)
-        body.lineTo(x + 18, y + 18)
-        body.closeSubpath()
-        p.drawPath(body)
-        p.setBrush(QColor("#d94b57"))
-        p.drawEllipse(QPointF(x + 25, y + 8), 8, 9)            # the driver
-        p.setBrush(QColor("#f3ded0"))
-        p.drawEllipse(QPointF(x + 28, y - 3), 4.5, 4.5)
-        p.setBrush(QColor("#f4f4f4"))
-        p.drawEllipse(QPointF(x + 30, y + 1), 4.5, 3.5)        # beard
-        p.setBrush(QColor("#d94b57"))
-        hat = QPainterPath(QPointF(x + 23, y - 5))
-        hat.lineTo(x + 30, y - 7)
-        hat.lineTo(x + 17, y - 12)
-        hat.closeSubpath()
-        p.drawPath(hat)
-        p.setBrush(QColor("#f4f4f4"))
-        p.drawEllipse(QPointF(x + 17, y - 12), 2.4, 2.4)
-        p.setPen(QPen(ink, 1.8))
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.drawLine(QPointF(x + 2, y + 34), QPointF(x + 44, y + 34))      # runner
-        p.drawArc(QRectF(x + 36, y + 22, 16, 12), -90 * 16, 160 * 16)
-        p.drawLine(QPointF(x + 14, y + 28), QPointF(x + 14, y + 34))
-        p.drawLine(QPointF(x + 36, y + 28), QPointF(x + 36, y + 34))
-        p.setPen(QPen(ink, 1.0))
-        p.drawLine(QPointF(x + 46, y + 14), QPointF(x + 172, y + 14))    # reins
-        for k, dx in enumerate((82, 140)):
-            swing = math.sin(self.time * 11 + k * 1.6) * 5
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(ink)
-            p.drawEllipse(QPointF(x + dx, y + 18), 13, 7)
-            p.drawEllipse(QPointF(x + dx + 16, y + 8), 6, 5)
-            p.setPen(QPen(ink, 2.2))
-            p.drawLine(QPointF(x + dx + 8, y + 15), QPointF(x + dx + 14, y + 10))
-            for leg, way in ((-9, 1), (-5, -1), (6, -1), (10, 1)):
-                p.drawLine(QPointF(x + dx + leg, y + 22), QPointF(x + dx + leg + swing * way, y + 34))
-            p.setPen(QPen(ink, 1.2))
-            for tip in ((13, -5), (20, -6), (23, -1)):
-                p.drawLine(QPointF(x + dx + 16, y + 4), QPointF(x + dx + tip[0], y + tip[1]))
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor("#ff4d4d"))
-        p.drawEllipse(QPointF(x + 163, y + 9), 2.2, 2.2)       # the first one's red nose
+        festive_art.garland(p, h.garland, self.width(), GARLAND_GAP, h.colours, int(self.time * 2), light)
+        if self.flyer is not None:
+            festive_art.FLYERS[h.flyer][0](p, self.flyer, FLYER_Y, self.time, light)
+        for it in self.items:
+            colour = QColor(it["colour"])
+            if light and colour.lightness() > 215:           # white does not show on a light theme
+                colour = QColor("#8fb3d9")
+            if it["life"] is not None:
+                colour.setAlpha(min(255, it["life"] * 18))
+            elif it["shape"] != "candle":
+                colour.setAlpha(min(225, 110 + int(it["size"] * 24)))
+            p.save()
+            p.translate(QPointF(it["x"], it["y"]))
+            festive_art.shape(p, it["shape"], it["size"], colour, it["phase"])
+            p.restore()

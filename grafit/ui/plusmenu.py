@@ -56,9 +56,9 @@ def build(app) -> QMenu:
         action.setCheckable(True)
         action.setChecked(name == now)
     themes.addSeparator()
-    snow = themes.addAction(tr("Śnieg i lampki"), lambda: app.composer.toggle_festive())
+    snow = themes.addAction(tr("Dekoracje świąteczne"), lambda: app.composer.toggle_festive())
     snow.setCheckable(True)
-    snow.setChecked(app.ui.festive.enabled)
+    snow.setChecked(app.cfg.data.get("festive") != "off")
     themes.addAction(tr("Więcej w ustawieniach…"), lambda: app.pages.open_settings(tr("Wygląd")))
 
     extra = _submenu(menu, "plugin", tr("Pluginy"))

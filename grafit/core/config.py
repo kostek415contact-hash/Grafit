@@ -97,7 +97,7 @@ class Config:
             "favorites": [],
             "model_columns": 2,
             "theme": {},                     # name, own colours, contrast, font size
-            "festive": "auto",               # Christmas decorations: auto (December) | on | off
+            "festive": "auto",               # holiday decorations: auto (by the calendar) | off | a holiday key
             "chat": {},                      # how the blocks of an answer fold
             "hub_tab": 1,                    # model hub: 1 = discover, 0 = on this computer
             "markets": [],                   # plugin catalogs added by the user (owner/repo)

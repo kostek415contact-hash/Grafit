@@ -52,6 +52,7 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 ### `core/` – settings and language (needs nothing else from Grafit)
 - `config.py` – settings and model profiles
 - `paths.py` – data folders
+- `holidays.py` – the holiday calendar (dates only)
 - `profile_files.py` – profile export and import
 - `i18n.py` – language choice
 - `en.py` – English texts
@@ -162,7 +163,8 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 - `modelcards.py` – model name, card, segmented switch, confirm bar
 - `plusmenu.py` – the menu under “+” next to the message box
 - `zoomview.py` – zoomable preview of pictures and SVG
-- `festive.py` – snow, lights and a sleigh over the window
+- `festive.py` – holiday animations over the window
+- `festive_art.py` – their drawings
 - `meshview.py` – the rotatable 3D view
 - `autotests/` – the automatic tests: `app_cases`, `model_cases`, `pcb_cases`
 - `modelpage.py` – sliders and memory summary

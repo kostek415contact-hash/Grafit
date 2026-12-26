@@ -157,8 +157,8 @@ class View(Component):
             hour = time.localtime().tm_hour
             hello = (tr("Późno, a Ty z pomysłem?") if hour >= 22 or hour < 5 else
                      tr("Dzień dobry, od czego zaczynamy?") if hour < 11 else tr("Miło Cię widzieć"))
-            if self.ui.festive.enabled:
-                hello = tr("Wesołych Świąt! Od czego zaczynamy?")
+            if self.ui.festive.holiday:
+                hello = self.ui.festive.holiday.greeting
             self.ui.greeting.setText(hello if not self.app.projects.project else tr("Co robimy w projekcie %s?") % self.app.projects.project.name)
             return
         self.ui._set_empty(False)

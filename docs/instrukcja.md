@@ -258,7 +258,7 @@ Potrzebne jest ComfyUI (domyślnie `~/ComfyUI`, zmiana w **Ustawienia → Narzę
 
 **Dyktowanie:** `sudo dnf install python3-pywhispercpp pipewire-utils`, potem **Ustawienia → Dyktowanie → Pobierz model mowy** (ok. 500 MB). Nagranie nie wychodzi z komputera i jest kasowane po zamianie na tekst.
 
-**Dekoracje świąteczne** (śnieg, lampki, sanie) w trybie „Automatycznie” działają od 1 grudnia do 6 stycznia. Stają, gdy okno jest zminimalizowane albo pracujesz w innym programie. Nie przeszkadzają w klikaniu. Motyw **Święta** wybierzesz w **+ → Motyw**.
+**Dekoracje świąteczne** w trybie „Automatycznie” pojawiają się same w dni świąt: Sylwester i Nowy Rok, Trzech Króli, tłusty czwartek, walentynki, Dzień Kobiet, pierwszy dzień wiosny, prima aprilis, Wielkanoc, śmigus-dyngus, majówka, Dzień Matki, Dzień Dziecka, Zielone Świątki, Boże Ciało, Dzień Ojca, 15 sierpnia, Dzień Programisty, Dzień Chłopaka, Halloween, Wszystkich Świętych i Zaduszki, 11 listopada, andrzejki, mikołajki i Boże Narodzenie (1 grudnia – 5 stycznia). W **Ustawienia → Wygląd** możesz obejrzeć każde święto albo wyłączyć dekoracje; szybki wyłącznik jest w **+ → Motyw**. Animacje stają, gdy okno jest zminimalizowane albo pracujesz w innym programie, i nie przeszkadzają w klikaniu.
 
 ## Skróty, dane, kopia zapasowa
 | Klawisze | Działanie |
