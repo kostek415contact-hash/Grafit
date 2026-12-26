@@ -1,0 +1,245 @@
+"""Things offered after an answer: tests, 3D props, UI preview (PCB designs go to boards.py)."""
+import shutil
+import time
+
+from pathlib import Path
+
+from ...modes import props, uimode
+from ...workspace.project import ToolError, is_unity
+from ...core.i18n import tr
+from .common import MAX_FIX_ROUNDS
+from ...workspace.runner import CommandRunner
+from .component import Component
+
+
+class Offers(Component):
+    def __init__(self, app):
+        super().__init__(app)
+        self.run_changed = False     # code changed since the last test/build offer
+        self.fix_rounds = 0
+        self.auto_check = ""         # "test"/"build" if the user said not to ask again in this chat
+        self.checking = None
+        self.runner = CommandRunner(self.app)
+        self.runner.finished.connect(self._check_done)
+        self.design = ""             # PCB or UI file changed in this run
+        self.prop_script = ""
+
+    # ---------- tests and build (only with the user's consent)
+    def forget_answer(self):
+        """Another chat or project: nothing from the last answer is waiting to be offered."""
+        self.run_changed, self.auto_check, self.prop_script, self.design = False, "", "", ""
+
+    def _commands(self) -> dict:
+        saved = self.app.cfg.data["commands"].get(self.app.switches._proj_key(), {}) if self.app.projects.project else {}
+        return {k: v for k, v in saved.items() if v}
+    def _offer_check(self):
+        cmds = self._commands()
+        if not (self.run_changed and cmds):
+            return
+        if self.auto_check in cmds and self.app.switches.may_run_unasked:
+            self._run_check(self.auto_check)
+            return
+        names = {"test": tr("Uruchom testy"), "build": tr("Uruchom build")}
+        actions = [(names[k], lambda always, kind=k: self._run_check(kind, always)) for k in ("test", "build") if k in cmds]
+        actions.append((tr("Pomiń"), lambda _: setattr(self, "run_changed", False)))
+        text = tr("Kod się zmienił. Sprawdzić?\n") + "\n".join("%s: %s" % (k, v) for k, v in cmds.items())
+        self.ui.ask.ask(text, actions, tr("Nie pytaj ponownie w tym czacie") if self.app.switches.may_run_unasked else "")
+    def _run_check(self, kind, always=False):
+        cmd = self._commands().get(kind)
+        if not cmd or self.app.switches.busy:
+            return
+        if always and self.app.switches.may_run_unasked:
+            self.auto_check = kind
+        self.run_changed, self.app.agent.loop.cancelled = False, False
+        self.checking = (kind, cmd)
+        self.ui.lbl_stats.setText(tr("Uruchamiam: %s") % cmd)
+        self.runner.start(cmd, self.app.switches._proj_key())
+        self.app.view._update_buttons()
+
+    # ---------- 3D props (model-written Blender script: always ask)
+    def _offer_prop(self):
+        script = self.prop_script
+        if not (self.app.projects.project and script):
+            return
+        blender = props.find_blender(self.app.cfg.data.get("blender", ""))
+        if not blender:
+            self.ui.lbl_stats.setText(tr("Skrypt zapisany, ale nie znaleziono Blendera: Ustawienia → Narzędzia."))
+            return
+        sandbox = props.sandbox_works()
+        fbx, _png = props.outputs(self.app.projects.project.root, script)
+        if blender == props.FLATPAK:
+            safety = tr("Blender z Flatpaka: bez sieci, ale ma dostęp do Twoich plików. Przeczytaj skrypt.")
+        elif sandbox:
+            safety = tr("W piaskownicy: bez sieci, zapis tylko do folderu propów i podglądu.")
+        else:
+            safety = tr("UWAGA: brak piaskownicy (bwrap). Skrypt ma pełny dostęp do plików, przeczytaj go przed uruchomieniem.")
+        text = tr("Wygenerować prop w Blenderze?\nskrypt: %s\nwynik: %s%s\n%s") % (
+            script, self.app.projects.project.rel(fbx), tr(" (nadpisze istniejący, kopia w .grafit)") if fbx.exists() else "", safety)
+        self.ui.ask.ask(text, [(tr("Generuj"), lambda _: self._run_prop(script, blender, sandbox)),
+                            (tr("Pomiń"), lambda _: setattr(self, "prop_script", ""))])
+    def _run_prop(self, script, blender, sandbox):
+        if self.app.switches.busy or not self.app.projects.project:
+            return
+        self.prop_script = ""
+        try:
+            source = self.app.projects.project.resolve(script)
+            fbx, png = props.outputs(self.app.projects.project.root, script)
+            self.app.projects.project.ensure_kod()
+            for out in (fbx, png):
+                self.app.projects.project.resolve(str(out))        # refuses a link that leads out of the project
+                out.parent.mkdir(parents=True, exist_ok=True)
+            if fbx.exists():
+                keep = self.app.projects.project.root / ".grafit" / "backups" / ("%d-%s" % (int(time.time() * 1000), fbx.name))
+                keep.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(fbx, keep)
+            png.unlink(missing_ok=True)
+        except (ToolError, OSError) as e:
+            self.ui.lbl_stats.setText(tr("Nie można wygenerować propa: %s") % e)
+            return
+        self.app.agent.loop.cancelled = False
+        self.checking = ("prop", script)
+        self.ui.lbl_stats.setText(tr("Blender generuje %s…") % fbx.name)
+        self.runner.start(props.command(blender, source, fbx, png, sandbox), self.app.switches._proj_key())
+        self.app.view._update_buttons()
+    def _prop_done(self, script, code, output):
+        fbx, png = props.outputs(self.app.projects.project.root, script)
+        report = props.report(output)
+        if self.app.agent.loop.cancelled:
+            self.ui.lbl_stats.setText(tr("Przerwano generowanie propa."))
+            return
+        if code != 0 or not report or not fbx.exists():
+            self.ui.lbl_stats.setText(tr("✗ Blender: błąd (kod %d)") % code)
+            if self.fix_rounds < MAX_FIX_ROUNDS:
+                self._send_errors("Blender", "blender " + script, code, output)
+            else:
+                self.ui.ask.ask(tr("Skrypt nadal nie działa.\n") + output[-600:], [(tr("Zamknij"), lambda _: None)])
+            return
+        self.app.chats.session.messages.append({"role": "note", "content": tr("Prop gotowy: %s\n%s") % (self.app.projects.project.rel(fbx), report),
+                                      "image": str(png) if png.exists() else ""})
+        self.app.chats._save_now()
+        self.ui.lbl_stats.setText(tr("✓ Prop zapisany: %s") % self.app.projects.project.rel(fbx))
+        self.app.view.render()
+        if is_unity(self.app.projects.project.root) and fbx.parent.parent.name == "Assets":
+            if (self.app.projects.project.root / props.UNITY_SCRIPT).exists():
+                self.ui.lbl_stats.setText(self.ui.lbl_stats.text() + "  ·  Unity: Tools → Grafit → Build prefabs")
+            else:
+                self.ui.ask.ask(tr("Dodać do projektu skrypt edytora Unity, który z FBX robi prefaby?\n") + props.UNITY_SCRIPT,
+                             [(tr("Dodaj skrypt"), lambda _: self._add_unity_builder()), (tr("Nie"), lambda _: None)])
+    def _add_unity_builder(self):
+        if self.app.switches.busy or not self.app.projects.project:
+            return
+        try:
+            edit = self.app.projects.toolbox.execute("create_file", {"path": props.UNITY_SCRIPT, "content": props.UNITY_BUILDER})
+            self.app.projects.toolbox.apply_edit(edit)
+        except (ToolError, OSError) as e:
+            self.ui.lbl_stats.setText(tr("Nie dodano skryptu: %s") % e)
+            return
+        self.app.changes._add_edit(edit)
+        self.app.projects._update_summary()
+        self.ui.lbl_stats.setText("Dodano. W Unity: Tools → Grafit → Build prefabs from Assets/Props.")
+
+    # ---------- PCB and UI designs
+    def _add_note(self, text: str, image: str = ""):
+        self.app.chats.session.messages.append({"role": "note", "content": text, "image": image})
+        self.app.chats._save_now()
+        self.app.view.render()
+    def _offer_design(self):
+        rel, self.design = self.design, ""
+        if not (self.app.projects.project and rel):
+            return
+        try:
+            source = self.app.projects.project.resolve(rel)
+            self.app.projects.project.ensure_kod()
+        except (ToolError, OSError) as e:
+            self.ui.lbl_stats.setText(str(e))
+            return
+        if rel.endswith(".json"):
+            self.app.boards.build(rel, source)
+            return
+        if not uimode.engine_available():
+            self.ui.lbl_stats.setText(tr("Makieta zapisana. Podgląd wymaga: ") + uimode.INSTALL_HINT)
+            return
+        png = self.app.projects.project.root / ".grafit" / "previews" / (source.stem + ".png")
+        sandbox = props.sandbox_works()
+        if sandbox:                     # no scripts, no network, read-only disk: safe to show at once
+            self._run_ui(rel, source, png, True)
+        else:
+            self.ui.ask.ask(tr("Wyrenderować podgląd makiety %s?\nBrak piaskownicy (bwrap); JavaScript i treści z sieci "
+                         "są wyłączone.") % rel,
+                         [(tr("Pokaż"), lambda _: self._run_ui(rel, source, png, False)), (tr("Nie"), lambda _: None)])
+    def _run_ui(self, rel, source, png, sandbox):
+        if self.app.switches.busy:
+            return
+        try:
+            self.app.projects.project.resolve(str(png))
+            png.parent.mkdir(parents=True, exist_ok=True)
+            png.unlink(missing_ok=True)
+        except (ToolError, OSError) as e:
+            self.ui.lbl_stats.setText(tr("Podgląd: %s") % e)
+            return
+        self.app.agent.loop.cancelled = False
+        self.checking = ("ui", rel)
+        self.ui.lbl_stats.setText(tr("Renderuję podgląd…"))
+        self.runner.start(uimode.command(source, png, sandbox), self.app.switches._proj_key())
+        self.app.view._update_buttons()
+    def _ui_done(self, rel, code, output):
+        png = self.app.projects.project.root / ".grafit" / "previews" / (Path(rel).stem + ".png")
+        if self.app.agent.loop.cancelled:
+            return
+        if code == 0 and png.is_file():
+            self._add_note(tr("Podgląd: %s") % rel, str(png))
+            self.ui.lbl_stats.setText(tr("✓ Podgląd makiety gotowy"))
+        else:
+            self.ui.lbl_stats.setText(tr("Nie udało się wyrenderować podglądu: %s") % output.strip()[-200:])
+    def _check_done(self, code, output):
+        if not self.checking:
+            return
+        kind, cmd = self.checking
+        self.checking = None
+        if kind == "ui":
+            self.app.view._update_buttons()
+            self._ui_done(cmd, code, output)
+            return
+        if kind == "prop":
+            self.app.view._update_buttons()
+            self._prop_done(cmd, code, output)
+            return
+        label = tr("testy") if kind == "test" else "build"
+        self.app.view._update_buttons()
+        self.app.changes._refresh_tasks()
+        if self.app.agent.loop.cancelled:
+            self.ui.lbl_stats.setText(tr("Przerwano: %s") % cmd)
+            return
+        self.app.stats.add(**{"checks_ok" if code == 0 else "checks_fail": 1})
+        if code == 0:
+            self.ui.lbl_stats.setText(tr("✓ %s: OK (%s)") % (label.capitalize(), cmd))
+            return
+        self.ui.lbl_stats.setText(tr("✗ %s: błąd (kod %d)") % (label.capitalize(), code))
+        if self.fix_rounds >= MAX_FIX_ROUNDS:
+            self.ui.ask.ask(tr("Po %d próbach %s nadal nie przechodzą.\n%s") % (MAX_FIX_ROUNDS, label, output[-600:]),
+                         [(tr("Próbuj dalej"), lambda _: self._send_errors(label, cmd, code, output)),
+                          (tr("Zostaw"), lambda _: None)])
+            return
+        self._send_errors(label, cmd, code, output)
+    def _send_errors(self, label, cmd, code, output):
+        if self.app.switches.busy or not self.app.chats.session:
+            return
+        self.fix_rounds += 1
+        asked = next((m.get("display") or m["content"] for m in reversed(self.app.chats.session.messages)
+                      if m["role"] == "user" and not m.get("auto")), "")
+        self.app.chats.session.add_user(
+            "This is not a new request. It is an automatic check of the work you just did, so continue that same task."
+            "\nThe request was:\n%s\n\nThe command `%s` failed with exit code %d. End of its output:\n```\n%s\n```\n"
+            "Find the cause and fix it. Change only what this report requires, keep everything that was right, and "
+            "check that the result still does what was asked." % (asked[:1500], cmd, code, output.strip() or "(no output)"))
+        self.app.chats.session.messages[-1]["auto"] = tr("%s nieudane (kod %d), wyjście przekazane modelowi") % (label, code)
+        self.app.chats.session.messages[-1]["retry"] = True          # shown as part of the same answer
+        self.app.chats.session.start_assistant()
+        self.app.agent.loop.reset()
+        self.app.chats._save_now()
+        self.app.answers._begin("chat")
+
+    # ---------- notifications
+    def _notify(self, text):
+        if self.app.view.tray and self.app.cfg.data.get("notify", True) and not self.app.isActiveWindow():
+            self.app.view.tray.message(text)

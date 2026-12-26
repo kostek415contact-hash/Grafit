@@ -1,0 +1,259 @@
+from grafit.modes import comfy, workkind
+from grafit.modes.pcb import symbols
+
+from .test_agent import app, env  # noqa: F401
+
+
+def test_furniture_is_a_prop_but_code_about_it_is_not():
+    for text in ("Zrób prosty stolik: blat 1 x 0.6 m", "stwórz małą drewnianą półkę", "zrób krzesełko", "make a wooden stool"):
+        assert workkind.detect(text) == workkind.PROP, text
+    for text in ("zrób rezerwację stolików", "napraw błąd: zrób stolik w kodzie", "create a table in the database"):
+        assert workkind.detect(text) != workkind.PROP, text
+
+
+def test_a_header_is_found_by_what_it_is():
+    assert symbols._connector("PinHeader_1x20") == "Conn_01x20"
+    assert symbols._connector("Header 20 pin") == "Conn_01x20"
+    assert symbols._connector("Connector 2x3") == "Conn_02x03"
+    assert symbols._connector("Header 6 ISP AVR") == "AVR-ISP-6"
+    assert symbols._connector("LM7805") == "" and symbols._connector("pin header") == ""
+    lib = symbols.Library([])
+    lib.entries = [(n, "f", 0, 0, "") for n in ("Conn_01x20_Pin", "Conn_01x20", "Conn_01x02")]
+    assert [e[0] for e in lib.find("PinHeader_1x20")] == ["Conn_01x20", "Conn_01x20_Pin"]
+
+
+def test_a_comfy_error_names_the_cause_and_the_model():
+    messages = [["execution_start", {}], ["execution_error", {
+        "node_type": "CheckpointLoaderSimple", "exception_type": "RuntimeError",
+        "exception_message": "file is\nnot a checkpoint", "traceback": ["x" * 900]}]]
+    said = comfy.reason(messages, {"1": {"inputs": {"ckpt_name": "model.safetensors"}}})
+    assert said == "CheckpointLoaderSimple: RuntimeError: file is not a checkpoint [model.safetensors]"
+
+
+def test_the_shield_pad_works_under_both_names():
+    from grafit.modes.pcb import design
+    comps = {"components": [{"ref": "J1", "footprint": "Connector_USB:X"}, {"ref": "C1", "footprint": "A:B"}],
+             "nets": {"GND": ["J1.S1", "C1.1"]}}
+    real = design.pads
+    design.pads = lambda fp, dirs: {"A1", "SH"} if fp == "Connector_USB:X" else {"1", "2"}
+    try:
+        errors, _, d = design.check(comps, ["x"], [])
+    finally:
+        design.pads = real
+    assert not errors and ("J1", "SH") in d["nets"]["GND"]
+
+
+def test_swapped_relay_coil_and_contact_are_reported():
+    from grafit.modes.pcb import design
+    part = {"footprint": "Relay_THT:Relay_SPST_SANYOU_SRD_Series_Form_A", "pads": {"1", "2", "3", "5"}}
+    comps = {"K1": part, "U2": {"footprint": "Package_DIP:DIP-18"}, "T1": {"footprint": "TerminalBlock:x"}}
+
+    def said(coil_end, contact):
+        nets = {"OUT": [("K1", "2"), ("U2", "18")], "5V": [("K1", coil_end), ("U2", "10")],
+                "COM": [("K1", "1"), ("T1", "1")], "NO": [("K1", contact), ("T1", "2")]}
+        used = {"%s.%s" % node: name for name, nodes in nets.items() for node in nodes}
+        return design.check_relay_coils(comps, nets, used)
+
+    assert said("5", "3") == []
+    assert "pads 2 and 5" in said("3", "5")[0]
+
+
+def test_an_image_model_is_picked_with_care():
+    assert comfy.pick(["FT_Epoch_latest.pt", "v1-5.safetensors"]) == "v1-5.safetensors"
+    assert comfy.pick(["old.ckpt"]) == "old.ckpt"
+
+
+def test_a_failed_check_continues_the_same_task(env, monkeypatch):
+    from grafit.ui.chatview import ChatView
+    win, proj, H = env
+    win.chats.new_session()
+    chat = win.chats.session
+    chat.add_user("Zrób biegnące światło na NE555")
+    chat.messages.append({"role": "assistant", "content": "Gotowe"})
+    monkeypatch.setattr(win.answers, "_begin", lambda *_: None)
+    win.offers._send_errors("PCB", "PCB check", 1, "Pin C1.2 is in two nets")
+    sent = [m for m in chat.messages if m["role"] == "user"][-1]["content"]
+    assert "not a new request" in sent and "biegnące światło na NE555" in sent and "two nets" in sent
+    chat.messages[-1] = {"role": "assistant", "content": "Poprawiam"}
+    shown = "".join(ChatView(chat, {}, False, "", project=None).parts())
+    assert shown.count('class="who"') == 1 and "Poprawiam" in shown
+    win.offers._send_errors("PCB", "PCB check", 1, "again")          # the request, not the earlier report
+    assert [m for m in chat.messages if m["role"] == "user"][-1]["content"].count("not a new request") == 1
+
+
+def test_a_wrong_footprint_gets_real_names_to_choose_from(tmp_path):
+    from grafit.modes.pcb import design
+    for rel in ("Connector_BarrelJack.pretty/BarrelJack_Horizontal", "Connector_USB.pretty/USB_A"):
+        f = tmp_path / (rel + ".kicad_mod")
+        f.parent.mkdir(exist_ok=True)
+        f.write_text('(pad "1" thru_hole)(pad "2" thru_hole)')
+    errors = design.check({"components": [{"ref": "J1", "footprint": "Connector:Barrel_Jack"}], "nets": {}},
+                          [tmp_path], [])[0]
+    assert "Ones that do: Connector_BarrelJack:BarrelJack_Horizontal." in errors[0]
+
+
+def test_both_pads_in_one_net_say_which_to_remove():
+    from grafit.modes.pcb import design
+    parts = {"components": [{"ref": "C1", "footprint": "Capacitor_SMD:C"}, {"ref": "U1", "footprint": "A:B"}],
+             "nets": {"GND": ["C1.2", "U1.8"], "XTAL1": ["U1.9", "C1.1", "C1.2"]}}
+    real = design.pads
+    design.pads = lambda fp, dirs: {"1", "2"} if fp.startswith("Capacitor") else {"8", "9"}
+    try:
+        for order in (("GND", "XTAL1"), ("XTAL1", "GND")):
+            parts["nets"] = {n: parts["nets"][n] for n in order}
+            said = " ".join(design.check(parts, ["x"], [])[0])
+            assert "remove C1.2 from XTAL1 and keep it in GND" in said, said
+    finally:
+        design.pads = real
+
+
+def test_the_loop_protection_is_not_reported_as_your_stop():
+    from grafit.agent.loop import ToolLoop
+
+    class Host:
+        def answer(self, *_): pass
+        def halt(self, *_): pass
+
+    loop = ToolLoop(Host())
+    loop._stop({"id": "1"}, "Error: repeated call.", "loop found")
+    assert loop.cancelled and loop.halted == "loop found"
+    loop.reset()
+    assert not loop.halted
+
+
+def test_a_retried_check_is_one_answer_with_one_ending(env, monkeypatch):
+    from grafit.ui.chatview import ChatView
+    win, proj, H = env
+    win.chats.new_session()
+    chat = win.chats.session
+    edit = {"id": "a", "type": "function", "function": {"name": "create_file", "arguments": '{"path": "b.json", "content": "1"}'}}
+    run = {"tokens": 100, "tps": 30.0, "seconds": 3}
+    chat.add_user("Zaprojektuj płytkę")
+    chat.messages.append({"role": "assistant", "content": "Pierwsze podsumowanie", "tool_calls": [edit], "runs": [run]})
+    chat.messages.append({"role": "tool", "tool_call_id": "a", "content": "ok", "ui": "zapisano"})
+    chat.messages.append({"role": "note", "content": "Płytka nie powstała"})
+    monkeypatch.setattr(win.answers, "_begin", lambda *_: None)
+    win.offers._send_errors("PCB", "PCB check", 1, "two nets")
+    chat.messages[-1] = {"role": "assistant", "content": "Końcowe podsumowanie", "runs": [run],
+                         "tool_calls": [dict(edit, id="b")]}
+    opened = {}
+    shown = "".join(ChatView(chat, opened, False, "", project=None).parts())
+    assert shown.count('class="who"') == 1 and shown.count('href="stats:') == 1
+    assert shown.count("Zmiany:") == 1 and "Płytka nie powstała" in shown
+    assert "Końcowe podsumowanie" in shown and "Pierwsze podsumowanie" not in shown
+    old = next(i for i, m in enumerate(chat.messages) if m.get("content") == "Pierwsze podsumowanie")
+    opened["o%d" % old] = True
+    assert "Pierwsze podsumowanie" in "".join(ChatView(chat, opened, False, "", project=None).parts())
+
+
+def test_erc_errors_of_ready_made_blocks_are_not_sent_to_the_model():
+    from grafit.modes.pcb import blocks
+    design = {"components": [{"ref": "R9", "footprint": "A:B"}], "nets": {},
+              "blocks": [{"type": "usb_c"}, {"type": "ldo_3v3"}]}
+    inside = "Pin not connected: Symbol J1 Pin A2 [TX1+] @(1, 2)"
+    mine = "Pin not connected: Symbol R9 Pin 1 @(1, 2)"
+    mixed = "Outputs joined: Symbol U1 Pin 2; Symbol R9 Pin 2"
+    assert blocks.fixable([inside, mine, mixed], design) == [mine, mixed]
+
+
+def test_a_pin_the_footprint_lacks_is_marked_unused(monkeypatch):
+    from grafit.modes.pcb import schematic
+    monkeypatch.setattr(schematic, "_choose", lambda comp, wired, lib: schematic._box("J1", ["1", "A2"]))
+    comp = {"ref": "J1", "value": "USB", "footprint": "A:B", "description": "", "pads": {"1"}}
+    made = schematic.schematic({"components": {"J1": comp}, "nets": {"A": [("J1", "1")]}}, "x", dirs=[])
+    assert made.count("(no_connect") == 1
+
+
+def test_work_that_ends_without_words_asks_once_for_a_summary(env, monkeypatch):
+    from grafit.ui.chatview import ChatView
+    win, proj, H = env
+    win.chats.new_session()
+    chat = win.chats.session
+    chat.add_user("Zrób płytkę")
+    chat.messages.append({"role": "assistant", "content": "Zaczynam od listy części"})
+    begun = []
+    monkeypatch.setattr(win.answers, "_begin", begun.append)
+    assert win.agent.wrap_up("limit") and not win.agent.wrap_up("limit")
+    assert begun == ["chat"] and win.agent.loop.wrapped
+    shown = "".join(ChatView(chat, {}, False, "", project=None).parts())
+    assert "Zaczynam od listy" in shown and shown.count('class="who"') == 1     # nothing came after: it stays
+    assert "kopiuj odpowiedź" in shown
+    win.agent.loop.reset()
+    assert not win.agent.loop.wrapped
+
+
+def test_a_part_that_a_block_already_has_is_an_error():
+    from grafit.modes.pcb import blocks, design
+    twice = {"components": [{"ref": "U9", "value": "CH340C", "footprint": "A:B"}], "nets": {},
+             "blocks": [{"type": "usb_uart"}]}
+    assert any("U9 is the part that block usb_uart" in e for e in blocks.expand(twice)[1])
+    assert not blocks.expand(dict(twice, components=[{"ref": "R9", "value": "100nF", "footprint": "A:B"}]))[1]
+    comps = {"J1": {"footprint": "Connector_USB:X", "pads": {"1"}},
+             "H1": {"footprint": "MountingHole:M3", "pads": {"1"}}}
+    said = design.check_unwired(comps, {})
+    assert len(said) == 1 and said[0].startswith("J1:")
+
+
+def test_ready_is_said_only_when_nothing_else_is_running(env, monkeypatch):
+    win, proj, H = env
+    said = []
+    monkeypatch.setattr(win.offers, "_notify", said.append)
+    win.answers.ready_due = True
+    win.boards.pending = 1                                   # the board is still being made
+    for _ in range(20):
+        win.answers.tell_when_ready()
+    assert not said
+    win.boards.pending = 0
+    for _ in range(20):
+        win.answers.tell_when_ready()
+    assert len(said) == 1
+
+
+def test_the_message_box_grows_with_the_text(env):
+    from PyQt6.QtWidgets import QApplication
+    win, proj, H = env
+    win.resize(1200, 800)
+    win.show()
+    box = win.ui.input
+    QApplication.processEvents()
+    assert box.height() == box.LOW
+    box.setPlainText("Przeprowadź przegląd i naprawę warstwy sieciowej projektu. " * 12)
+    QApplication.processEvents()
+    assert box.height() > 100 and box.verticalScrollBar().maximum() == 0
+    box.setPlainText("wiersz\n" * 200)
+    QApplication.processEvents()
+    assert box.height() <= int(win.height() * .4)
+    box.clear()
+    QApplication.processEvents()
+    assert box.height() == box.LOW
+    box.setPlainText("Przeprowadź przegląd i naprawę warstwy sieciowej (Assets/Scripts/Core/LobbyManager.cs). " * 8)
+    for _ in range(20):
+        QApplication.processEvents()
+    assert win.ui.btn_add.mapTo(win, win.ui.btn_add.rect().topLeft()).y() >= box.mapTo(win, box.rect().bottomLeft()).y()
+
+
+def test_a_chat_opens_at_its_end_and_your_own_scrolling_stays(env):
+    from PyQt6.QtWidgets import QAbstractSlider, QApplication
+    from grafit.chat.sessions import Session
+
+    def pump():
+        for _ in range(40):
+            QApplication.processEvents()
+    win, proj, H = env
+    chat = Session.new(str(proj))
+    chat.add_user("pytanie")
+    for i in range(60):
+        chat.messages.append({"role": "assistant", "content": "Akapit %d. " % i + "tekst " * 60})
+    win.store.save(chat)
+    win.resize(1400, 900)
+    win.switches._view(win.store.load(chat.id))          # opened before the window is on screen
+    win.show()
+    pump()
+    bar = win.ui.chat.verticalScrollBar()
+    assert bar.maximum() > 0 and bar.value() == bar.maximum() and win.view.follow
+    bar.triggerAction(QAbstractSlider.SliderAction.SliderPageStepSub)         # you scroll up
+    pump()
+    assert bar.value() < bar.maximum() and not win.view.follow
+    win.view.render()
+    pump()
+    assert bar.value() < bar.maximum()
