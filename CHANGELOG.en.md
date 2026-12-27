@@ -1,5 +1,10 @@
 # Grafit changes
 
+## 1.0.9
+
+- **Permissions:** a new card replaces “Changes: ask / auto”: ask, approve for me, run automatically, plus a Low / High sandbox for tests and builds
+- **Security fix:** a Blender script could change files (such as a `.prefab`) in the prop folder and read your files. Now it writes only into a temporary folder and your home folder is hidden from it
+
 ## 1.0.8
 
 - After ROADMAP.md and CLAUDE.md are updated, the description of the task no longer folds away: it stays last and "copy answer" copies it. The notes step is folded above it.

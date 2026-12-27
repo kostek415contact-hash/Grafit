@@ -5,6 +5,8 @@ import shlex
 import shutil
 from pathlib import Path
 
+from ..workspace import isolate
+from ..workspace.isolate import sandbox_works  # noqa: F401 - used from here
 from ..workspace.project import find_unity_root
 
 SCRIPT_DIR = "Tools/Props"
@@ -87,17 +89,6 @@ def find_blender(configured: str = "") -> str:
     return ""
 
 
-def sandbox_works() -> bool:
-    if not shutil.which("bwrap"):
-        return False
-    import subprocess
-    try:
-        return subprocess.run(["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--unshare-net", "true"],
-                              capture_output=True, timeout=10).returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
-        return False
-
-
 def outputs(project_root: Path, script_rel: str) -> tuple:
     """(fbx, preview png) for a prop script."""
     root = Path(project_root)
@@ -107,6 +98,31 @@ def outputs(project_root: Path, script_rel: str) -> tuple:
     return folder / (name + ".fbx"), root / ".grafit" / "previews" / (name + ".png")
 
 
+def stage(project_root: Path, script_rel: str) -> Path:
+    """An empty folder for one run: the script writes here and nowhere else."""
+    folder = Path(project_root) / ".grafit" / "stage" / Path(script_rel).stem
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    return folder
+
+
+def publish(folder: Path, fbx: Path, png: Path) -> None:
+    """Only the model, its plain copy and the picture leave the stage. A link is never followed."""
+    wanted = [(fbx.name, fbx)] + [(png.stem + ext, png.with_suffix(ext)) for ext in (".png", ".obj", ".mtl")]
+    for name, target in wanted:
+        source = folder / name
+        if source.is_file() and not source.is_symlink():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.unlink(missing_ok=True)
+            shutil.copyfile(source, target)
+
+
+def _closed() -> list:
+    """The start of a bwrap command: no network, nothing to write, home and sockets hidden."""
+    return ["bwrap", "--die-with-parent", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
+            *isolate.hide(Path.home().resolve()), "--unshare-net", "--setenv", "HOME", "/tmp"]
+
+
 def command(blender: str, script: Path, fbx: Path, png: Path, sandbox: bool) -> str:
     """Shell command. In the sandbox the disk is read-only except two output folders, and there is no network."""
     args = ["--background", "--factory-startup", "--python-exit-code", "1", "--python", str(WRAPPER),
@@ -114,8 +130,7 @@ def command(blender: str, script: Path, fbx: Path, png: Path, sandbox: bool) -> 
     if blender == FLATPAK:
         cmd = ["flatpak", "run", "--unshare=network", "org.blender.Blender"] + args
     elif sandbox:
-        cmd = ["bwrap", "--die-with-parent", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
-               "--tmpfs", "/tmp", "--unshare-net", "--setenv", "HOME", "/tmp"]
+        cmd = _closed()
         for p in (WRAPPER.parent, script.parent, Path(blender).resolve().parent):
             cmd += ["--ro-bind", str(p), str(p)]          # visible even if they live under /tmp
         for p in (fbx.parent, png.parent):
@@ -134,8 +149,7 @@ def convert_command(blender: str, fbx: Path, obj: Path, sandbox: bool) -> str:
     if blender == FLATPAK:
         cmd = ["flatpak", "run", "--unshare=network", "org.blender.Blender"] + args
     elif sandbox:
-        cmd = ["bwrap", "--die-with-parent", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
-               "--tmpfs", "/tmp", "--unshare-net", "--setenv", "HOME", "/tmp"]
+        cmd = _closed()
         for p in (script.parent, fbx.parent, Path(blender).resolve().parent):
             cmd += ["--ro-bind", str(p), str(p)]
         cmd += ["--bind", str(obj.parent), str(obj.parent), blender] + args

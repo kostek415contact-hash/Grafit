@@ -423,8 +423,6 @@ EN = {
         'Waiting for the model to load…',
     'Czy model może szukać i czytać strony.':
         'Whether the model may search and read pages.',
-    'Czy zmiany w plikach czekają na Twoją zgodę':
-        'Whether file changes wait for your approval',
     'Czytam katalog %s…':
         'Reading catalogue %s…',
     'Czytam listę plików…':
@@ -1197,8 +1195,6 @@ EN = {
         'Empty: ~/ComfyUI.',
     'Pytaj o każde zapytanie':
         'Ask about every request',
-    'Pytaj o zmiany':
-        'Ask about changes',
     'Później':
         'Later',
     'Późno, a Ty z pomysłem?':
@@ -1427,8 +1423,6 @@ EN = {
         'ComfyUI has no image model. Download SD 1.5 (about 2 GB):\n',
     'W Editor.log nie ma nowych błędów z gry.':
         'No new game errors in Editor.log.',
-    'W piaskownicy: bez sieci, zapis tylko do folderu propów i podglądu.':
-        'In a sandbox: no network, writes only to the prop and preview folders.',
     'WSZYSTKIE MODELE':
         'ALL MODELS',
     'WYJŚCIE':
@@ -2363,8 +2357,6 @@ EN = {
     'Model się zapętlił. Przerwałem i pytam jeszcze raz, z karą za powtórzenia.': 'The model got stuck in a loop. Stopped it and asking once more, with a penalty for repeating.',
     '**Model znów się zapętlił.** Napisz polecenie prościej, podziel je na części albo wybierz inny model.': '**The model looped again.** Word the request more simply, split it, or pick another model.',
     'Przerwano: model się zapętlił.': 'Stopped: the model was looping.',
-    'Zmiany: ':
-        'Changes: ',
     'Praca: ':
         'Work: ',
     'pytaj':
@@ -2903,4 +2895,25 @@ EN = {
     'PCB (niedopracowane)': 'PCB (unfinished)',
     'Wykryto pętlę (to samo czytane w kółko). Zatrzymano.': 'Loop detected (the same thing read over and over). Stopped.',
     'Aktualizacja ROADMAP.md i CLAUDE.md': 'Updating ROADMAP.md and CLAUDE.md',
+    'Pytaj o zatwierdzenie': 'Ask for approval',
+    'Pyta przed zmianą plików, uruchomieniem kodu i wejściem do internetu.': 'Asks before changing files, running code and going to the internet.',
+    'Zatwierdzaj za mnie': 'Approve for me',
+    'zatwierdzaj': 'approve',
+    'Zmiany w plikach wchodzą same. O kod i internet nadal pyta.': 'File changes go in by themselves. Still asks about code and the internet.',
+    'Uruchamiaj automatycznie': 'Run automatically',
+    'Także testy, build i skrypty Blendera, gdy są odizolowane. O internet nadal pyta.': 'Also tests, builds and Blender scripts when they are isolated. Still asks about the internet.',
+    'Niski': 'Low',
+    'Testy i build bez izolacji, ruszają po Twojej zgodzie.': 'Tests and builds are not isolated and start after your consent.',
+    'Wysoki': 'High',
+    'Testy i build w bwrap: bez sieci, katalog domowy ukryty.': 'Tests and builds in bwrap: no network, home folder hidden.',
+    'Chronione pliki i GAME_DESIGN.md są strzeżone w każdym trybie.': 'Protected files and GAME_DESIGN.md are guarded in every mode.',
+    'Skrypty Blendera są izolowane zawsze, gdy działa bwrap.': 'Blender scripts are always isolated when bwrap works.',
+    'Brak bwrap: sudo dnf install bubblewrap': 'bwrap is missing: sudo dnf install bubblewrap',
+    'Uprawnienia: ': 'Permissions: ',
+    'Co model może robić bez pytania i jak izolować kod': 'What the model may do without asking and how code is isolated',
+    'Uprawnienia': 'Permissions',
+    'Piaskownica: %s  ›': 'Sandbox: %s  ›',
+    'Jak izolować kod?': 'How to isolate code?',
+    'W piaskownicy: bez sieci i bez dostępu do katalogu domowego. Do projektu trafią tylko FBX i podgląd.': 'Sandboxed: no network and no access to your home folder. Only the FBX and the preview reach the project.',
+    'Nie uruchomiono: poziom „Wysoki” wymaga działającego bwrap.': 'Not started: the “High” level needs a working bwrap.',
 }

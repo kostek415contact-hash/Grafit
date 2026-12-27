@@ -81,7 +81,7 @@ Jeśli wcześniej używałeś `install.sh`, a teraz instalujesz RPM, usuń lokal
 
 1. Otwórz folder projektu (**Projekty → +**).
 2. Wybierz model pod polem czatu. Wczytuje się od razu.
-3. Pytaj. Zmiany zatwierdzasz w prawym panelu albo ustawiasz **Zmiany: automatycznie**.
+3. Pytaj. Zmiany zatwierdzasz w prawym panelu albo ustawiasz **Uprawnienia: zatwierdzaj**.
 
 ## Dokumentacja
 

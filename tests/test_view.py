@@ -57,7 +57,7 @@ def test_automatic_means_automatic_even_after_the_internet(env):
     win.chats.session.add_user("x")
     win.chats.session.data["web"] = True
     win.ui.mode_box.setCurrentIndex(1)
-    assert win.switches.auto_edits and win.switches._mode_short() == "auto"
+    assert win.switches.auto_edits and win.ui.mode_box.value() == "zatwierdzaj"
     decided = []
     win.changes._decide = lambda ok, *a: decided.append(ok)
     win.agent.awaiting = ({"id": "c1"}, PendingEdit.__new__(PendingEdit))

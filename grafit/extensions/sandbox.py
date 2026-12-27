@@ -5,7 +5,8 @@ from pathlib import Path
 
 from ..core.paths import data_dir
 from .plugins import installed_dir
-from ..modes.props import sandbox_works
+from ..workspace import isolate
+from ..workspace.isolate import sandbox_works
 from ..core.i18n import tr
 from . import mcp
 
@@ -22,23 +23,10 @@ def sandbox(argv: list, pid: str, project: str, env: dict, network: bool) -> tup
     files.mkdir(parents=True, exist_ok=True)
     path = os.environ.get("PATH", "/usr/bin:/bin")
     cmd = ["bwrap", "--die-with-parent", "--new-session", "--unshare-pid", "--ro-bind", "/", "/",
-           "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", str(home)]
-    # sockets (session bus, ssh agent, docker) and other drives stay out of reach
-    for hidden in ("/run", "/mnt", "/media"):
-        if os.path.isdir(hidden):
-            cmd += ["--tmpfs", hidden]
+           "--dev", "/dev", "--proc", "/proc", *isolate.hide(home)]
     if os.path.isdir("/run/systemd/resolve"):
         cmd += ["--ro-bind", "/run/systemd/resolve", "/run/systemd/resolve"]       # DNS on Fedora
-    for d in path.split(os.pathsep):               # programs installed in the home folder (nvm, uv, …)
-        p = Path(d)
-        if not d or not p.is_dir():
-            continue
-        real = p.resolve()
-        if real == home or home not in real.parents:
-            continue
-        parts = real.relative_to(home).parts
-        top = home / parts[0] if parts[0] in (".nvm", ".volta", ".asdf", ".bun", ".cargo") else real
-        cmd += ["--ro-bind", str(top), str(top)]
+    cmd += isolate.programs(home, path)
     cmd += ["--bind", str(own), str(own), "--ro-bind", str(files), str(files)]
     if project:
         root = Path(project).resolve()

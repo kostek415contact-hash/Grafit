@@ -1,5 +1,10 @@
 # Zmiany w Grafit
 
+## 1.0.9
+
+- **Uprawnienia:** nowa karta zamiast „Zmiany: pytaj / auto”: pytaj, zatwierdzaj za mnie, uruchamiaj automatycznie, oraz piaskownica Niski / Wysoki dla testów i builda
+- **Poprawka bezpieczeństwa:** skrypt Blendera mógł zmienić pliki (np. `.prefab`) w folderze propów i odczytać Twoje pliki. Teraz pisze tylko do katalogu tymczasowego, a katalog domowy jest dla niego ukryty
+
 ## 1.0.8
 
 - Po aktualizacji ROADMAP.md i CLAUDE.md opis zadania nie zwija się: zostaje na końcu, a „kopiuj odpowiedź” kopiuje właśnie jego. Krok z notatkami jest zwinięty nad nim.

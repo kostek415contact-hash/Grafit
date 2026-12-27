@@ -18,10 +18,16 @@ class Switches(Component):
                     or self.app.outside.web_call or self.app.plugins.mcp_call or self.app.plugins.ext_job or self.app.plugins.subagent)
     @property
     def auto_edits(self) -> bool:
-        """"Automatically" covers file changes. Going to the internet is asked about on its own."""
-        return self.ui.mode_box.currentIndex() == 1
-    def _mode_short(self) -> str:
-        return tr("auto") if self.ui.mode_box.currentIndex() == 1 else tr("pytaj")
+        """File changes go in by themselves. Going to the internet is asked about on its own."""
+        return self.ui.mode_box.currentIndex() >= 1
+    @property
+    def isolated(self) -> bool:
+        """Tests and the build run in the sandbox."""
+        return self.app.cfg.data.get("sandbox_level") == "high"
+    @property
+    def runs_code(self) -> bool:
+        """"Run automatically" was chosen and no web text is in the chat: isolated code may start unasked."""
+        return self.ui.mode_box.currentIndex() == 2 and not self.web_tainted
     def _toggle(self, name: str, tip: str) -> QPushButton:
         """An on/off pill: filled and ticked when on, only an outline when off."""
         b = QPushButton(name, objectName="toggle", checkable=True)
@@ -38,6 +44,7 @@ class Switches(Component):
             b.setFixedWidth(QFontMetrics(font).horizontalAdvance("✓ " + name) + 30)
     def _mode_picked(self, _index):
         self.app.cfg.data["auto_changes"] = self.auto_edits
+        self.app.cfg.data["auto_run"] = self.ui.mode_box.currentIndex() == 2
         self.app.cfg.save()
         if self.auto_edits and self.app.agent.awaiting and isinstance(self.app.agent.awaiting[1], PendingEdit) \
                 and not self.app.agent.awaiting[1].ask:        # some changes wait for you in every mode

@@ -164,6 +164,11 @@ QFrame#barline { background: #3a3a3a; border: none; }
 QFrame#statspop { background: #111111; border: 1px solid #3a3a3a; border-radius: 12px; }
 QFrame#statspop QLabel { background: transparent; font-size: 13px; }
 QFrame#statsline { background: #333333; border: none; }
+QFrame#permcard { background: #262626; border: 1px solid #3a3a3a; border-radius: 14px; }
+QFrame#permcard QLabel { background: transparent; }
+QFrame#permcard QLabel#muted { font-size: 12px; }
+QPushButton#choice { border: none; border-radius: 9px; padding: 0; text-align: left; }
+QPushButton#choice:hover { background: #333333; }
 QPushButton#toggle:!checked:hover { background: #333333; }
 QLabel#user { background: #4a6d94; border-radius: 15px; font-weight: 700; color: #ffffff; }
 QMenu { background: #262626; border: 1px solid #353535; border-radius: 10px; padding: 4px; }

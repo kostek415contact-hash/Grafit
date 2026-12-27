@@ -71,7 +71,7 @@ Only one Grafit window can be open: starting it again shows the running program.
 - **Top:** model state, VRAM and RAM use.
 - **Chat box:** `+` adds a file or picture, the microphone records, the arrow sends.
 - **Switches:**
-  - **Changes: ask / auto** – whether file changes wait for your approval,
+  - **Permissions** – what the model may do without asking and how code is isolated (a card above the button),
   - **Work** – Auto, code, 3D prop, UI or PCB,
   - **Plan** – a plan first, no changes,
   - **Search** – internet access for the model,
@@ -128,8 +128,11 @@ The **gear** next to a model opens its settings. Each model has its own **profil
 **Fix this:** select a fragment, click, add in the chat what is wrong and press Enter. File names in the chat are clickable and open the editor (`Player.cs:12` goes straight to line 12).
 
 ## File changes and protection
-- **Changes: ask** – every change waits for your approval in the right panel.
-- **Changes: auto** – changes are saved at once, also after the internet was used. A web page may try to steer the model, so review the changes after web work.
+- **Permissions: ask** – every change waits for your approval in the right panel.
+- **Permissions: approve** – changes are saved at once, also after the internet was used. A web page may try to steer the model, so review the changes after web work.
+- **Permissions: run automatically** – as above, and Blender scripts start without asking when `bwrap` works. Tests and builds too, but only with the **High** sandbox. It does not apply in a chat that holds text from the internet.
+- **Sandbox: Low** – tests and builds run without isolation, after your consent. **High** – they run in `bwrap`: no network, home folder hidden, `.git`, `.grafit` and in Unity `Assets`, `ProjectSettings` and `Packages` read-only. A command that downloads packages or writes into those folders fails then.
+- A Blender script writes only into a temporary folder and cannot see your home folder; the FBX and the preview are copied into the project. Flatpak Blender and a missing `bwrap` give no such protection, so Grafit always asks then.
 - **Undo:** a single change or the whole task in the Changes panel. **Settings → Restore points** brings files back to the state before a chosen request, also after a restart (last 30).
 
 **The model can never change** (not even with your approval):
@@ -153,7 +156,7 @@ A list in the file **replaces** the default one, so keep the earlier entries you
 ## Project
 - The model reads and changes files only in the chosen folder.
 - `CLAUDE.md` (or `PROJECT.md`, `AGENTS.md`), `ROADMAP.md` and `GAME_DESIGN.md` are added to the model's instructions. `API_SUMMARY.md` updates itself.
-- After a task that changed files the model takes one more step and updates `ROADMAP.md`, and `CLAUDE.md` only when the rules or structure of the project changed (unless it has done so already). With “Changes: ask” this waits for your approval. `GAME_DESIGN.md` changes only when a game mechanic changes and always waits for your approval, also in “auto” mode. It is switched off together with the project notes in the project settings.
+- After a task that changed files the model takes one more step and updates `ROADMAP.md`, and `CLAUDE.md` only when the rules or structure of the project changed (unless it has done so already). With “Permissions: ask” this waits for your approval. `GAME_DESIGN.md` changes only when a game mechanic changes and always waits for your approval, in every mode. It is switched off together with the project notes in the project settings.
 - Tasks from `ROADMAP.md` (the current section, headed “Teraz”) are shown above the chat box.
 - **Tests and build:** set the commands in the project settings. After a change Grafit asks whether to run them; errors go back to the model (up to 3 tries). Tests run project code, so read the changes first.
 - One request takes at most 25 tool steps.

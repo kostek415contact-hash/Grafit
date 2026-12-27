@@ -82,6 +82,7 @@ Czat rysuje `render`: `ChatView.parts()` dzieli rozmowę na starsze wymiany i os
 - `pdftext.py` – tekst z plików PDF
 - `editfile.py` – odczyt i zapis w edytorze plików
 - `runner.py` – testy i build
+- `isolate.py` – piaskownica `bwrap` dla kodu modelu
 - `gitrepo.py` – polecenia Git
 - `unitycheck.py` – błędy kompilacji Unity
 - `playlog.py` – błędy z trybu Play
@@ -169,6 +170,7 @@ Czat rysuje `render`: `ChatView.parts()` dzieli rozmowę na starsze wymiany i os
 - `modelhub.py` – pobrane modele jako karty
 - `modelcards.py` – nazwa modelu, karta, przełącznik, pasek potwierdzenia
 - `plusmenu.py` – menu pod „+” przy polu wiadomości
+- `permcard.py` – karta uprawnień i poziomu piaskownicy
 - `zoomview.py` – powiększany podgląd obrazów i SVG
 - `filelinks.py` – nazwy plików w czacie jako odnośniki
 - `festive.py` – animacje świąteczne nad oknem

@@ -108,6 +108,8 @@ class Config:
             "mcp_off": {},                   # MCP tools the user switched off
             "tools_on": True,
             "auto_changes": False,           # file changes without asking
+            "auto_run": False,               # also isolated code without asking
+            "sandbox_level": "low",          # "high": tests and build in bwrap
             "nav_more": False,               # sidebar: the less used places unfolded
             "seen_version": "",              # for "what is new" after an update
             "language": "pl",                # interface: pl | en

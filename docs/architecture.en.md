@@ -82,6 +82,7 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 - `pdftext.py` – the text of PDF files
 - `editfile.py` – reading and saving for the file editor
 - `runner.py` – tests and build
+- `isolate.py` – the `bwrap` sandbox for the model's code
 - `gitrepo.py` – Git commands
 - `unitycheck.py` – Unity compile errors
 - `playlog.py` – Play mode errors
@@ -169,6 +170,7 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 - `modelhub.py` – downloaded models as cards
 - `modelcards.py` – model name, card, segmented switch, confirm bar
 - `plusmenu.py` – the menu under “+” next to the message box
+- `permcard.py` – the card of permissions and sandbox level
 - `zoomview.py` – zoomable preview of pictures and SVG
 - `filelinks.py` – file names in the chat as links
 - `festive.py` – holiday animations over the window

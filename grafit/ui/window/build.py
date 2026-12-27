@@ -20,6 +20,7 @@ from .. import theme
 from ..chatpane import ChatPane
 from ...modes import workkind
 from ...core.i18n import tr
+from ..permcard import PermissionPill
 from .inputbox import InputBox
 from .component import Component
 
@@ -116,10 +117,7 @@ class Layout(Component):
         self.btn_add.clicked.connect(self.app.composer.show_plus_menu)
         row.addWidget(self.btn_add)
         row.setSpacing(5)
-        self.mode_box = PillCombo(tr("Zmiany: "), self.app.switches._mode_short)
-        self.mode_box.addItems([tr("Pytaj o zmiany"), tr("Automatycznie")]); self.mode_box.setCurrentIndex(int(bool(self.app.cfg.data["auto_changes"])))
-        self.mode_box.setToolTip(tr("Czy zmiany w plikach czekają na Twoją zgodę"))
-        self.mode_box.activated.connect(self.app.switches._mode_picked)
+        self.mode_box = PermissionPill(self.app)
         row.addWidget(self.mode_box)
         self.kind_box = PillCombo(tr("Praca: "))
         self.kind_box.setToolTip(tr("Rodzaj pracy. „Auto” rozpoznaje z Twojej wiadomości: kod, prop 3D, interfejs (UI) albo płytka PCB."))

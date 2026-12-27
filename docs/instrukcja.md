@@ -70,7 +70,7 @@ Otwarte może być tylko jedno okno Grafit: ponowne uruchomienie pokazuje już d
 - **Na górze:** stan modelu, zużycie VRAM i RAM.
 - **Pole czatu:** `+` dodaje plik lub obraz, mikrofon nagrywa, strzałka wysyła.
 - **Przełączniki:**
-  - **Zmiany: pytaj / auto** – czy zmiany w plikach czekają na Twoją zgodę,
+  - **Uprawnienia** – co model może robić bez pytania i jak izolować kod (karta nad przyciskiem),
   - **Praca** – Auto, kod, prop 3D, UI albo PCB,
   - **Plan** – najpierw sam plan, bez zmian,
   - **Szukaj** – dostęp modelu do internetu,
@@ -129,8 +129,11 @@ Najważniejsze pola:
 **Popraw to:** zaznacz fragment, kliknij, dopisz w czacie co jest źle i naciśnij Enter. Nazwy plików w czacie są klikalne i otwierają edytor (`Player.cs:12` od razu na linii 12).
 
 ## Zmiany w plikach i ochrona
-- **Zmiany: pytaj** – każda zmiana czeka na Twoją zgodę w panelu z prawej.
-- **Zmiany: auto** – zmiany zapisują się od razu, także po użyciu internetu. Treść ze strony może próbować sterować modelem, więc po pracy z siecią przejrzyj zmiany.
+- **Uprawnienia: pytaj** – każda zmiana czeka na Twoją zgodę w panelu z prawej.
+- **Uprawnienia: zatwierdzaj** – zmiany zapisują się od razu, także po użyciu internetu. Treść ze strony może próbować sterować modelem, więc po pracy z siecią przejrzyj zmiany.
+- **Uprawnienia: automatycznie** – jak wyżej, a skrypty Blendera ruszają bez pytania, gdy działa `bwrap`. Testy i build też, ale tylko przy piaskownicy **Wysoki**. Nie działa to w czacie, w którym był tekst z internetu.
+- **Piaskownica: Niski** – testy i build ruszają bez izolacji, po Twojej zgodzie. **Wysoki** – działają w `bwrap`: bez sieci, katalog domowy ukryty, `.git`, `.grafit`, a w Unity `Assets`, `ProjectSettings` i `Packages` tylko do odczytu. Polecenie, które pobiera paczki z sieci albo pisze w tych folderach, wtedy nie przejdzie.
+- Skrypt Blendera pisze tylko do katalogu tymczasowego, bez dostępu do katalogu domowego; do projektu trafiają FBX i podgląd. Blender z Flatpaka i brak `bwrap` nie dają tej ochrony, więc wtedy Grafit zawsze pyta.
 - **Cofanie:** pojedynczą zmianę albo „Cofnij całe zadanie” w panelu Zmiany. **Ustawienia → Punkty przywracania** przywracają pliki sprzed wybranego polecenia, także po restarcie (30 ostatnich).
 
 **Model nigdy nie zmieni** (nawet za Twoją zgodą):
@@ -154,7 +157,7 @@ Lista w pliku **zastępuje** domyślną, więc zostaw w niej potrzebne wcześnie
 ## Projekt
 - Model czyta i zmienia tylko pliki w wybranym folderze.
 - `CLAUDE.md` (albo `PROJECT.md`, `AGENTS.md`), `ROADMAP.md` i `GAME_DESIGN.md` trafiają do poleceń dla modelu. `API_SUMMARY.md` aktualizuje się sam.
-- Po zadaniu, które zmieniło pliki, model robi dodatkowy krok i uzupełnia `ROADMAP.md`, a `CLAUDE.md` tylko gdy zmieniły się zasady lub budowa projektu (chyba że zrobił to sam). W trybie „Zmiany: pytaj” czeka to na zgodę. `GAME_DESIGN.md` zmienia się tylko przy zmianie mechaniki gry i zawsze czeka na zgodę, także w trybie „auto”. Wyłącza się to razem z tworzeniem notatek w ustawieniach projektu.
+- Po zadaniu, które zmieniło pliki, model robi dodatkowy krok i uzupełnia `ROADMAP.md`, a `CLAUDE.md` tylko gdy zmieniły się zasady lub budowa projektu (chyba że zrobił to sam). W trybie „Uprawnienia: pytaj” czeka to na zgodę. `GAME_DESIGN.md` zmienia się tylko przy zmianie mechaniki gry i zawsze czeka na zgodę, w każdym trybie. Wyłącza się to razem z tworzeniem notatek w ustawieniach projektu.
 - Zadania z `ROADMAP.md` (sekcja „Teraz”) widać nad polem czatu.
 - **Testy i build:** ustaw polecenia w ustawieniach projektu. Po zmianie Grafit pyta, czy je uruchomić. Błędy wracają do modelu (do 3 prób). Testy wykonują kod projektu, więc najpierw czytaj zmiany.
 - Jedno polecenie to najwyżej 25 kroków narzędzi.

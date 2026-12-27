@@ -5,6 +5,7 @@ import time
 from pathlib import Path
 
 from ...modes import props, uimode
+from ...workspace import isolate
 from ...workspace.project import ToolError, is_unity
 from ...core.i18n import tr
 from .common import MAX_FIX_ROUNDS
@@ -36,6 +37,9 @@ class Offers(Component):
         cmds = self._commands()
         if not (self.run_changed and cmds):
             return
+        if self.app.switches.runs_code and self.app.switches.isolated and isolate.sandbox_works():
+            self._run_check("test" if "test" in cmds else "build")
+            return
         if self.auto_check in cmds and self.app.switches.may_run_unasked:
             self._run_check(self.auto_check)
             return
@@ -50,10 +54,16 @@ class Offers(Component):
             return
         if always and self.app.switches.may_run_unasked:
             self.auto_check = kind
+        run = cmd
+        if self.app.switches.isolated:
+            run = isolate.wrap(cmd, self.app.switches._proj_key())
+            if not run:
+                self.ui.lbl_stats.setText(tr("Nie uruchomiono: poziom „Wysoki” wymaga działającego bwrap."))
+                return
         self.run_changed, self.app.agent.loop.cancelled = False, False
         self.checking = (kind, cmd)
         self.ui.lbl_stats.setText(tr("Uruchamiam: %s") % cmd)
-        self.runner.start(cmd, self.app.switches._proj_key())
+        self.runner.start(run, self.app.switches._proj_key())
         self.app.view._update_buttons()
 
     # ---------- 3D props (model-written Blender script: always ask)
@@ -70,7 +80,10 @@ class Offers(Component):
         if blender == props.FLATPAK:
             safety = tr("Blender z Flatpaka: bez sieci, ale ma dostęp do Twoich plików. Przeczytaj skrypt.")
         elif sandbox:
-            safety = tr("W piaskownicy: bez sieci, zapis tylko do folderu propów i podglądu.")
+            if self.app.switches.runs_code:
+                self._run_prop(script, blender, True)
+                return
+            safety = tr("W piaskownicy: bez sieci i bez dostępu do katalogu domowego. Do projektu trafią tylko FBX i podgląd.")
         else:
             safety = tr("UWAGA: brak piaskownicy (bwrap). Skrypt ma pełny dostęp do plików, przeczytaj go przed uruchomieniem.")
         text = tr("Wygenerować prop w Blenderze?\nskrypt: %s\nwynik: %s%s\n%s") % (
@@ -93,21 +106,31 @@ class Offers(Component):
                 keep.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(fbx, keep)
             png.unlink(missing_ok=True)
+            staged = props.stage(self.app.projects.project.root, script)
         except (ToolError, OSError) as e:
             self.ui.lbl_stats.setText(tr("Nie można wygenerować propa: %s") % e)
             return
         self.app.agent.loop.cancelled = False
         self.checking = ("prop", script)
         self.ui.lbl_stats.setText(tr("Blender generuje %s…") % fbx.name)
-        self.runner.start(props.command(blender, source, fbx, png, sandbox), self.app.switches._proj_key())
+        self.runner.start(props.command(blender, source, staged / fbx.name, staged / png.name, sandbox), self.app.switches._proj_key())
         self.app.view._update_buttons()
     def _prop_done(self, script, code, output):
         fbx, png = props.outputs(self.app.projects.project.root, script)
         report = props.report(output)
+        staged = self.app.projects.project.root / ".grafit" / "stage" / Path(script).stem
+        made = (staged / fbx.name).is_file() and not (staged / fbx.name).is_symlink()
         if self.app.agent.loop.cancelled:
             self.ui.lbl_stats.setText(tr("Przerwano generowanie propa."))
             return
-        if code != 0 or not report or not fbx.exists():
+        if code == 0 and report and made:
+            try:
+                props.publish(staged, fbx, png)
+            except OSError as e:
+                self.ui.lbl_stats.setText(tr("Nie można wygenerować propa: %s") % e)
+                return
+        shutil.rmtree(staged, ignore_errors=True)
+        if code != 0 or not report or not made:
             self.ui.lbl_stats.setText(tr("✗ Blender: błąd (kod %d)") % code)
             if self.fix_rounds < MAX_FIX_ROUNDS:
                 self._send_errors("Blender", "blender " + script, code, output)

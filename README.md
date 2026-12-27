@@ -79,7 +79,7 @@ Optional:
 
 1. Open a project folder (**Projects → +**).
 2. Pick a model under the message field. Loading starts at once.
-3. Ask. Review the proposed changes in the right panel, or set **Changes: auto**.
+3. Ask. Review the proposed changes in the right panel, or set **Permissions: approve**.
 
 ## Documentation
 
