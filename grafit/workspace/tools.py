@@ -8,6 +8,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from . import unitycheck
 from . import pdftext
 from . import tasks
 from .apisummary import Summarizer
@@ -202,6 +203,8 @@ class ToolBox:
 
     def _t_read_log(self, a):
         log = self.project.rules.get("log_path") or ""
+        if log:
+            log = str(unitycheck.log_path(log, self.project.root)) if Path(log).name.startswith("Editor") else log
         if not log or not Path(log).is_file():
             raise ToolError("No log file is configured for this project.")
         n = min(max(tool_types._int(a, "lines", 80), 1), 400)

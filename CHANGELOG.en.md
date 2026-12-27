@@ -1,5 +1,10 @@
 # Grafit changes
 
+## 1.0.15
+
+- **Unity:** Grafit also reads `Logs/Editor.log` in the project folder (it takes the newer log) – before, it said there were no errors while the project did not compile
+- **“Game errors”** now shows compile errors too
+
 ## 1.0.14
 
 - **Props:** a finished prop has “↻ generate this prop again” – it runs the script again without asking the model (before, Blender ran only when the script changed); after a successful run the old files of the prop are removed (a copy of the FBX stays in `.grafit/backups`)

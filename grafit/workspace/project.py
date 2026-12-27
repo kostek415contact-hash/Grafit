@@ -133,6 +133,8 @@ def is_unity(root: Path) -> bool:
 def default_rules(root: Path) -> dict:
     unity = is_unity(root)
     log = Path.home() / ".config" / "unity3d" / "Editor.log"
+    if unity and not log.exists():
+        log = find_unity_root(root) / "Logs" / "Editor.log"
     return {
         "ignore_dirs": BASE_IGNORE + (UNITY_IGNORE if unity else []) + detect_stacks(root)[1],
         "protected": ["**/.git/**", ".grafit/**"] + (UNITY_PROTECTED if unity else []),

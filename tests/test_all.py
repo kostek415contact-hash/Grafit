@@ -59,7 +59,7 @@ def test_unity_errors_come_back(env, tmp_path, monkeypatch):
     win, proj, H = env
     log = tmp_path / "Editor.log"
     log.write_text("old\n*** Tundra build failed\n")
-    monkeypatch.setattr(unitycheck, "log_path", lambda configured="": log)
+    monkeypatch.setattr(unitycheck, "log_path", lambda configured="", root=None: log)
     H.script = [{"tool_calls": [{"name": "edit_file", "arguments": {
         "path": "Assets/Scripts/Player.cs", "old_str": "void Jump() { }", "new_str": "void Jump() { y; }"}}]},
         {"text": ["Gotowe."]}, {"text": ["Poprawiam."]}]

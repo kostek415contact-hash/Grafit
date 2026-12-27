@@ -2924,4 +2924,7 @@ EN = {
     'Nie ma już skryptu tego propa: %s': 'The script of this prop is gone: %s',
     'Skrypt Unity od Grafita ma nowszą wersję (kolidery). Zaktualizować?\n': "Grafit's Unity script has a newer version (colliders). Update it?\n",
     'Zaktualizuj': 'Update',
+    'Błędy kompilacji (%d):\n%s': 'Compile errors (%d):\n%s',
+    'Błędy kompilacji (%d) przekazane modelowi': 'Compile errors (%d) passed to the model',
+    'Brak nowych błędów w %s': 'No new errors in %s',
 }

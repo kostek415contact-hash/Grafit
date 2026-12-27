@@ -1,5 +1,10 @@
 # Zmiany w Grafit
 
+## 1.0.15
+
+- **Unity:** Grafit czyta też `Logs/Editor.log` z folderu projektu (wybiera nowszy log) – wcześniej pisał „brak błędów”, choć projekt się nie kompilował
+- **„Błędy z gry”** pokazuje teraz także błędy kompilacji
+
 ## 1.0.14
 
 - **Propy:** pod gotowym propem jest „↻ wygeneruj ten prop jeszcze raz” – uruchamia skrypt ponownie bez pytania modelu (wcześniej Blender ruszał tylko po zmianie skryptu); po udanym generowaniu stare pliki propa są usuwane (kopia FBX zostaje w `.grafit/backups`)

@@ -136,7 +136,7 @@ class Projects(Component):
 
     # ---------- Unity compile errors after the model changed scripts
     def _unity_log(self) -> Path:
-        return unitycheck.log_path(self.project.rules.get("log_path", ""))
+        return unitycheck.log_path(self.project.rules.get("log_path", ""), self.project.root)
     def _unity_changed(self, rel: str):
         if self.project and rel.endswith(".cs") and is_unity(self.project.root) and self.unity_mark is None:
             self.unity_mark = unitycheck.mark(self._unity_log())
@@ -174,15 +174,24 @@ class Projects(Component):
                      [(tr("Przekaż modelowi"), send), (tr("Zostaw"), lambda _: None)])
         self.app.offers._notify(tr("Unity zgłosił błędy kompilacji."))
 
-    # ---------- errors of the running game
+    # ---------- errors of the last compilation and of the running game
     def play_errors(self):
         if self.app.switches.busy or not self.project:
             return
-        found, size = playlog.errors(self._unity_log(), self.play_seen)
-        if not found:
-            self.ui.lbl_stats.setText(tr("W Editor.log nie ma nowych błędów z gry."))
+        log = self._unity_log()
+        broken = unitycheck.current(log, self.project.root)     # while it does not compile, the game cannot run
+        found, size = ([], self.play_seen) if broken else playlog.errors(log, self.play_seen)
+        if broken:
+            text, count = "\n".join(broken), len(broken)
+            title, told = tr("Błędy kompilacji (%d):\n%s"), tr("Błędy kompilacji (%d) przekazane modelowi")
+            prompt = "Unity does not compile the scripts. Its errors:\n```\n%s\n```\nFind the cause and fix it."
+        elif found:
+            text, count = playlog.text(found), len(found)
+            title, told = tr("Błędy z gry (%d):\n%s"), tr("Błędy z gry (%d) przekazane modelowi")
+            prompt = "The running game (Unity Play mode) logged these errors:\n```\n%s\n```\nFind the cause and fix it."
+        else:
+            self.ui.lbl_stats.setText(tr("Brak nowych błędów w %s") % log)
             return
-        text = playlog.text(found)
 
         def send(_):
             if self.app.switches.busy:
@@ -192,10 +201,9 @@ class Projects(Component):
                 self.app.chats._bind_session()
             self.play_seen = size
             self.app.chats.session.repair()
-            self.app.chats.session.add_user("The running game (Unity Play mode) logged these errors:\n```\n%s\n```\n"
-                                  "Find the cause and fix it." % text)
-            self.app.chats.session.messages[-1]["auto"] = tr("Błędy z gry (%d) przekazane modelowi") % len(found)
+            self.app.chats.session.add_user(prompt % text)
+            self.app.chats.session.messages[-1]["auto"] = told % count
             self.app.chats._new_answer()
             self.app.answers._begin("chat")
-        self.ui.ask.ask(tr("Błędy z gry (%d):\n%s") % (len(found), text[:700]),
-                     [(tr("Przekaż modelowi"), send), (tr("Zostaw"), lambda _: None)])
+        self.ui.ask.ask(title % (count, text[:700]),
+                        [(tr("Przekaż modelowi"), send), (tr("Zostaw"), lambda _: None)])
