@@ -1,5 +1,10 @@
 # Zmiany w Grafit
 
+## 1.0.14
+
+- **Propy:** pod gotowym propem jest „↻ wygeneruj ten prop jeszcze raz” – uruchamia skrypt ponownie bez pytania modelu (wcześniej Blender ruszał tylko po zmianie skryptu); po udanym generowaniu stare pliki propa są usuwane (kopia FBX zostaje w `.grafit/backups`)
+- **Kolidery:** obiekt z „Collider” w nazwie staje się w Unity prawdziwym koliderem (skrypt w `Assets/Editor` – Grafit zapyta o jego aktualizację) i nie zasłania już podglądu
+
 ## 1.0.13
 
 - **Podgląd 3D:** części przylegające do powierzchni nie wyglądają już jak kratka z trójkątów

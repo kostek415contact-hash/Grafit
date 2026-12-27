@@ -54,6 +54,8 @@ class View(Component):
             self._show_stats(int(s[6:]))
         elif s.startswith("msg:"):
             self.app.chats.edit_message(int(s[4:]))
+        elif s.startswith("prop:"):
+            self.app.offers.rerun_prop(s[5:])
         elif s == "regen:":
             self.app.chats.regenerate()
         elif s == "uncompact" and self.app.chats.session and not self.app.switches.busy:

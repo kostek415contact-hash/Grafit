@@ -1,5 +1,10 @@
 # Grafit changes
 
+## 1.0.14
+
+- **Props:** a finished prop has “↻ generate this prop again” – it runs the script again without asking the model (before, Blender ran only when the script changed); after a successful run the old files of the prop are removed (a copy of the FBX stays in `.grafit/backups`)
+- **Colliders:** an object with “Collider” in its name becomes a real collider in Unity (the script in `Assets/Editor` – Grafit asks before updating it) and no longer hides the preview
+
 ## 1.0.13
 
 - **3D preview:** parts lying on a surface no longer look like a pattern of triangles

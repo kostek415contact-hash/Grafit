@@ -2920,4 +2920,8 @@ EN = {
     'Szybszy prompt w długim czacie': 'Faster prompt in a long chat',
     'Zostawia myślenie modelu z poprzednich zadań i notatki projektu z początku czatu, więc serwer nie czyta historii od nowa. Kontekst zapełnia się szybciej.': "Keeps the model's thinking from earlier tasks and the project notes from the start of the chat, so the server does not read the history again. The context fills up faster.",
     'Prop zapisany z błędami: %s\n%s': 'Prop saved with defects: %s\n%s',
+    '↻ wygeneruj ten prop jeszcze raz': '↻ generate this prop again',
+    'Nie ma już skryptu tego propa: %s': 'The script of this prop is gone: %s',
+    'Skrypt Unity od Grafita ma nowszą wersję (kolidery). Zaktualizować?\n': "Grafit's Unity script has a newer version (colliders). Update it?\n",
+    'Zaktualizuj': 'Update',
 }

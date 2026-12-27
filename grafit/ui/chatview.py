@@ -10,6 +10,7 @@ from PyQt6.QtCore import QUrl
 
 from ..extensions import web
 from .highlight import diff_line, lang_of
+from .notesfold import rerun_prop_link
 from .textfmt import copy_link, md_to_html
 from .theme import c
 from ..workspace.tool_schemas import describe_call
@@ -304,7 +305,7 @@ class ChatView:
             img = ('<br><img src="%s" width="480">' % QUrl.fromLocalFile(m["image"]).toString()
                    if m.get("image") and Path(m["image"]).is_file() else "")
             copy = copy_link(m["content"]) if len(m["content"]) > 200 else ""          # a report
-            return '<div class="a">%s%s</div>%s' % (md_to_html(m["content"]), img, copy)
+            return '<div class="a">%s%s</div>%s%s' % (md_to_html(m["content"]), img, rerun_prop_link(m["content"]), copy)
         key = "u%d" % i
         shown = self.is_open(key, False)
         out = '<div class="row">%s</div>' % self.arrow(key, shown, html.escape(m["auto"]))

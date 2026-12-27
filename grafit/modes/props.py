@@ -18,7 +18,7 @@ PROP_PROMPT = (
     "edit_file) at " + SCRIPT_DIR + "/<snake_case_name>.py. Use only bpy, bmesh, mathutils and math. Units are "
     "metres, real-world size, origin at the centre of the base (nothing below z=0). primitive_cube_add(size=1) makes "
     "a cube with 1 m sides: scale it by the full width, depth and height, not by half. Build from primitives and "
-    "simple modifiers. Visible faces of two parts never lie in the same plane: a panel, frame or label sticks out "
+    "simple modifiers. An object used only for collision has 'Collider' in its name. Visible faces of two parts never lie in the same plane: a panel, frame or label sticks out "
     "at least 2 mm from the surface under it. Give each part a clear object name and a simple coloured material, keep it low-poly. "
     "Do not export, render, delete files, read other files or use the network: the app does export and preview. "
     "Ask nothing else to be run; after writing the script, describe the prop in two sentences.")
@@ -47,7 +47,7 @@ public static class GrafitPrefabBuilder
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(path);
             var instance = (GameObject)PrefabUtility.InstantiatePrefab(model);
             var renderers = instance.GetComponentsInChildren<Renderer>();
-            if (renderers.Length > 0)
+            if (renderers.Length > 0 && instance.GetComponentInChildren<Collider>(true) == null)
             {
                 var bounds = renderers[0].bounds;
                 foreach (var r in renderers) bounds.Encapsulate(r.bounds);
@@ -63,6 +63,31 @@ public static class GrafitPrefabBuilder
         }
         AssetDatabase.SaveAssets();
         Debug.Log("Grafit: created " + made + " prefab(s).");
+    }
+}
+
+// Objects with "Collider" in their name become real colliders as soon as the model is imported
+public class GrafitColliderImport : AssetPostprocessor
+{
+    public override uint GetVersion() => 1;
+
+    void OnPostprocessModel(GameObject root)
+    {
+        if (!assetPath.StartsWith("Assets/Props/")) return;
+        foreach (var part in root.GetComponentsInChildren<Transform>(true))
+        {
+            if (part == root.transform || part.name.IndexOf("collider", System.StringComparison.OrdinalIgnoreCase) < 0) continue;
+            var filter = part.GetComponent<MeshFilter>();
+            if (filter == null || filter.sharedMesh == null) continue;
+            var bounds = filter.sharedMesh.bounds;
+            var renderer = part.GetComponent<MeshRenderer>();
+            if (renderer != null) Object.DestroyImmediate(renderer);
+            Object.DestroyImmediate(filter);
+            var box = part.gameObject.AddComponent<BoxCollider>();
+            box.center = bounds.center;
+            box.size = bounds.size;
+            part.gameObject.SetActive(true);
+        }
     }
 }
 """
@@ -108,13 +133,15 @@ def stage(project_root: Path, script_rel: str) -> Path:
 
 
 def publish(folder: Path, fbx: Path, png: Path) -> None:
-    """Only the model, its plain copy and the picture leave the stage. A link is never followed."""
+    """Only the model, its plain copy and the picture leave the stage. A link is never followed.
+    Nothing of the old version stays, also a file this run did not make; Unity's .meta files are left alone."""
     wanted = [(fbx.name, fbx)] + [(png.stem + ext, png.with_suffix(ext)) for ext in (".png", ".obj", ".mtl")]
+    for _name, target in wanted:
+        target.unlink(missing_ok=True)
     for name, target in wanted:
         source = folder / name
         if source.is_file() and not source.is_symlink():
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.unlink(missing_ok=True)
             shutil.copyfile(source, target)
 
 

@@ -70,6 +70,17 @@ class Offers(Component):
         self.app.view._update_buttons()
 
     # ---------- 3D props (model-written Blender script: one consent per prop, only in the sandbox)
+    def rerun_prop(self, name: str):
+        script = "%s/%s.py" % (props.SCRIPT_DIR, name)
+        project = self.app.projects.project
+        if not project or self.app.switches.busy or self.app.agent.awaiting:
+            return
+        if Path(name).name != name or not (project.root / script).is_file():
+            self.ui.lbl_stats.setText(tr("Nie ma już skryptu tego propa: %s") % script)
+            return
+        self.prop_tries.pop(script, None)
+        self.prop_script = script
+        self._offer_prop()
     def _offer_prop(self):
         script = self.prop_script
         if not (self.app.projects.project and script):
@@ -154,7 +165,12 @@ class Offers(Component):
             self._prop_failed(script, 1, "The model was exported, but its check found:\n" + wrong)
             return
         if is_unity(self.app.projects.project.root) and fbx.parent.parent.name == "Assets":
-            if (self.app.projects.project.root / props.UNITY_SCRIPT).exists():
+            builder = self.app.projects.project.root / props.UNITY_SCRIPT
+            old = builder.read_text(encoding="utf-8", errors="replace") if builder.is_file() else ""
+            if old.startswith("// Created by Grafit") and old.replace("\r\n", "\n") != props.UNITY_BUILDER:
+                self.ui.ask.ask(tr("Skrypt Unity od Grafita ma nowszą wersję (kolidery). Zaktualizować?\n") + props.UNITY_SCRIPT,
+                                [(tr("Zaktualizuj"), lambda _: self._add_unity_builder(old)), (tr("Nie"), lambda _: None)])
+            elif old:
                 self.ui.lbl_stats.setText(self.ui.lbl_stats.text() + "  ·  Unity: Tools → Grafit → Build prefabs")
             else:
                 self.ui.ask.ask(tr("Dodać do projektu skrypt edytora Unity, który z FBX robi prefaby?\n") + props.UNITY_SCRIPT,
@@ -170,11 +186,13 @@ class Offers(Component):
             self._send_errors("Blender", "blender " + script, code, output)
         self.ui.ask.ask(tr("Po %d próbach skrypt nadal nie działa.\n") % tries + output[-600:],
                         [(tr("Próbuj dalej"), again), (tr("Zostaw"), lambda _: None)])
-    def _add_unity_builder(self):
+    def _add_unity_builder(self, old: str = ""):
         if self.app.switches.busy or not self.app.projects.project:
             return
         try:
-            edit = self.app.projects.toolbox.execute("create_file", {"path": props.UNITY_SCRIPT, "content": props.UNITY_BUILDER})
+            call = ("edit_file", {"path": props.UNITY_SCRIPT, "old_str": old, "new_str": props.UNITY_BUILDER}) if old \
+                else ("create_file", {"path": props.UNITY_SCRIPT, "content": props.UNITY_BUILDER})
+            edit = self.app.projects.toolbox.execute(*call)
             self.app.projects.toolbox.apply_edit(edit)
         except (ToolError, OSError) as e:
             self.ui.lbl_stats.setText(tr("Nie dodano skryptu: %s") % e)

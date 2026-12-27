@@ -1,6 +1,7 @@
 import os, shutil, stat, subprocess
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
+from PyQt6.QtCore import QUrl
 from grafit.workspace import attach
 from grafit.modes import props
 from grafit.workspace.project import Project
@@ -201,3 +202,58 @@ def test_real_blender_finds_faces_in_one_plane(tmp_path):
         found = props.defects(r.stdout)
         assert r.returncode == 0 and ("'body' and 'frame'" in found) == flickers, r.stdout + r.stderr
         assert "foot" not in found
+
+
+def test_a_finished_prop_can_be_generated_again_without_the_model(env, monkeypatch):
+    """The model changes nothing when the script is there, so Blender would never run again."""
+    from grafit.ui.notesfold import rerun_prop_link
+    win, proj, _H = env
+    note = "Prop gotowy: Assets/Props/rack_12u.fbx\nobjects=6"
+    assert 'href="prop:rack_12u"' in rerun_prop_link(note) and not rerun_prop_link("Testy: OK")
+    offered = []
+    monkeypatch.setattr(win.offers, "_offer_prop", lambda: offered.append(win.offers.prop_script))
+    win.view._link(QUrl("prop:rack_12u"))
+    assert offered == []                                    # no script yet
+    (proj.root / "Tools/Props").mkdir(parents=True, exist_ok=True)
+    (proj.root / "Tools/Props/rack_12u.py").write_text("")
+    win.offers.rerun_prop("rack_12u")
+    win.offers.rerun_prop("../x")
+    assert offered == ["Tools/Props/rack_12u.py"]
+
+
+def test_nothing_of_the_old_version_of_a_prop_stays(tmp_path):
+    stage = tmp_path / "stage"
+    fbx, png = props.outputs(tmp_path, "Tools/Props/x.py")
+    for folder in (fbx.parent, png.parent, stage):
+        folder.mkdir(parents=True, exist_ok=True)
+    meta, other = fbx.parent / "x.fbx.meta", png.parent / "other.obj"
+    for f in (fbx, png, png.with_suffix(".obj"), png.with_suffix(".mtl"), meta, other):
+        f.write_text("old")
+    (stage / fbx.name).write_text("new")
+    props.publish(stage, fbx, png)
+    assert fbx.read_text() == "new" and meta.exists() and other.exists()
+    assert not any(png.with_suffix(e).exists() for e in (".png", ".obj", ".mtl"))
+
+
+@pytest.mark.skipif(not (shutil.which("blender") and props.sandbox_works()), reason="needs Blender and bwrap")
+def test_real_blender_keeps_colliders_out_of_the_preview(tmp_path):
+    script = tmp_path / "Tools/Props/x.py"
+    script.parent.mkdir(parents=True)
+    script.write_text("import bpy\n"
+                      "bpy.ops.mesh.primitive_cube_add(size=1)\nbpy.context.object.name = 'Body'\n"
+                      "bpy.ops.mesh.primitive_cube_add(size=1)\nbpy.context.object.name = '_Collider'\n")
+    staged = props.stage(tmp_path, "Tools/Props/x.py")
+    r = subprocess.run(props.command(shutil.which("blender"), script, staged / "x.fbx", staged / "x.png", True),
+                       shell=True, capture_output=True, text=True, timeout=250)
+    assert r.returncode == 0 and "objects=1 triangles=12 " in r.stdout and not props.defects(r.stdout), r.stdout + r.stderr
+    assert "_Collider" not in (staged / "x.obj").read_text() and b"_Collider" in (staged / "x.fbx").read_bytes()
+
+
+def test_an_older_unity_script_of_grafit_is_updated(env):
+    win, proj, _H = env
+    path = proj.root / props.UNITY_SCRIPT
+    path.parent.mkdir(parents=True, exist_ok=True)
+    old = "// Created by Grafit. old\nclass X {}\n"
+    path.write_text(old)
+    win.offers._add_unity_builder(old)
+    assert path.read_text() == props.UNITY_BUILDER and "GrafitColliderImport" in props.UNITY_BUILDER
