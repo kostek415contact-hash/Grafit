@@ -263,7 +263,7 @@ class Chats(Component):
         self.ui.ask.close_bar()
         self.app.agent.loop.reset()
         self.app.answers.loop_retried = False
-        self.app.offers.fix_rounds = 0
+        self.app.offers.fix_rounds, self.app.offers.prop_tries = 0, {}
         self.app.offers.prop_script = self.app.offers.design = ""
         self.app.outside.web_count = 0
         self._save_now()

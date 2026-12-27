@@ -1,5 +1,10 @@
 # Grafit changes
 
+## 1.0.10
+
+- **Props:** one consent per prop (fixes run by themselves; after 3 failed tries you are asked)
+- A Blender script does not run without the sandbox: it needs `bwrap` and a Blender other than Flatpak
+
 ## 1.0.9
 
 - **Permissions:** a new card replaces “Changes: ask / auto”: ask, approve for me, run automatically, plus a Low / High sandbox for tests and builds

@@ -1235,8 +1235,6 @@ EN = {
         'Session',
     'Sieciowy':
         'Network',
-    'Skrypt nadal nie działa.\n':
-        'The script still does not work.\n',
     'Skrypt zapisany, ale nie znaleziono Blendera: Ustawienia → Narzędzia.':
         'Script saved, but Blender not found: Settings → Tools.',
     'Skróty':
@@ -2916,4 +2914,7 @@ EN = {
     'Jak izolować kod?': 'How to isolate code?',
     'W piaskownicy: bez sieci i bez dostępu do katalogu domowego. Do projektu trafią tylko FBX i podgląd.': 'Sandboxed: no network and no access to your home folder. Only the FBX and the preview reach the project.',
     'Nie uruchomiono: poziom „Wysoki” wymaga działającego bwrap.': 'Not started: the “High” level needs a working bwrap.',
+    'Skryptu nie uruchomiono: potrzebny Blender spoza Flatpaka i bwrap (sudo dnf install blender bubblewrap).': 'The script was not run: it needs a Blender other than Flatpak and bwrap (sudo dnf install blender bubblewrap).',
+    'Jedna zgoda na ten prop: poprawki ruszą same, po %d nieudanych próbach zapytam.': 'One consent for this prop: fixes run by themselves; after %d failed tries I will ask.',
+    'Po %d próbach skrypt nadal nie działa.\n': 'The script still fails after %d tries.\n',
 }

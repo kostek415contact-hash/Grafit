@@ -133,7 +133,7 @@ Najważniejsze pola:
 - **Uprawnienia: zatwierdzaj** – zmiany zapisują się od razu, także po użyciu internetu. Treść ze strony może próbować sterować modelem, więc po pracy z siecią przejrzyj zmiany.
 - **Uprawnienia: automatycznie** – jak wyżej, a skrypty Blendera ruszają bez pytania, gdy działa `bwrap`. Testy i build też, ale tylko przy piaskownicy **Wysoki**. Nie działa to w czacie, w którym był tekst z internetu.
 - **Piaskownica: Niski** – testy i build ruszają bez izolacji, po Twojej zgodzie. **Wysoki** – działają w `bwrap`: bez sieci, katalog domowy ukryty, `.git`, `.grafit`, a w Unity `Assets`, `ProjectSettings` i `Packages` tylko do odczytu. Polecenie, które pobiera paczki z sieci albo pisze w tych folderach, wtedy nie przejdzie.
-- Skrypt Blendera pisze tylko do katalogu tymczasowego, bez dostępu do katalogu domowego; do projektu trafiają FBX i podgląd. Blender z Flatpaka i brak `bwrap` nie dają tej ochrony, więc wtedy Grafit zawsze pyta.
+- Skrypt Blendera pisze tylko do katalogu tymczasowego, bez dostępu do katalogu domowego; do projektu trafiają FBX i podgląd. Bez `bwrap` albo z samym Blenderem z Flatpaka skrypt w ogóle się nie uruchamia. Na jeden prop zgadzasz się raz na czat: poprawki ruszają same, a po 3 nieudanych próbach Grafit pyta.
 - **Cofanie:** pojedynczą zmianę albo „Cofnij całe zadanie” w panelu Zmiany. **Ustawienia → Punkty przywracania** przywracają pliki sprzed wybranego polecenia, także po restarcie (30 ostatnich).
 
 **Model nigdy nie zmieni** (nawet za Twoją zgodą):

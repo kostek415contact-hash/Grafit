@@ -132,7 +132,7 @@ The **gear** next to a model opens its settings. Each model has its own **profil
 - **Permissions: approve** – changes are saved at once, also after the internet was used. A web page may try to steer the model, so review the changes after web work.
 - **Permissions: run automatically** – as above, and Blender scripts start without asking when `bwrap` works. Tests and builds too, but only with the **High** sandbox. It does not apply in a chat that holds text from the internet.
 - **Sandbox: Low** – tests and builds run without isolation, after your consent. **High** – they run in `bwrap`: no network, home folder hidden, `.git`, `.grafit` and in Unity `Assets`, `ProjectSettings` and `Packages` read-only. A command that downloads packages or writes into those folders fails then.
-- A Blender script writes only into a temporary folder and cannot see your home folder; the FBX and the preview are copied into the project. Flatpak Blender and a missing `bwrap` give no such protection, so Grafit always asks then.
+- A Blender script writes only into a temporary folder and cannot see your home folder; the FBX and the preview are copied into the project. Without `bwrap`, or with only a Flatpak Blender, the script does not run at all. You agree to a prop once per chat: fixes run by themselves, and after 3 failed tries Grafit asks.
 - **Undo:** a single change or the whole task in the Changes panel. **Settings → Restore points** brings files back to the state before a chosen request, also after a restart (last 30).
 
 **The model can never change** (not even with your approval):

@@ -5,6 +5,17 @@
 - [ ] Testy z prawdziwym modelem na karcie graficznej (jakość narzędzi, pamięć, hibernacja)
 - [ ] Dopracowanie wyglądu według uwag ze zrzutów
 
+## Propy do gier (FBX, potem PBR; PCB bez zmian)
+Ustalone: Blender z dnf, zawias i kolider jako osobne obiekty, prefaby tylko za zgodą, jedna zgoda na prop
+(3 nieudane próby, potem pytanie).
+- [x] Etap 1: skrypt w piaskownicy, pisze tylko do katalogu tymczasowego, bez piaskownicy nie rusza
+- [ ] Etap 2: sprzątanie osieroconego llama-server, zapis stanu propa po zamknięciu
+- [ ] Etap 3: tryb „Propy” jako osobny moduł; model pisze tylko w Tools/Props
+- [ ] Etap 4: plik wymagań (zatwierdza autor, model czyta) i biblioteka propkit (metry)
+- [ ] Etap 5: walidator: import FBX od nowa, krótka lista błędów
+- [ ] Etap 6: widok: propy po lewej, rozmowa i diff w środku, 3D i mapy po prawej
+- [ ] Etap 7: PBR
+
 ## Następne
 - [ ] Założyć projekt COPR i sprawdzić aktualizację przez `dnf`
 

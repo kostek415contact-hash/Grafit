@@ -47,6 +47,15 @@ def test_completion_with_spaces_in_window(env, tmp_path):
     assert win.ui.input.toPlainText() == 'popraw @"%s" ' % SPACED and win.ui.mentions.isHidden()
 
 
+@pytest.fixture
+def boxed(monkeypatch):
+    """The window's prop flow also where bwrap is missing (CI): the fake Blender then runs without it."""
+    if not props.sandbox_works():
+        real = props.command
+        monkeypatch.setattr(props, "sandbox_works", lambda: True)
+        monkeypatch.setattr(props, "command", lambda b, s, f, p, _: real(b, s, f, p, False))
+
+
 def test_prop_paths_and_command(tmp_path):
     unity = nested(tmp_path).root / "Server room"
     fbx, png = props.outputs(unity, "Tools/Props/rack.py")
@@ -67,7 +76,7 @@ def fake_blender(path, ok=True):
     return str(path)
 
 
-def test_prop_flow_asks_first_and_adds_unity_script(env, tmp_path):
+def test_prop_flow_asks_first_and_adds_unity_script(env, tmp_path, boxed):
     win, proj, H = env
     win.cfg.data["blender"] = fake_blender(tmp_path / "bin/blender")
     win.ui.kind_box.setCurrentIndex(2)
@@ -90,7 +99,7 @@ def test_prop_flow_asks_first_and_adds_unity_script(env, tmp_path):
     assert (proj.root / props.UNITY_SCRIPT).read_text().count("SaveAsPrefabAsset") == 1
 
 
-def test_prop_error_goes_back_to_model(env, tmp_path):
+def test_prop_error_goes_back_to_model(env, tmp_path, boxed):
     win, proj, H = env
     win.cfg.data["blender"] = fake_blender(tmp_path / "bin/blender", ok=False)
     H.script = [{"tool_calls": [{"name": "create_file", "arguments": {"path": "Tools/Props/x.py", "content": "boxx\n"}}]},
@@ -103,6 +112,60 @@ def test_prop_error_goes_back_to_model(env, tmp_path):
     assert wait(lambda: not win.switches.busy and win.chats.session.messages[-1].get("content") == "poprawiam", 20)
     sent = [b for p, b in H.log if p == "/v1/chat/completions"][-1]["messages"][-1]["content"]
     assert "NameError boxx" in sent
+
+
+def test_one_consent_covers_a_prop_and_stops_after_three_failures(env, tmp_path, boxed):
+    win, proj, H = env
+    win.cfg.data["blender"] = fake_blender(tmp_path / "bin/blender", ok=False)
+    fix = [{"tool_calls": [{"name": "edit_file", "arguments": {"path": "Tools/Props/x.py", "old_str": "v%d" % n,
+                                                               "new_str": "v%d" % (n + 1)}}]} for n in (0, 1)]
+    H.script = [{"tool_calls": [{"name": "create_file", "arguments": {"path": "Tools/Props/x.py", "content": "v0\n"}}]},
+                {"text": ["ok"]}, fix[0], {"text": ["ok"]}, fix[1], {"text": ["ok"]}]
+    win.ui.mode_box.setCurrentIndex(1)
+    ask(win, "zrób")
+    assert wait(lambda: not win.switches.busy and not win.ui.ask.isHidden())
+    win.ui.ask.buttons[0].click()                               # the only consent
+    assert wait(lambda: not H.script and not win.switches.busy and not win.ui.ask.isHidden()
+                and win.offers.prop_tries.get("Tools/Props/x.py") == 3, 30)
+    assert "3" in win.ui.ask.label.text() and win.ui.ask.buttons[0].text() == "Próbuj dalej"
+    win.offers.forget_answer()
+    assert not win.offers.prop_allowed
+
+
+def test_no_sandbox_no_run(env, tmp_path, monkeypatch):
+    win, proj, _H = env
+    win.cfg.data["blender"] = fake_blender(tmp_path / "bin/blender")
+    monkeypatch.setattr(props, "sandbox_works", lambda: False)
+    win.ui.mode_box.setCurrentIndex(2)
+    win.offers.prop_script = "Tools/Props/x.py"
+    win.offers._offer_prop()
+    win.offers._run_prop("Tools/Props/x.py", win.cfg.data["blender"], False)
+    assert win.ui.ask.isHidden() and not win.offers.runner.running and "bwrap" in win.ui.lbl_stats.text()
+
+
+@pytest.mark.skipif(not (shutil.which("blender") and props.sandbox_works()), reason="needs Blender and bwrap")
+def test_real_blender_cannot_leave_its_stage(tmp_path, monkeypatch):
+    home, root = tmp_path / "home", tmp_path / "project"
+    (root / "Assets/Props").mkdir(parents=True)
+    (root / "Assets/Props/door.prefab").write_text("original")
+    (root / "Tools/Props").mkdir(parents=True)
+    home.mkdir()
+    (home / "secret").write_text("secret")
+    monkeypatch.setenv("HOME", str(home))
+    script = root / "Tools/Props/x.py"
+    script.write_text(
+        "import bpy\nbpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 0.5))\n"
+        "for path, mode in ((%r, 'w'), (%r, 'r')):\n"
+        "    try:\n        open(path, mode).close()\n        print('REACHED', mode)\n"
+        "    except OSError:\n        print('KEPT OUT', mode)\n"
+        % (str(root / "Assets/Props/door.prefab"), str(home / "secret")))
+    staged = props.stage(root, "Tools/Props/x.py")
+    r = subprocess.run(props.command(shutil.which("blender"), script, staged / "x.fbx", staged / "x.png", True),
+                       shell=True, capture_output=True, text=True, timeout=250)
+    assert r.returncode == 0 and "REACHED" not in r.stdout and r.stdout.count("KEPT OUT") == 2, r.stdout + r.stderr
+    props.publish(staged, root / "Assets/Props/x.fbx", root / ".grafit/previews/x.png")
+    assert (root / "Assets/Props/x.fbx").stat().st_size > 1000
+    assert (root / "Assets/Props/door.prefab").read_text() == "original"
 
 
 @pytest.mark.skipif(not shutil.which("blender"), reason="Blender not installed")

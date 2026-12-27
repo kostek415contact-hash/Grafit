@@ -24,11 +24,14 @@ class Offers(Component):
         self.runner.finished.connect(self._check_done)
         self.design = ""             # PCB or UI file changed in this run
         self.prop_script = ""
+        self.prop_allowed = set()    # prop scripts you agreed to run, in this chat
+        self.prop_tries = {}         # failed runs of each one, for this request
 
     # ---------- tests and build (only with the user's consent)
     def forget_answer(self):
         """Another chat or project: nothing from the last answer is waiting to be offered."""
         self.run_changed, self.auto_check, self.prop_script, self.design = False, "", "", ""
+        self.prop_allowed, self.prop_tries = set(), {}
 
     def _commands(self) -> dict:
         saved = self.app.cfg.data["commands"].get(self.app.switches._proj_key(), {}) if self.app.projects.project else {}
@@ -66,7 +69,7 @@ class Offers(Component):
         self.runner.start(run, self.app.switches._proj_key())
         self.app.view._update_buttons()
 
-    # ---------- 3D props (model-written Blender script: always ask)
+    # ---------- 3D props (model-written Blender script: one consent per prop, only in the sandbox)
     def _offer_prop(self):
         script = self.prop_script
         if not (self.app.projects.project and script):
@@ -75,24 +78,28 @@ class Offers(Component):
         if not blender:
             self.ui.lbl_stats.setText(tr("Skrypt zapisany, ale nie znaleziono Blendera: Ustawienia → Narzędzia."))
             return
-        sandbox = props.sandbox_works()
+        if blender == props.FLATPAK or not props.sandbox_works():
+            self.ui.lbl_stats.setText(tr("Skryptu nie uruchomiono: potrzebny Blender spoza Flatpaka i bwrap "
+                                         "(sudo dnf install blender bubblewrap)."))
+            return
+        agreed = script in self.prop_allowed and not self.app.switches.web_tainted
+        if agreed or self.app.switches.runs_code:
+            self._run_prop(script, blender, True)
+            return
         fbx, _png = props.outputs(self.app.projects.project.root, script)
-        if blender == props.FLATPAK:
-            safety = tr("Blender z Flatpaka: bez sieci, ale ma dostęp do Twoich plików. Przeczytaj skrypt.")
-        elif sandbox:
-            if self.app.switches.runs_code:
-                self._run_prop(script, blender, True)
-                return
-            safety = tr("W piaskownicy: bez sieci i bez dostępu do katalogu domowego. Do projektu trafią tylko FBX i podgląd.")
-        else:
-            safety = tr("UWAGA: brak piaskownicy (bwrap). Skrypt ma pełny dostęp do plików, przeczytaj go przed uruchomieniem.")
+        safety = tr("W piaskownicy: bez sieci i bez dostępu do katalogu domowego. Do projektu trafią tylko FBX i podgląd.")
+        safety += "\n" + tr("Jedna zgoda na ten prop: poprawki ruszą same, po %d nieudanych próbach zapytam.") % MAX_FIX_ROUNDS
         text = tr("Wygenerować prop w Blenderze?\nskrypt: %s\nwynik: %s%s\n%s") % (
             script, self.app.projects.project.rel(fbx), tr(" (nadpisze istniejący, kopia w .grafit)") if fbx.exists() else "", safety)
-        self.ui.ask.ask(text, [(tr("Generuj"), lambda _: self._run_prop(script, blender, sandbox)),
-                            (tr("Pomiń"), lambda _: setattr(self, "prop_script", ""))])
+
+        def agree(_):
+            self.prop_allowed.add(script)
+            self._run_prop(script, blender, True)
+        self.ui.ask.ask(text, [(tr("Generuj"), agree), (tr("Pomiń"), lambda _: setattr(self, "prop_script", ""))])
     def _run_prop(self, script, blender, sandbox):
-        if self.app.switches.busy or not self.app.projects.project:
-            return
+        if self.app.switches.busy or not self.app.projects.project \
+                or blender == props.FLATPAK or not (sandbox and props.sandbox_works()):
+            return                                      # a model's script never runs without the sandbox
         self.prop_script = ""
         try:
             source = self.app.projects.project.resolve(script)
@@ -132,11 +139,9 @@ class Offers(Component):
         shutil.rmtree(staged, ignore_errors=True)
         if code != 0 or not report or not made:
             self.ui.lbl_stats.setText(tr("✗ Blender: błąd (kod %d)") % code)
-            if self.fix_rounds < MAX_FIX_ROUNDS:
-                self._send_errors("Blender", "blender " + script, code, output)
-            else:
-                self.ui.ask.ask(tr("Skrypt nadal nie działa.\n") + output[-600:], [(tr("Zamknij"), lambda _: None)])
+            self._prop_failed(script, code, output)
             return
+        self.prop_tries.pop(script, None)
         self.app.chats.session.messages.append({"role": "note", "content": tr("Prop gotowy: %s\n%s") % (self.app.projects.project.rel(fbx), report),
                                       "image": str(png) if png.exists() else ""})
         self.app.chats._save_now()
@@ -148,6 +153,17 @@ class Offers(Component):
             else:
                 self.ui.ask.ask(tr("Dodać do projektu skrypt edytora Unity, który z FBX robi prefaby?\n") + props.UNITY_SCRIPT,
                              [(tr("Dodaj skrypt"), lambda _: self._add_unity_builder()), (tr("Nie"), lambda _: None)])
+    def _prop_failed(self, script, code, output):
+        tries = self.prop_tries[script] = self.prop_tries.get(script, 0) + 1
+        if tries < MAX_FIX_ROUNDS:
+            self._send_errors("Blender", "blender " + script, code, output)
+            return
+
+        def again(_):
+            self.prop_tries.pop(script, None)
+            self._send_errors("Blender", "blender " + script, code, output)
+        self.ui.ask.ask(tr("Po %d próbach skrypt nadal nie działa.\n") % tries + output[-600:],
+                        [(tr("Próbuj dalej"), again), (tr("Zostaw"), lambda _: None)])
     def _add_unity_builder(self):
         if self.app.switches.busy or not self.app.projects.project:
             return

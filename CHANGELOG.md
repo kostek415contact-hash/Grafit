@@ -1,5 +1,10 @@
 # Zmiany w Grafit
 
+## 1.0.10
+
+- **Propy:** jedna zgoda na prop (poprawki ruszają same, po 3 nieudanych próbach pytanie do Ciebie)
+- Skrypt Blendera nie uruchamia się bez piaskownicy: potrzebny `bwrap` i Blender spoza Flatpaka
+
 ## 1.0.9
 
 - **Uprawnienia:** nowa karta zamiast „Zmiany: pytaj / auto”: pytaj, zatwierdzaj za mnie, uruchamiaj automatycznie, oraz piaskownica Niski / Wysoki dla testów i builda
