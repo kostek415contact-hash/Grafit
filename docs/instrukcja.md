@@ -168,6 +168,9 @@ Lista w pliku **zastępuje** domyślną, więc zostaw w niej potrzebne wcześnie
 
 - **Kod** – zwykła praca z plikami.
 - **Prop 3D** – model pisze skrypt Blendera (`Tools/Props/`). Po Twojej zgodzie powstaje FBX i podgląd; dla Unity także skrypt tworzący prefaby.
+  - Pod gotowym propem jest **↻ wygeneruj ten prop jeszcze raz**: uruchamia zapisany skrypt ponownie, bez modelu. Po udanym generowaniu stare pliki propa są zastępowane (kopia FBX zostaje w `.grafit/backups`, pliki `.meta` Unity zostają).
+  - Po eksporcie Grafit szuka ścian leżących na tej samej płaszczyźnie (migotałyby w grze) i odsyła je modelowi do poprawy.
+  - Obiekt z „Collider” w nazwie jest w FBX, ale nie w podglądzie. Skrypt prefabów w `Assets/Editor` robi z niego w Unity Box Collider; gdy masz starszą wersję skryptu, Grafit zapyta o aktualizację. Gotowych prefabów skrypt nie nadpisuje – stary usuń i zbuduj od nowa.
 - **UI** – makieta HTML w `Tools/UI/` z podglądem w czacie (bez JavaScriptu i sieci).
 - **PCB** – model opisuje układ w `Tools/PCB/*.json`. Grafit sprawdza footprinty, pady i nazwy pinów w bibliotekach KiCad, a potem zapisuje w `pcb/` netlistę, schemat (`.kicad_sch`), listę części, tabelę połączeń i płytkę `.kicad_pcb` ze ścieżkami.
 
@@ -246,7 +249,12 @@ Potrzebne jest ComfyUI (domyślnie `~/ComfyUI`, zmiana w **Ustawienia → Narzę
 
 **Terminal:** Twoje polecenia w folderze projektu. Model nie ma do niego dostępu. **Przekaż wynik modelowi** wstawia wynik do czatu. Programy, które o coś pytają (np. `sudo`), tu nie zadziałają.
 
-**Unity:** po zmianie skryptu przełącz się na Unity; Grafit odczyta błędy kompilacji z `Editor.log` i zapyta, czy je przekazać. Błąd w trybie Play: **Błędy z gry**.
+**Unity po zmianie skryptów:**
+
+- **Edytor otwarty:** Grafit może dodać (za zgodą, raz) skrypt `Assets/Editor/GrafitRefresh.cs`, dzięki któremu Unity kompiluje bez przełączania okna. Po dodaniu przełącz się na Unity ten jeden raz. Bez skryptu przełącz się na Unity sam.
+- **Edytor zamknięty:** Grafit pyta, czy skompilować projekt w tle. Unity uruchamia przy tym skrypty edytora z projektu, dlatego potrzebna jest zgoda. Nie działa to z piaskownicą „Wysoki”. Własna komenda testów lub builda ma pierwszeństwo.
+
+Błędy kompilacji Grafit czyta z nowszego z logów: `Logs/Editor.log` w projekcie albo `~/.config/unity3d/Editor.log`, i pyta, czy przekazać je modelowi. **Błędy z gry** pokazuje błędy kompilacji, a gdy ich nie ma – błędy z trybu Play.
 
 ## Pluginy, internet, model sieciowy
 **Pluginy:** format Claude Code (komendy, umiejętności, agenci, serwery MCP, hooki). Serwery MCP i hooki działają dopiero po włączeniu na stronie pluginu. To obcy kod. Programy lokalne działają w piaskownicy: folder domowy jest ukryty, projekt tylko do odczytu, hooki bez internetu. Czytane są też `.claude/commands` i `.claude/skills` z projektu i katalogu domowego.

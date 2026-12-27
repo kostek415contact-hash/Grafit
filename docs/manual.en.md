@@ -167,6 +167,9 @@ A list in the file **replaces** the default one, so keep the earlier entries you
 
 - **Code** – ordinary work with files.
 - **3D prop** – the model writes a Blender script (`Tools/Props/`). With your consent it produces an FBX and a preview; for Unity also a script that builds prefabs.
+  - A finished prop has **↻ generate this prop again**: it runs the saved script again, without the model. After a successful run the old files of the prop are replaced (a copy of the FBX stays in `.grafit/backups`, Unity `.meta` files stay).
+  - After the export Grafit looks for faces in the same plane (they would flicker in the game) and sends them back to the model.
+  - An object with “Collider” in its name is in the FBX but not in the preview. The prefab script in `Assets/Editor` turns it into a Box Collider in Unity; if you have an older version of the script, Grafit asks to update it. Existing prefabs are not overwritten – delete the old one and build again.
 - **UI** – an HTML mockup in `Tools/UI/` previewed in the chat (no JavaScript, no network).
 - **PCB** – the model describes the circuit in `Tools/PCB/*.json`. Grafit checks footprints, pads and pin names against the KiCad libraries, then writes a netlist, a schematic (`.kicad_sch`), parts list, connection table and a routed `.kicad_pcb` to `pcb/`.
 
@@ -243,7 +246,12 @@ ComfyUI is required (`~/ComfyUI` by default, change in **Settings → Tools**).
 
 **Terminal:** your commands in the project folder. The model has no access to it. **Give the output to the model** puts it in the chat box. Programs that ask questions (such as `sudo`) do not work there.
 
-**Unity:** after a script change switch to Unity; Grafit reads compile errors from `Editor.log` and asks whether to send them. For Play mode errors use **Game errors**.
+**Unity after script changes:**
+
+- **Editor open:** Grafit can add (with your consent, once) the script `Assets/Editor/GrafitRefresh.cs`, which makes Unity compile without switching windows. After adding it, switch to Unity that one time. Without the script, switch to Unity yourself.
+- **Editor closed:** Grafit asks whether to compile the project in the background. Unity runs the project's editor scripts while doing it, hence the question. It does not work with the “High” sandbox. Your own test or build command comes first.
+
+Grafit reads compile errors from the newer log: `Logs/Editor.log` in the project or `~/.config/unity3d/Editor.log`, and asks whether to send them to the model. **Game errors** shows compile errors, and when there are none, Play mode errors.
 
 ## Plugins, internet, network model
 **Plugins:** Claude Code format (commands, skills, agents, MCP servers, hooks). MCP servers and hooks run only after you switch them on in the plugin's page. They are other people's code. Local programs run sandboxed: the home folder is hidden, the project is read-only, hooks have no internet. `.claude/commands` and `.claude/skills` from the project and your home folder are read too.

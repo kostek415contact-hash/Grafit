@@ -1,5 +1,9 @@
 # Zmiany w Grafit
 
+## 1.0.17
+
+- Instrukcja uzupełniona o zmiany z wersji 1.0.13–1.0.16 (propy, kolidery, kompilacja Unity)
+
 ## 1.0.16
 
 - **Unity po zmianie skryptów:** gdy edytor jest zamknięty, Grafit może skompilować projekt w tle (za zgodą) i oddać błędy modelowi; gdy jest otwarty, mały skrypt w `Assets/Editor` (dodawany za zgodą) każe mu skompilować bez przełączania okna

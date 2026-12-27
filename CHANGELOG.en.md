@@ -1,5 +1,9 @@
 # Grafit changes
 
+## 1.0.17
+
+- The manual now covers the changes of 1.0.13–1.0.16 (props, colliders, Unity compiling)
+
 ## 1.0.16
 
 - **Unity after script changes:** with the editor closed Grafit can compile the project in the background (with your consent) and hand the errors to the model; with it open, a small script in `Assets/Editor` (added with your consent) makes it compile without switching windows
