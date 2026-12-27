@@ -1,5 +1,13 @@
 # Grafit changes
 
+## 1.0.19
+
+- **Automatic work kind:** what a request forbids (“don't run Blender”, “without generating FBX”) no longer picks the kind, and a task about source files (e.g. `.cs`) stays in code mode
+
+## 1.0.18
+
+- **Chat:** after a check (tests, build, Unity) the description of the work is no longer folded, and “copy the answer” copies it together with the description of the fixes
+
 ## 1.0.17
 
 - The manual now covers the changes of 1.0.13–1.0.16 (props, colliders, Unity compiling)

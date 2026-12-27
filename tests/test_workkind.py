@@ -32,3 +32,15 @@ def test_a_flat_plate_on_a_model_is_not_a_circuit_board():
         assert w.detect(text) == w.PROP, text
     for text in ("zaprojektuj płytkę z NE555", "model 3D płytki PCB", "płytka drukowana w 3D, podaj model"):
         assert w.detect(text) == w.PCB, text
+
+
+def test_what_the_request_forbids_or_only_mentions_does_not_pick_the_kind():
+    code = ("Nie uruchamiaj trybu Prop 3D ani Blendera. Uporządkuj sceny w `CLAUDE.md`.",
+            "Utwórz SharedSceneSetupTool.cs: dodaj obiekt rack_12u, bez generowania nowego pliku .fbx",
+            "Napraw importer FBX w ModelLoader.cs", "Don't run Blender. Fix the lobby script.",
+            "Popraw skrypt, nie twórz nowych propów", "W Door.cs dodaj obsługę płytki naciskowej")
+    for text in code:
+        assert w.detect(text) == w.CODE, text
+    assert w.detect("Nie edytuj plików .prefab. Zrób prop: szafa rack") == w.PROP
+    assert w.detect("Zrób model 3D drzwi do skryptu Door.cs") == w.PROP
+    assert w.detect("model 3D nie działa w podglądzie") == w.PROP

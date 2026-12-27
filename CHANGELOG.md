@@ -1,5 +1,13 @@
 # Zmiany w Grafit
 
+## 1.0.19
+
+- **Auto tryb pracy:** to, czego polecenie zabrania („nie uruchamiaj Blendera”, „bez generowania FBX”), nie wybiera już trybu, a zadanie o plikach źródłowych (np. `.cs`) zostaje trybem kod
+
+## 1.0.18
+
+- **Czat:** po sprawdzeniu (testy, build, Unity) opis wykonanej pracy nie jest już zwijany, a „kopiuj odpowiedź” kopiuje go razem z opisem poprawek
+
 ## 1.0.17
 
 - Instrukcja uzupełniona o zmiany z wersji 1.0.13–1.0.16 (propy, kolidery, kompilacja Unity)

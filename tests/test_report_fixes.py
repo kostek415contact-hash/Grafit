@@ -142,14 +142,11 @@ def test_a_retried_check_is_one_answer_with_one_ending(env, monkeypatch):
     win.offers._send_errors("PCB", "PCB check", 1, "two nets")
     chat.messages[-1] = {"role": "assistant", "content": "Końcowe podsumowanie", "runs": [run],
                          "tool_calls": [dict(edit, id="b")]}
-    opened = {}
-    shown = "".join(ChatView(chat, opened, False, "", project=None).parts())
+    shown = "".join(ChatView(chat, {}, False, "", project=None).parts())
     assert shown.count('class="who"') == 1 and shown.count('href="stats:') == 1
     assert shown.count("Zmiany:") == 1 and "Płytka nie powstała" in shown
-    assert "Końcowe podsumowanie" in shown and "Pierwsze podsumowanie" not in shown
-    old = next(i for i, m in enumerate(chat.messages) if m.get("content") == "Pierwsze podsumowanie")
-    opened["o%d" % old] = True
-    assert "Pierwsze podsumowanie" in "".join(ChatView(chat, opened, False, "", project=None).parts())
+    # what was done is described before the check: it stays readable, above what was said after it
+    assert shown.index("Pierwsze podsumowanie") < shown.index("Końcowe podsumowanie")
 
 
 def test_erc_errors_of_ready_made_blocks_are_not_sent_to_the_model():
@@ -395,7 +392,7 @@ def test_the_notes_are_brought_up_to_date_after_a_change(env, own):
         with patch("grafit.ui.chatview.copy_link", lambda text, *a: parts.append(text) or ""):
             page = ChatView(win.chats.session, {}, False, "", "auto", False, win.projects.project, 80).html()
         assert page.index(tr("Aktualizacja ROADMAP.md i CLAUDE.md")) < page.index("Gotowe.")
-        assert "Zapisane." not in page and tr("Opis sprzed sprawdzenia") not in page
+        assert "Zapisane." not in page
         assert parts == ["Gotowe."]
 
 
@@ -414,3 +411,19 @@ def test_the_design_document_waits_for_you_also_in_auto_mode(env):
     win.changes.approve_edit()
     assert wait(lambda: not win.switches.busy)
     assert "3" in design.read_text()
+
+
+def test_the_description_of_the_work_stays_and_is_copied_after_a_check(env):
+    win, _proj, _H = env
+    ask(win, "zrób pingi")
+    session = win.chats.session
+    session.messages[:] = [
+        {"role": "user", "content": "zrób pingi"},
+        {"role": "assistant", "content": "Dodałem pingi klawiszami 1-4."},
+        {"role": "user", "content": "errors", "auto": "build nieudane", "retry": True},
+        {"role": "assistant", "content": "Oba błędy naprawione."}]
+    copied = []
+    with patch("grafit.ui.chatview.copy_link", lambda text, *a: copied.append(text) or ""):
+        page = ChatView(session, {}, False, "", "auto", False, win.projects.project, 80).html()
+    assert page.index("Dodałem pingi") < page.index("Oba błędy")
+    assert copied == ["Dodałem pingi klawiszami 1-4.\n\nOba błędy naprawione."]

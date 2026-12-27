@@ -31,14 +31,26 @@ _OBJECT = (r"stolik|stoliczek|st[óo][łl]|biurko|krzes[łl]o|krzese[łl]ko|tabo
 OBJECTS = (r"(zr[óo]b|stw[óo]rz|wymodeluj)\w* (?:[\w-]+,? ){0,2}(?:%s)\b|"
            r"\b(make|create|model) (?:[\w-]+ ){0,3}(chair|stool|barrel|crate|bookshelf|wardrobe|bench)\b" % _OBJECT)
 
+# what the request forbids is not what it asks for: the rest of such a sentence says nothing about the kind
+NEGATED = (r"\b(?:nie (?:\w+(?:aj|uj|ij|yj|ej)(?:cie)?|r[óo]b\w*|tw[óo]rz\w*|rusz\w*)|bez (?=\w+(?:ania|enia)\b|trybu\b|blender|prop)|"
+           r"(?:do not|don't|never|without)\b)(?:[^.;!?\n]|\.(?=\w))*")
+# source files of a program (not .py: a prop script is one too)
+SOURCES = r"\w\.(?:cs|cpp|c|h|ino|js|ts|java|rs|go)\b"
+MAKE_MODEL = r"(?:zr[óo]b|stw[óo]rz|wymodeluj|wygeneruj|make|create)\w* .{0,30}\b(?:prop|model)"
+
 
 def detect(text: str, previous: int = CODE) -> int:
     """The kind for this message; a follow-up without any hint stays with the previous one."""
     low = text.lower()
     low = re.sub(r"```.*?```", " ", low, flags=re.S)                     # pasted logs say nothing about the wish
+    low = re.sub(NEGATED, " ", low)
+    program = bool(re.search(SOURCES, low)) and not (re.search(OBJECTS, low) or re.search(MAKE_MODEL, low))
     for kind, pattern in STRONG:
-        if re.search(pattern, low):
-            return kind
+        if re.search(pattern, low) and not (program and kind in (PROP, UI)):
+            # a certain circuit word stays; "płytka" alone in a task about source files does not
+            return CODE if program and pattern == STRONG[-1][1] else kind
+    if program:
+        return CODE
     if re.search(CODE_WORDS, low):
         return CODE
     for kind, pattern in WEAK.items():

@@ -120,6 +120,7 @@ The **gear** next to a model opens its settings. Each model has its own **profil
 **Questions from the model.** When something is unclear, the model may ask a question with 2–4 answers to click. You can also type your own answer and press Enter. “Decide yourself” leaves the choice to the model.
 
 **PDF.** Add datasheets and manuals in PDF like any other file (`@sheet.pdf` or **+**); the model reads their text page by page. Needs `poppler-utils`. Attach a scan without text as a screenshot.
+- **⧉ copy the answer** copies the whole answer: the description of the work and, when a check led to fixes, their description too.
 
 ## File editor
 
@@ -163,7 +164,7 @@ A list in the file **replaces** the default one, so keep the earlier entries you
 - One request takes at most 25 tool steps.
 
 ## Kinds of work
-**Work: Auto** reads the kind from your message. You can also pick it.
+**Work: Auto** reads the kind from your message. You can also pick it. What you forbid (“don't run Blender”) does not count, and a task about source files (e.g. `.cs`) stays in code mode.
 
 - **Code** – ordinary work with files.
 - **3D prop** – the model writes a Blender script (`Tools/Props/`). With your consent it produces an FBX and a preview; for Unity also a script that builds prefabs.

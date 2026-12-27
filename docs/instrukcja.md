@@ -121,6 +121,7 @@ Najważniejsze pola:
 **Pytania od modelu.** Gdy coś jest niejasne, model może zadać pytanie z 2–4 odpowiedziami do kliknięcia. Możesz też wpisać własną odpowiedź i nacisnąć Enter. „Zdecyduj sam” oddaje wybór modelowi.
 
 **PDF.** Noty katalogowe i instrukcje w PDF dodasz tak jak inne pliki (`@nota.pdf` albo **+**); model czyta ich tekst stronami. Potrzebny jest `poppler-utils`. Skan bez tekstu dołącz jako zrzut ekranu.
+- **⧉ kopiuj odpowiedź** kopiuje całą odpowiedź: opis pracy i, gdy po sprawdzeniu były poprawki, także ich opis.
 
 ## Edytor plików
 
@@ -164,7 +165,7 @@ Lista w pliku **zastępuje** domyślną, więc zostaw w niej potrzebne wcześnie
 - Jedno polecenie to najwyżej 25 kroków narzędzi.
 
 ## Rodzaje pracy
-**Praca: Auto** rozpoznaje rodzaj z Twojej wiadomości. Możesz też wybrać ręcznie.
+**Praca: Auto** rozpoznaje rodzaj z Twojej wiadomości. Możesz też wybrać ręcznie. To, czego zabraniasz („nie uruchamiaj Blendera”), nie wpływa na wybór, a zadanie o plikach źródłowych (np. `.cs`) zostaje trybem kod.
 
 - **Kod** – zwykła praca z plikami.
 - **Prop 3D** – model pisze skrypt Blendera (`Tools/Props/`). Po Twojej zgodzie powstaje FBX i podgląd; dla Unity także skrypt tworzący prefaby.
