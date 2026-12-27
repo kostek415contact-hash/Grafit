@@ -157,6 +157,7 @@ A list in the file **replaces** the default one, so keep the earlier entries you
 - The model reads and changes files only in the chosen folder.
 - `CLAUDE.md` (or `PROJECT.md`, `AGENTS.md`), `ROADMAP.md` and `GAME_DESIGN.md` are added to the model's instructions. `API_SUMMARY.md` updates itself.
 - After a task that changed files the model takes one more step and updates `ROADMAP.md`, and `CLAUDE.md` only when the rules or structure of the project changed (unless it has done so already). With “Permissions: ask” this waits for your approval. `GAME_DESIGN.md` changes only when a game mechanic changes and always waits for your approval, in every mode. It is switched off together with the project notes in the project settings.
+- **Faster prompt in a long chat** (Settings → Application, on by default): the server remembers what it has read only while the start of the conversation stays the same. So earlier thinking is kept and `ROADMAP.md` and `CLAUDE.md` are sent as they were when the chat began. After editing the rules by hand, start a new chat. When room runs out, old thinking is dropped first.
 - Tasks from `ROADMAP.md` (the current section, headed “Teraz”) are shown above the chat box.
 - **Tests and build:** set the commands in the project settings. After a change Grafit asks whether to run them; errors go back to the model (up to 3 tries). Tests run project code, so read the changes first.
 - One request takes at most 25 tool steps.

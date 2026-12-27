@@ -1,5 +1,9 @@
 # Zmiany w Grafit
 
+## 1.0.11
+
+- **Szybszy prompt w długim czacie:** przy nowej wiadomości model nie powinien już czytać od nowa poprzedniego zadania. Grafit zostawia wcześniejsze „myślenie”, a notatki projektu (ROADMAP.md, CLAUDE.md) bierze z początku czatu. Wyłącznik w Ustawieniach → Aplikacja
+
 ## 1.0.10
 
 - **Propy:** jedna zgoda na prop (poprawki ruszają same, po 3 nieudanych próbach pytanie do Ciebie)

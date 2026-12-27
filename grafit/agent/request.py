@@ -12,7 +12,7 @@ from .prompts import PLAN_PROMPT, PLAN_TOOLS, TOOLS_PROMPT
 KIND_PROMPTS = {workkind.PROP: props.PROP_PROMPT, workkind.UI: uimode.UI_PROMPT, workkind.PCB: pcb.PCB_PROMPT}
 
 
-def system_prompt(base: str, project, tools_on: bool, kind: int, project_key) -> str:
+def system_prompt(base: str, project, tools_on: bool, kind: int, project_key, notes=None) -> str:
     parts = [base]
     if project:
         if tools_on:
@@ -21,7 +21,7 @@ def system_prompt(base: str, project, tools_on: bool, kind: int, project_key) ->
             parts.append("This is a Unity project: scenes, prefabs, .meta and .asset files and "
                          "ProjectSettings are blocked; ask the user to change them in the Unity Editor.")
         parts.append("Project: %s (%s)." % (project.name, project.kind))
-        text = docs.context(project)
+        text = docs.context(project) if notes is None else notes
         if text:
             parts.append(text)
         if kind in KIND_PROMPTS:

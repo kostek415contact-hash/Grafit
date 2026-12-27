@@ -158,6 +158,7 @@ Lista w pliku **zastępuje** domyślną, więc zostaw w niej potrzebne wcześnie
 - Model czyta i zmienia tylko pliki w wybranym folderze.
 - `CLAUDE.md` (albo `PROJECT.md`, `AGENTS.md`), `ROADMAP.md` i `GAME_DESIGN.md` trafiają do poleceń dla modelu. `API_SUMMARY.md` aktualizuje się sam.
 - Po zadaniu, które zmieniło pliki, model robi dodatkowy krok i uzupełnia `ROADMAP.md`, a `CLAUDE.md` tylko gdy zmieniły się zasady lub budowa projektu (chyba że zrobił to sam). W trybie „Uprawnienia: pytaj” czeka to na zgodę. `GAME_DESIGN.md` zmienia się tylko przy zmianie mechaniki gry i zawsze czeka na zgodę, w każdym trybie. Wyłącza się to razem z tworzeniem notatek w ustawieniach projektu.
+- **Szybszy prompt w długim czacie** (Ustawienia → Aplikacja, domyślnie włączone): serwer pamięta przeczytany początek rozmowy tylko wtedy, gdy się nie zmienia. Dlatego Grafit zostawia myślenie z poprzednich zadań, a `ROADMAP.md` i `CLAUDE.md` wysyła w wersji z początku czatu. Po ręcznej zmianie zasad zacznij nowy czat. Gdy brakuje miejsca, najpierw wypada stare myślenie.
 - Zadania z `ROADMAP.md` (sekcja „Teraz”) widać nad polem czatu.
 - **Testy i build:** ustaw polecenia w ustawieniach projektu. Po zmianie Grafit pyta, czy je uruchomić. Błędy wracają do modelu (do 3 prób). Testy wykonują kod projektu, więc najpierw czytaj zmiany.
 - Jedno polecenie to najwyżej 25 kroków narzędzi.

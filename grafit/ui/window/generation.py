@@ -8,6 +8,7 @@ from ...llm import server as srv
 from ...llm.client import StreamWorker
 from ..chatview import thousands
 from ...core.i18n import tr
+from ...workspace import docs
 from ...agent import request
 from ...agent.prompts import THINK_LIMIT
 from collections import deque
@@ -113,8 +114,12 @@ class Answers(Component):
         self.app.view.render()
         self.app.view._update_buttons()
     def _system_prompt(self) -> str:
-        return request.system_prompt(self.app.switches.profile().get("system_prompt", ""), self.app.projects.project,
-                                     self.app.cfg.data.get("tools_on", True), self.app.switches.work_kind(), self.app.switches._proj_key() or None)
+        project, chat, notes = self.app.projects.project, self.app.chats.session, None
+        if project and chat and self.app.cfg.data.get("keep_prefix", True):
+            notes = chat.project_notes(project.root, docs.context(project))
+        return request.system_prompt(self.app.switches.profile().get("system_prompt", ""), project,
+                                     self.app.cfg.data.get("tools_on", True), self.app.switches.work_kind(),
+                                     self.app.switches._proj_key() or None, notes)
     def _start_worker(self, mode):
         p = self.app.switches.profile()
         far = None
@@ -130,7 +135,8 @@ class Answers(Component):
         n_ctx = int(self.app.cfg.data["remote"].get("context", 32768)) if far else (self.app.server.n_ctx or p.get("ctx", 0))
         # about 3 characters per token; leave room for the prompt, tool schemas and the answer
         sp = self._system_prompt()
-        msgs = self.app.chats.session.api_messages(max(2000, int(n_ctx * 0.7 * 3) - len(sp)) if n_ctx else 0)
+        keep = bool(self.app.cfg.data.get("keep_prefix", True)) and not far
+        msgs = self.app.chats.session.api_messages(max(2000, int(n_ctx * 0.7 * 3) - len(sp)) if n_ctx else 0, keep)
         if self.app.serving.launched_vision and not far and self.app.projects.project:
             msgs = attach.with_images(msgs, self.app.chats.session.messages, self.app.projects.project)
         if sp:
@@ -144,6 +150,7 @@ class Answers(Component):
         self.chunks, self.t_start = 0, time.monotonic()
         self.loop_guard, self.looped = loopguard.LoopGuard(), False
         sampling = copy.deepcopy(p)
+        sampling["keep_thinking"] = keep
         if self.loop_retried:
             sampling.update(loopguard.penalties(sampling))
         note, self.think_note = self.think_note, ""

@@ -1,5 +1,9 @@
 # Grafit changes
 
+## 1.0.11
+
+- **Faster prompt in a long chat:** a new message should no longer make the model read the last task again. Earlier thinking is kept, and the project notes (ROADMAP.md, CLAUDE.md) are taken from the start of the chat. Switch in Settings → Application
+
 ## 1.0.10
 
 - **Props:** one consent per prop (fixes run by themselves; after 3 failed tries you are asked)

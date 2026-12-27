@@ -42,6 +42,10 @@ class SettingsDialog(QDialog):
         f0.addRow(QLabel(tr("Działanie"), objectName="group"))
         self.notify = self._app_switch("notify", True)
         f0.addRow(tr("Powiadomienia systemowe"), self.notify, tr("Długa odpowiedź, czekająca zgoda, gotowy obraz."))
+        self.keep_prefix = self._app_switch("keep_prefix", True)
+        f0.addRow(tr("Szybszy prompt w długim czacie"), self.keep_prefix,
+                  tr("Zostawia myślenie modelu z poprzednich zadań i notatki projektu z początku czatu, więc serwer "
+                     "nie czyta historii od nowa. Kontekst zapełnia się szybciej."))
         self.tray = self._app_switch("close_to_tray", False)
         f0.addRow(tr("Zamykaj do zasobnika"), self.tray,
                   tr("Zamknięcie okna chowa Grafit, a model zostaje w pamięci."))

@@ -51,8 +51,13 @@ def chat_body(messages: list, profile: dict, tools: list | None = None) -> dict:
         body["tools"] = tools
     body.update(sampling_params(profile))
     body["return_progress"] = True                     # how far the prompt has been read
+    kwargs = {}
     if profile.get("no_think"):
-        body["chat_template_kwargs"] = {"enable_thinking": False}
+        kwargs["enable_thinking"] = False
+    if profile.get("keep_thinking"):                   # the template keeps earlier turns' thinking
+        kwargs["preserve_thinking"] = True
+    if kwargs:
+        body["chat_template_kwargs"] = kwargs
     if profile.get("max_tokens", 0) > 0:
         body["max_tokens"] = profile["max_tokens"]
     return body

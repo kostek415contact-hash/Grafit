@@ -2917,4 +2917,6 @@ EN = {
     'Skryptu nie uruchomiono: potrzebny Blender spoza Flatpaka i bwrap (sudo dnf install blender bubblewrap).': 'The script was not run: it needs a Blender other than Flatpak and bwrap (sudo dnf install blender bubblewrap).',
     'Jedna zgoda na ten prop: poprawki ruszą same, po %d nieudanych próbach zapytam.': 'One consent for this prop: fixes run by themselves; after %d failed tries I will ask.',
     'Po %d próbach skrypt nadal nie działa.\n': 'The script still fails after %d tries.\n',
+    'Szybszy prompt w długim czacie': 'Faster prompt in a long chat',
+    'Zostawia myślenie modelu z poprzednich zadań i notatki projektu z początku czatu, więc serwer nie czyta historii od nowa. Kontekst zapełnia się szybciej.': "Keeps the model's thinking from earlier tasks and the project notes from the start of the chat, so the server does not read the history again. The context fills up faster.",
 }

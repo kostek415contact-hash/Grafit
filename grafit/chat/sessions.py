@@ -18,6 +18,7 @@ def _now() -> str:
 
 class Session:
     def __init__(self, data: dict):
+        self.notes = None                  # see project_notes()
         self.data = data
 
     @classmethod
@@ -153,7 +154,16 @@ class Session:
     def drop_summary(self) -> None:
         self.data.pop("summary", None)
 
-    def api_messages(self, max_chars: int = 0) -> list:
+    def project_notes(self, root, current: str) -> str:
+        """ROADMAP.md and the other notes as they were when this chat started to use them. They sit at
+        the start of the prompt: a changed line there makes the server read the whole chat again.
+        Taken anew for another project, after compaction and when the chat is opened again."""
+        key = (str(root), (self.data.get("summary") or {}).get("upto", 0))
+        if self.notes is None or self.notes[0] != key:
+            self.notes = (key, current)
+        return self.notes[1]
+
+    def api_messages(self, max_chars: int = 0, keep_thinking: bool = False) -> list:
         """Messages for the API, without the unfinished assistant message."""
         msgs = self.messages[:-1] if self.has_partial else self.messages
         summary = self.data.get("summary")
@@ -172,7 +182,9 @@ class Session:
             d = {"role": m["role"], "content": m.get("content", "")}
             if m.get("tool_calls"):
                 d["tool_calls"] = [_safe_call(c) for c in m["tool_calls"]]
-            if i > last_user and m.get("reasoning"):     # thinking of the current turn's tool loop
+            # without keep_thinking only the current turn's tool loop; the start of the prompt then changes
+            # with every new message and the server reads the last task again
+            if (keep_thinking or i > last_user) and m.get("reasoning"):
                 d["reasoning_content"] = m["reasoning"]
             if m["role"] == "tool":
                 d["tool_call_id"] = m["tool_call_id"]
@@ -225,6 +237,13 @@ def trim_tool_results(messages: list, max_chars: int, turn: int = 0, keep_last: 
     old_results = [i for i in results if i < turn and i not in kept]
     old_calls = [i for i, m in enumerate(messages[:turn]) if m.get("tool_calls")]
     now_results = [i for i in results if i >= turn and i not in kept]
+    old_thoughts = [i for i, m in enumerate(messages[:turn]) if m.get("reasoning_content")]
+    for i in old_thoughts:                      # the cheapest thing to lose goes first
+        if size <= target:
+            break
+        size -= len(messages[i]["reasoning_content"])
+        messages[i] = {k: v for k, v in messages[i].items() if k != "reasoning_content"}
+        removed += 1
     for i in old_results + old_calls + now_results:
         if size <= target:
             break

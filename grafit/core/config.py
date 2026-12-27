@@ -132,6 +132,7 @@ class Config:
             "web": {"mode": "off", "allowed": [], "searx": ""},
             "remote": {"url": "", "key": "", "model": "", "context": 32768},
             "notify": True,
+            "keep_prefix": True,             # earlier thinking and notes stay, so the prompt cache holds
             "close_to_tray": False,
             "git_auto_message": True,
             "git_advanced": False,
