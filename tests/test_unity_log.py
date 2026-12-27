@@ -1,6 +1,7 @@
 import os
 
-from grafit.workspace import unitycheck
+from grafit.workspace import unitycheck, unityrun
+from .test_agent import app, env, wait  # noqa: F401
 
 
 def test_the_log_inside_the_project_is_read_when_it_is_the_newer_one(tmp_path, monkeypatch):
@@ -25,3 +26,35 @@ def test_the_log_inside_the_project_is_read_when_it_is_the_newer_one(tmp_path, m
     assert unitycheck.current(log, root) == []
     own = tmp_path / "Editor-mine.log"
     assert unitycheck.log_path(str(own), root) == own
+
+
+def test_compiling_in_unity_after_the_model_changed_scripts(env, monkeypatch, tmp_path):
+    win, proj, _H = env
+    unity = proj.root
+    (unity / "ProjectSettings").mkdir(exist_ok=True)
+    (unity / "ProjectSettings/ProjectVersion.txt").write_text("m_EditorVersion: 6000.7.0f1\n")
+    (unity / "Assets").mkdir(exist_ok=True)
+    (unity / "Assets/A.cs").write_text("")
+    error = "Assets/A.cs(1,1): error CS0246: missing"
+    fake = tmp_path / "Unity"
+    fake.write_text('#!/bin/sh\nwhile [ "$1" != -logFile ]; do shift; done\necho "%s" > "$2"\nexit 1\n' % error)
+    fake.chmod(0o755)
+    monkeypatch.setattr(unityrun, "find_editor", lambda _u: str(fake))
+    monkeypatch.setattr(unityrun, "editor_open", lambda _u: False)
+    sent = []
+    monkeypatch.setattr(win.offers, "_send_errors", lambda *a: sent.append(a))
+    win.projects.unity_mark = 0
+    win.projects._unity_wait()
+    assert not win.ui.ask.isHidden() and not sent               # asked first
+    win.offers._compile_unity(unity)
+    wait(lambda: sent)
+    assert sent[0][2] == 1 and sent[0][3] == error
+    # open editor with the helper script: it is told to refresh
+    monkeypatch.setattr(unityrun, "editor_open", lambda _u: True)
+    (unity / "Temp").mkdir(exist_ok=True)
+    (unity / "Assets/Editor").mkdir(exist_ok=True)
+    (unity / unityrun.HELPER).write_text(unityrun.HELPER_CODE)
+    win.projects.unity_mark = 0
+    win.projects._unity_wait()
+    assert (unity / unityrun.FLAG).exists()
+    win.projects.unity_timer.stop()

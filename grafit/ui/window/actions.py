@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 
 from ...modes import props, uimode
-from ...workspace import isolate
+from ...workspace import isolate, unitycheck, unityrun
 from ...workspace.project import ToolError, is_unity
 from ...core.i18n import tr
 from .common import MAX_FIX_ROUNDS
@@ -67,6 +67,37 @@ class Offers(Component):
         self.checking = (kind, cmd)
         self.ui.lbl_stats.setText(tr("Uruchamiam: %s") % cmd)
         self.runner.start(run, self.app.switches._proj_key())
+        self.app.view._update_buttons()
+
+    # ---------- compiling in a Unity that is closed (it runs the project's editor scripts, so you are asked)
+    def _offer_compile(self, unity):
+        if self.auto_check == "unity" and self.app.switches.may_run_unasked:
+            self._compile_unity(unity)
+            return
+        text = tr("Skompilować projekt w Unity (w tle, bez okna)?\nUnity uruchomi przy tym skrypty edytora z projektu.")
+        self.ui.ask.ask(text, [(tr("Skompiluj"), lambda always: self._compile_unity(unity, always)),
+                               (tr("Pomiń"), lambda _: None)],
+                        tr("Nie pytaj ponownie w tym czacie") if self.app.switches.may_run_unasked else "")
+    def _compile_unity(self, unity, always=False):
+        editor = unityrun.find_editor(unity)
+        if not editor or self.app.switches.busy:
+            return
+        if self.app.switches.isolated:
+            self.ui.lbl_stats.setText(tr("Unity nie działa w piaskownicy: wybierz poziom „Niski”."))
+            return
+        if always and self.app.switches.may_run_unasked:
+            self.auto_check = "unity"
+        log = unity / "Logs" / "grafit-compile.log"
+        try:
+            log.parent.mkdir(exist_ok=True)
+            log.unlink(missing_ok=True)
+        except OSError as e:
+            self.ui.lbl_stats.setText(str(e))
+            return
+        self.run_changed, self.app.agent.loop.cancelled = False, False
+        self.checking = ("unity", str(log))
+        self.ui.lbl_stats.setText(tr("Unity kompiluje w tle…"))
+        self.runner.start(unityrun.compile_command(editor, unity, log), self.app.switches._proj_key())
         self.app.view._update_buttons()
 
     # ---------- 3D props (model-written Blender script: one consent per prop, only in the sandbox)
@@ -268,6 +299,13 @@ class Offers(Component):
             self._prop_done(cmd, code, output)
             return
         label = tr("testy") if kind == "test" else "build"
+        if kind == "unity":
+            errors = unitycheck.all_errors(Path(cmd), self.app.projects.project.root) if code else []
+            if code and not errors and not self.app.agent.loop.cancelled:
+                self.app.view._update_buttons()
+                self.ui.lbl_stats.setText(tr("Unity nie dokończył kompilacji. Szczegóły: %s") % cmd)
+                return
+            label, cmd, output = tr("kompilacja Unity"), "Unity script compilation", "\n".join(errors)
         self.app.view._update_buttons()
         self.app.changes._refresh_tasks()
         if self.app.agent.loop.cancelled:

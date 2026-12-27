@@ -85,6 +85,7 @@ Czat rysuje `render`: `ChatView.parts()` dzieli rozmowę na starsze wymiany i os
 - `isolate.py` – piaskownica `bwrap` dla kodu modelu
 - `gitrepo.py` – polecenia Git
 - `unitycheck.py` – błędy kompilacji Unity
+- `unityrun.py` – kompilacja w Unity po zmianach (w tle lub przez skrypt w edytorze)
 - `playlog.py` – błędy z trybu Play
 
 ### `chat/` – zapisane rozmowy

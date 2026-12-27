@@ -1,5 +1,9 @@
 # Grafit changes
 
+## 1.0.16
+
+- **Unity after script changes:** with the editor closed Grafit can compile the project in the background (with your consent) and hand the errors to the model; with it open, a small script in `Assets/Editor` (added with your consent) makes it compile without switching windows
+
 ## 1.0.15
 
 - **Unity:** Grafit also reads `Logs/Editor.log` in the project folder (it takes the newer log) – before, it said there were no errors while the project did not compile

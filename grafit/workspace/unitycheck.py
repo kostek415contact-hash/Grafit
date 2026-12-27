@@ -27,6 +27,16 @@ def log_path(configured: str = "", root=None) -> Path:
     return max(found, key=lambda p: p.stat().st_mtime) if found else default
 
 
+def all_errors(path: Path, root) -> list:
+    """Every compile error in the log of one run without a window."""
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    base = unity_folder(root) or Path(root)
+    return list(dict.fromkeys(m.group(0) for m in ERROR.finditer(text) if (base / m.group(1)).is_file()))[:30]
+
+
 def current(path: Path, root) -> list:
     """The errors of the last compilation; empty when it succeeded."""
     return since(path, max(0, mark(path) - MAX_READ), root)[1]

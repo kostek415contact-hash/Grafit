@@ -85,6 +85,7 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 - `isolate.py` – the `bwrap` sandbox for the model's code
 - `gitrepo.py` – Git commands
 - `unitycheck.py` – Unity compile errors
+- `unityrun.py` – compiling in Unity after changes (in the background or through a script in the editor)
 - `playlog.py` – Play mode errors
 
 ### `chat/` – saved conversations

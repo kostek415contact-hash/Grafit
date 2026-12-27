@@ -11,7 +11,7 @@ from ..overlay import Overlay
 from ...chat.sessions import Session
 from ...workspace.tools import ToolBox
 from ..pages.git_page import GitPage
-from ...workspace import playlog, unitycheck
+from ...workspace import playlog, unitycheck, unityrun
 from ...core.i18n import tr
 from PyQt6.QtCore import QTimer
 from .component import Component
@@ -22,6 +22,7 @@ class Projects(Component):
         super().__init__(app)
         self.project = None
         self.toolbox = None
+        self.helper_asked = False        # the Unity refresh script was offered
         self.play_seen = 0                   # how far Editor.log was read for Play mode errors
         self.unity_project = False
         self.unity_mark = None               # size of Editor.log before the model's first script change
@@ -144,9 +145,41 @@ class Projects(Component):
         """Start watching once the model has finished its answer."""
         if self.unity_mark is None or not self.project:
             return
+        unity = unitycheck.unity_folder(self.project.root)
+        opened = bool(unity) and unityrun.editor_open(unity)
+        if unity and not opened and unityrun.find_editor(unity) and not self.app.offers._commands():
+            self.unity_mark = None                  # your own test or build command comes first, if set
+            self.app.offers._offer_compile(unity)
+            return
         self.unity_since = time.monotonic()
         self.unity_timer.start()
         self.ui.lbl_stats.setText(tr("Przełącz się na Unity, żeby skompilował. Grafit czyta Editor.log."))
+        if opened:
+            self._unity_refresh(unity)
+    def _unity_refresh(self, unity):
+        """Ask the open editor to compile; offer the script that listens, once."""
+        helper = unity / unityrun.HELPER
+        if helper.is_file():
+            try:
+                (unity / unityrun.FLAG).write_text("", encoding="utf-8")
+                self.ui.lbl_stats.setText(tr("Unity kompiluje, Grafit czyta Editor.log."))
+            except OSError:
+                pass
+        elif not self.helper_asked and unity.is_relative_to(self.project.root):
+            self.helper_asked = True
+            rel = self.project.rel(helper)
+
+            def add(_):
+                try:
+                    edit = self.toolbox.execute("create_file", {"path": rel, "content": unityrun.HELPER_CODE})
+                    self.toolbox.apply_edit(edit)
+                except (ToolError, OSError) as e:
+                    self.ui.lbl_stats.setText(tr("Nie dodano skryptu: %s") % e)
+                    return
+                self.app.changes._add_edit(edit)
+                self.ui.lbl_stats.setText(tr("Dodano. Przełącz się na Unity ten jeden raz; potem skompiluje sam."))
+            self.ui.ask.ask(tr("Dodać skrypt, dzięki któremu Unity kompiluje bez przełączania okna?\n") + rel,
+                            [(tr("Dodaj skrypt"), add), (tr("Nie"), lambda _: None)])
     def _unity_poll(self):
         if self.unity_mark is None or not self.project or time.monotonic() - self.unity_since > 900:
             self.unity_timer.stop()

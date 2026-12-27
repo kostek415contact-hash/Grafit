@@ -2927,4 +2927,12 @@ EN = {
     'Błędy kompilacji (%d):\n%s': 'Compile errors (%d):\n%s',
     'Błędy kompilacji (%d) przekazane modelowi': 'Compile errors (%d) passed to the model',
     'Brak nowych błędów w %s': 'No new errors in %s',
+    'Skompilować projekt w Unity (w tle, bez okna)?\nUnity uruchomi przy tym skrypty edytora z projektu.': "Compile the project in Unity (in the background, no window)?\nUnity runs the project's editor scripts while doing it.",
+    'Unity kompiluje w tle…': 'Unity is compiling in the background…',
+    'Unity nie działa w piaskownicy: wybierz poziom „Niski”.': 'Unity does not work in the sandbox: choose the “Low” level.',
+    'Skompiluj': 'Compile',
+    'Unity nie dokończył kompilacji. Szczegóły: %s': 'Unity did not finish compiling. Details: %s',
+    'Unity kompiluje, Grafit czyta Editor.log.': 'Unity is compiling, Grafit reads Editor.log.',
+    'Dodano. Przełącz się na Unity ten jeden raz; potem skompiluje sam.': 'Added. Switch to Unity this one time; after that it compiles by itself.',
+    'Dodać skrypt, dzięki któremu Unity kompiluje bez przełączania okna?\n': 'Add a script that lets Unity compile without switching windows?\n',
 }

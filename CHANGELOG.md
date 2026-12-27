@@ -1,5 +1,9 @@
 # Zmiany w Grafit
 
+## 1.0.16
+
+- **Unity po zmianie skryptów:** gdy edytor jest zamknięty, Grafit może skompilować projekt w tle (za zgodą) i oddać błędy modelowi; gdy jest otwarty, mały skrypt w `Assets/Editor` (dodawany za zgodą) każe mu skompilować bez przełączania okna
+
 ## 1.0.15
 
 - **Unity:** Grafit czyta też `Logs/Editor.log` z folderu projektu (wybiera nowszy log) – wcześniej pisał „brak błędów”, choć projekt się nie kompilował
