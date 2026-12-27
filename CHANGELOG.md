@@ -1,5 +1,9 @@
 # Zmiany w Grafit
 
+## 1.0.12
+
+- „Praca: auto” nie wybiera już PCB dla modelu 3D tylko dlatego, że w opisie jest słowo „płytka”
+
 ## 1.0.11
 
 - **Szybszy prompt w długim czacie:** przy nowej wiadomości model nie powinien już czytać od nowa poprzedniego zadania. Grafit zostawia wcześniejsze „myślenie”, a notatki projektu (ROADMAP.md, CLAUDE.md) bierze z początku czatu. Wyłącznik w Ustawieniach → Aplikacja

@@ -1,5 +1,9 @@
 # Grafit changes
 
+## 1.0.12
+
+- “Work: auto” no longer picks PCB for a 3D model only because the description mentions a plate (“płytka”)
+
 ## 1.0.11
 
 - **Faster prompt in a long chat:** a new message should no longer make the model read the last task again. Earlier thinking is kept, and the project notes (ROADMAP.md, CLAUDE.md) are taken from the start of the chat. Switch in Settings → Application

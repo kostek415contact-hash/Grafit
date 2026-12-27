@@ -24,3 +24,11 @@ def test_follow_up_keeps_the_kind():
     assert w.detect("daj większe przyciski", w.UI) == w.UI
     assert w.detect("dodaj jeszcze jedną diodę", w.PCB) == w.PCB
     assert w.detect("a teraz napraw kod", w.PCB) == w.CODE
+
+
+def test_a_flat_plate_on_a_model_is_not_a_circuit_board():
+    for text in ("Wymodeluj szafę low-poly i wyeksportuj do FBX, z przodu płaska płytka wyświetlacza i dioda LED",
+                 "model 3D tabliczki: płytka z dwiema śrubami"):
+        assert w.detect(text) == w.PROP, text
+    for text in ("zaprojektuj płytkę z NE555", "model 3D płytki PCB", "płytka drukowana w 3D, podaj model"):
+        assert w.detect(text) == w.PCB, text

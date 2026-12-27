@@ -3,12 +3,15 @@ import re
 
 CODE, PROP, UI, PCB = range(4)
 
-# said outright: wins over everything else
-STRONG = {
-    PCB: r"\bpcb\b|p[łl]yt(k[aęiy]|ce)\b|netlist|kicad|\bfootprint|obwod\w* drukowan|schemat\w* (elektr|ideow|po[łl][ąa]cze)",
-    PROP: r"\bprop(a|y|ów|s)?\b|model\w* 3d|\b3d\b.*\bmodel|\bblender|\bfbx\b|low[ -]?poly",
-    UI: r"makiet|mock[ -]?up|uxml|\buss\b|(zaprojektuj|narysuj|design)\w*.{0,40}(ekran|menu|interfejs|\bui\b|\bhud\b|screen)",
-}
+# said outright: wins over everything else; checked from the top
+STRONG = (
+    (PCB, r"\bpcb\b|netlist|kicad|\bfootprint|obwod\w* drukowan|p[łl]yt\w* drukowan|"
+          r"schemat\w* (elektr|ideow|po[łl][ąa]cze)"),
+    (PROP, r"\bprop(a|y|ów|s)?\b|model\w* 3d|\b3d\b.*\bmodel|\bblender|\bfbx\b|low[ -]?poly"),
+    (UI, r"makiet|mock[ -]?up|uxml|\buss\b|(zaprojektuj|narysuj|design)\w*.{0,40}(ekran|menu|interfejs|\bui\b|\bhud\b|screen)"),
+    # "płytka" alone is also a tile or a flat part of a model, so it yields to the words above
+    (PCB, r"p[łl]yt(k[aęiy]|ce)\b"),
+)
 # program code: beats the weak hints below
 CODE_WORDS = (r"\bkod\w*|skrypt|funkcj|\bklas[aeyę]\b|\bmetod|\.(cs|py|cpp|js|ts|h|ino)\b|b[łl][ąa]d|wyj[ąa]t|"
               r"napraw|debug|kompil|refaktor|commit|\btest(y|ów)?\b|arduino|sketch|\bfirmware|\bbug\b|\berror\b|script")
@@ -33,7 +36,7 @@ def detect(text: str, previous: int = CODE) -> int:
     """The kind for this message; a follow-up without any hint stays with the previous one."""
     low = text.lower()
     low = re.sub(r"```.*?```", " ", low, flags=re.S)                     # pasted logs say nothing about the wish
-    for kind, pattern in STRONG.items():
+    for kind, pattern in STRONG:
         if re.search(pattern, low):
             return kind
     if re.search(CODE_WORDS, low):
