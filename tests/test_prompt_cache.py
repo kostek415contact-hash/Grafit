@@ -54,3 +54,44 @@ def test_changed_notes_do_not_change_the_start_of_the_chat(env):
     win.cfg.data["keep_prefix"] = True
     win.chats.session.data["summary"] = {"text": "x", "upto": 1}       # compaction: read anew anyway
     assert "second" in win.answers._system_prompt()
+
+
+def test_the_summary_is_asked_at_the_end_of_the_cached_chat(monkeypatch):
+    """A separate transcript made the server read tens of thousands of tokens again."""
+    from grafit.llm import engine
+    sent, answers = [], ["short"]
+
+    def post(_h, _p, _path, body, _t):
+        sent.append(body)
+        return {"choices": [{"message": {"content": answers.pop(0)}}]}
+    monkeypatch.setattr(engine, "post", post)
+    history = [{"role": "system", "content": "s"}, {"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}]
+    warm = {"messages": history, "tools": [{"type": "function"}], "keep": True}
+    got = []
+    w = engine.SummaryWorker("h", 1, "transcript", warm=warm)
+    w.done.connect(lambda text, error: got.append(text))
+    w.run()
+    assert got == ["short"] and sent[0]["messages"][:3] == history and sent[0]["tools"] == warm["tools"]
+    assert sent[0]["chat_template_kwargs"] == {"enable_thinking": False, "preserve_thinking": True}
+    sent.clear(), got.clear(), answers.extend(["", "from the transcript"])     # e.g. it wanted a tool
+    w.run()
+    assert got == ["from the transcript"] and "transcript" in sent[1]["messages"][0]["content"]
+
+
+def test_messages_up_to_a_point_are_the_ones_sent_before():
+    from grafit.chat.sessions import Session
+    chat = Session.new("p")
+    chat.add_user("one")
+    chat.messages.append({"role": "assistant", "content": "two", "reasoning": "r"})
+    before = chat.api_messages(10_000)
+    chat.add_user("three")
+    assert chat.api_messages(10_000, upto=len(chat.messages) - 1) == before
+
+
+def test_the_context_counter_moves_while_the_model_works(env):
+    win, _proj, _H = env
+    win.server.n_ctx = 100_000
+    win.answers.on_progress({"total": 40_000, "processed": 100, "cache": 0})
+    assert "40.0k" in win.ui.lbl_ctx.text()
+    win.models._update_ctx(2_000)
+    assert "42.0k" in win.ui.lbl_ctx.text()

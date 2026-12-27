@@ -115,7 +115,7 @@ Najważniejsze pola:
 - Przycisk z **tok/s** pod odpowiedzią otwiera statystyki: czasy, tokeny, prompt, kontekst, powód zatrzymania.
 - Gdy model pracuje, możesz oglądać inne czaty. Baner „Wróć do niego” przenosi z powrotem.
 - **Długie myślenie:** po przekroczeniu limitu (domyślnie 6000 tokenów na krok) Grafit pyta jeszcze raz bez myślenia.
-- **Długi czat:** starsza część jest zastępowana dla modelu streszczeniem (automatycznie lub przyciskiem „Streść”). Na ekranie i na dysku zostaje całość.
+- **Długi czat:** starsza część jest zastępowana dla modelu streszczeniem (automatycznie lub przyciskiem „Streść”). Na ekranie i na dysku zostaje całość. Licznik **kontekst** w prawym dolnym rogu pokazuje zajęcie na bieżąco.
 - Ołówek nad listą czatów (lub dwuklik) zmienia nazwę, lupa szuka w treści. **Zapisz czat** tworzy plik `.md` w Dokumentach.
 
 **Pytania od modelu.** Gdy coś jest niejasne, model może zadać pytanie z 2–4 odpowiedziami do kliknięcia. Możesz też wpisać własną odpowiedź i nacisnąć Enter. „Zdecyduj sam” oddaje wybór modelowi.

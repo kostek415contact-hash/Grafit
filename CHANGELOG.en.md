@@ -1,5 +1,13 @@
 # Grafit changes
 
+## 1.0.21
+
+- **The context counter** changes live (while the prompt is read and the answer written), not only after the answer
+
+## 1.0.20
+
+- **Summarising a long chat is much faster:** the request goes at the end of the chat the model already holds in memory, instead of a new long text to read from the start
+
 ## 1.0.19
 
 - **Automatic work kind:** what a request forbids (“don't run Blender”, “without generating FBX”) no longer picks the kind, and a task about source files (e.g. `.cs`) stays in code mode

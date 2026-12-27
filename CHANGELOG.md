@@ -1,5 +1,13 @@
 # Zmiany w Grafit
 
+## 1.0.21
+
+- **Licznik kontekstu** zmienia się na bieżąco (w trakcie czytania promptu i pisania odpowiedzi), a nie dopiero po odpowiedzi
+
+## 1.0.20
+
+- **Streszczanie długiego czatu jest dużo szybsze:** prośba o streszczenie idzie na końcu czatu, który model ma już w pamięci, zamiast jako nowy, długi tekst do przeczytania od zera
+
 ## 1.0.19
 
 - **Auto tryb pracy:** to, czego polecenie zabrania („nie uruchamiaj Blendera”, „bez generowania FBX”), nie wybiera już trybu, a zadanie o plikach źródłowych (np. `.cs`) zostaje trybem kod

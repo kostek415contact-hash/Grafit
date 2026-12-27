@@ -43,18 +43,28 @@ SUMMARY_PROMPT = ("Summarize this conversation so the work can continue: the goa
                   "Reply with the summary only.\n\n")
 
 
+# asked at the end of the chat itself: the server has all of it in memory and reads only this
+SUMMARY_ASK = SUMMARY_PROMPT.replace("this conversation", "the conversation above").strip() + " Do not call tools."
+
+
 class SummaryWorker(QThread):
     done = pyqtSignal(str, str)              # summary, error
 
-    def __init__(self, host, port, transcript: str, parent=None):
+    def __init__(self, host, port, transcript: str, parent=None, warm: dict | None = None):
         super().__init__(parent)
         self.host, self.port, self.transcript = host, port, transcript
+        self.warm = warm        # the chat as it was last sent ("messages", "tools", "keep"), still cached
 
     def run(self):
         body = {"model": "local", "stream": False, "temperature": 0.2, "max_tokens": 2500, "id_slot": 0,
                 "messages": [{"role": "user", "content": SUMMARY_PROMPT + self.transcript}]}
         # no thinking: a long think can use up the whole limit and leave the summary empty
         quiet = {"reasoning_effort": "none", "chat_template_kwargs": {"enable_thinking": False}}
+        if self.warm:
+            text = self._from_cache(body, quiet)
+            if text:
+                self.done.emit(text, "")
+                return
         try:
             try:
                 r = post(self.host, self.port, "/v1/chat/completions", dict(body, **quiet), 900)
@@ -64,6 +74,21 @@ class SummaryWorker(QThread):
             self.done.emit(text, "" if text else tr("model nie zwrócił streszczenia"))
         except Exception as e:  # noqa: BLE001
             self.done.emit("", str(e))
+
+
+    def _from_cache(self, body: dict, quiet: dict) -> str:
+        """"" when that did not work (no room left, a tool call): the short transcript is used then."""
+        ask = dict(body, cache_prompt=True, messages=self.warm["messages"] + [{"role": "user", "content": SUMMARY_ASK}])
+        ask.update(quiet)
+        if self.warm.get("tools"):
+            ask["tools"] = self.warm["tools"]        # part of the cached start of the prompt
+        if self.warm.get("keep"):
+            ask["chat_template_kwargs"] = dict(quiet["chat_template_kwargs"], preserve_thinking=True)
+        try:
+            r = post(self.host, self.port, "/v1/chat/completions", ask, 900)
+            return (r["choices"][0]["message"].get("content") or "").strip()
+        except Exception:  # noqa: BLE001
+            return ""
 
 
 BENCH_PROMPT = ("You are reviewing a small program. " * 60 +

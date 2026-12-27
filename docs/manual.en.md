@@ -114,7 +114,7 @@ The **gear** next to a model opens its settings. Each model has its own **profil
 - The **tok/s** button under a reply opens statistics: times, tokens, prompt, context, stop reason.
 - While the model works you can read other chats; a banner takes you back.
 - **Long thinking:** past the limit (6000 tokens per step by default) Grafit asks again without thinking.
-- **Long chats:** the older part is replaced by a summary for the model (automatically or with **Summarize**). The screen and the disk keep everything.
+- **Long chats:** the older part is replaced by a summary for the model (automatically or with **Summarize**). The screen and the disk keep everything. The **context** counter at the bottom right shows the use live.
 - The pencil above the chat list (or a double click) renames, the magnifier searches the text. **Save chat** writes a `.md` file to Documents.
 
 **Questions from the model.** When something is unclear, the model may ask a question with 2–4 answers to click. You can also type your own answer and press Enter. “Decide yourself” leaves the choice to the model.

@@ -109,6 +109,8 @@ class View(Component):
         if time.monotonic() - self.mem_shown >= 1:          # memory does not move 12 times a second
             self.mem_shown = time.monotonic()
             self.app.models._update_mem()
+            if self.app.answers.worker and self.app.answers.prompt_progress.get("total"):
+                self.app.models._update_ctx(self.app.answers.chunks)        # plus what has been written so far
     def _festive_hint(self):
         """During the first few answers with decorations on: say that they can stand still meanwhile."""
         cfg = self.app.cfg.data

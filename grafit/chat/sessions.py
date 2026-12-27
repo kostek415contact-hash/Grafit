@@ -163,9 +163,10 @@ class Session:
             self.notes = (key, current)
         return self.notes[1]
 
-    def api_messages(self, max_chars: int = 0, keep_thinking: bool = False) -> list:
+    def api_messages(self, max_chars: int = 0, keep_thinking: bool = False, upto: int | None = None) -> list:
         """Messages for the API, without the unfinished assistant message."""
         msgs = self.messages[:-1] if self.has_partial else self.messages
+        msgs = msgs[:upto]
         summary = self.data.get("summary")
         if summary and 0 < summary["upto"] < len(msgs):
             msgs = msgs[summary["upto"]:]

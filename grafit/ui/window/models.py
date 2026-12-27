@@ -149,13 +149,14 @@ class Models(Component):
             if self.app.server.state in (srv.LOADING, srv.READY) and self.app.serving.launched \
                     and self.app.serving.launched.get("model_path") == self.app.switches.profile().get("model_path"):
                 self.load_model(self.app.switches.profile()["model_path"], reload=True)
-    def _update_ctx(self):
+    def _update_ctx(self, written: int = 0):
         n_ctx = self.app.server.n_ctx or self.app.switches.profile().get("ctx", 0)
-        if not self.app.answers.ctx_used or not n_ctx:
+        used = self.app.answers.ctx_used + written
+        if not used or not n_ctx:
             self.ui.lbl_ctx.setText("")
             return
-        pct = 100 * self.app.answers.ctx_used / n_ctx
-        self.ui.lbl_ctx.setText(tr("kontekst %.1fk / %.1fk (%d%%)") % (self.app.answers.ctx_used / 1000, n_ctx / 1000, pct))
+        pct = 100 * used / n_ctx
+        self.ui.lbl_ctx.setText(tr("kontekst %.1fk / %.1fk (%d%%)") % (used / 1000, n_ctx / 1000, pct))
         self.ui.lbl_ctx.setStyleSheet("color:" + theme.c("#e3c58a") if pct >= 80 else "")
     def delete_model(self, path: str) -> str:
         """Remove a downloaded model from the disk; returns why not, or ""."""

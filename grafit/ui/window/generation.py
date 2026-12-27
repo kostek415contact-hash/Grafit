@@ -59,7 +59,7 @@ class Answers(Component):
             return
         p = self.app.switches.profile()
         chars = int((self._ctx_size() or 8192) * 0.5 * 3)
-        w = engine.SummaryWorker(p["host"], p["port"], self.app.chats.session.transcript(upto, chars), self.app)
+        w = engine.SummaryWorker(p["host"], p["port"], self.app.chats.session.transcript(upto, chars), self.app, self._warm(upto))
         sid = self.app.chats.session.id
         w.done.connect(lambda text, error: self._summarized(text, error, sid, upto))
         self.summary_worker, self.after_summary, self.app.agent.loop.cancelled = w, then, False
@@ -120,6 +120,28 @@ class Answers(Component):
         return request.system_prompt(self.app.switches.profile().get("system_prompt", ""), project,
                                      self.app.cfg.data.get("tools_on", True), self.app.switches.work_kind(),
                                      self.app.switches._proj_key() or None, notes)
+    def _prompt(self, n_ctx, far=None, upto=None) -> tuple:
+        """(messages, tools, keep thinking) as they are sent; upto stops before a later message."""
+        # about 3 characters per token; leave room for the prompt, tool schemas and the answer
+        sp = self._system_prompt()
+        keep = bool(self.app.cfg.data.get("keep_prefix", True)) and not far
+        session = self.app.chats.session
+        msgs = session.api_messages(max(2000, int(n_ctx * 0.7 * 3) - len(sp)) if n_ctx else 0, keep, upto)
+        if self.app.serving.launched_vision and not far and self.app.projects.project:
+            msgs = attach.with_images(msgs, session.messages[:upto], self.app.projects.project)
+        if sp:
+            msgs = [{"role": "system", "content": sp}] + msgs
+        tools, self.app.plugins.mcp_table = request.tool_list(self.app.cfg.data, self.app.projects.toolbox, list(self.app.plugins.mcp_servers.values()),
+                                                  self.app.switches.work_kind(), self.app.switches._proj_key() or None, self.app.chats.planning)
+        if self.app.chats.planning:
+            msgs = request.with_plan_prompt(msgs)
+        return msgs, tools or None, keep
+    def _warm(self, upto) -> dict | None:
+        """The chat up to `upto` while the server still has it: it was answered here and there is room."""
+        n = self._ctx_size()
+        if self.app.switches.use_remote or not self.ctx_used or not n or self.ctx_used + 1500 > n:
+            return None
+        return dict(zip(("messages", "tools", "keep"), self._prompt(n, None, upto)))
     def _start_worker(self, mode):
         p = self.app.switches.profile()
         far = None
@@ -133,20 +155,8 @@ class Answers(Component):
                 self.app.view._update_buttons()
                 return
         n_ctx = int(self.app.cfg.data["remote"].get("context", 32768)) if far else (self.app.server.n_ctx or p.get("ctx", 0))
-        # about 3 characters per token; leave room for the prompt, tool schemas and the answer
-        sp = self._system_prompt()
-        keep = bool(self.app.cfg.data.get("keep_prefix", True)) and not far
-        msgs = self.app.chats.session.api_messages(max(2000, int(n_ctx * 0.7 * 3) - len(sp)) if n_ctx else 0, keep)
-        if self.app.serving.launched_vision and not far and self.app.projects.project:
-            msgs = attach.with_images(msgs, self.app.chats.session.messages, self.app.projects.project)
-        if sp:
-            msgs = [{"role": "system", "content": sp}] + msgs
+        msgs, tools, keep = self._prompt(n_ctx, far)
         partial = self.app.chats.session.partial_answer() if mode == "continue" else None
-        tools, self.app.plugins.mcp_table = request.tool_list(self.app.cfg.data, self.app.projects.toolbox, list(self.app.plugins.mcp_servers.values()),
-                                                  self.app.switches.work_kind(), self.app.switches._proj_key() or None, self.app.chats.planning)
-        if self.app.chats.planning:
-            msgs = request.with_plan_prompt(msgs)
-        tools = tools or None
         self.chunks, self.t_start = 0, time.monotonic()
         self.loop_guard, self.looped = loopguard.LoopGuard(), False
         sampling = copy.deepcopy(p)
@@ -188,6 +198,9 @@ class Answers(Component):
         self.dirty = True
     def on_progress(self, data: dict):
         self.prompt_progress = data
+        if data.get("total"):               # the size of this request is known before it is answered
+            self.ctx_used = int(data["total"])
+            self.app.models._update_ctx()
     def tell_when_ready(self):
         """Say "ready" once the board, the checks and whatever they start have all finished."""
         if not self.ready_due:
