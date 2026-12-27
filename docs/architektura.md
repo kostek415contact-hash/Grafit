@@ -158,6 +158,7 @@ Czat rysuje `render`: `ChatView.parts()` dzieli rozmowę na starsze wymiany i os
 ### `ui/` – wszystko, co widać
 - `main_window.py` – start i zamknięcie okna, tworzy części z `window/`
 - `chatview.py` – rozmowa jako HTML
+- `notesfold.py` – krok aktualizacji notatek projektu, pokazywany zwinięty obok odpowiedzi
 - `chatstats.py` – liczby pod odpowiedzią
 - `chatpane.py` – podmienia tylko zmieniony koniec czatu
 - `textfmt.py` – prosty markdown, przycisk kopiowania

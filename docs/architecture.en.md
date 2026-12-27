@@ -158,6 +158,7 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 ### `ui/` – everything you see
 - `main_window.py` – start and close of the window, creates the parts in `window/`
 - `chatview.py` – the chat as HTML
+- `notesfold.py` – the step that updates the project notes, shown folded apart from the answer
 - `chatstats.py` – the numbers under an answer
 - `chatpane.py` – replaces only the changed end on screen
 - `textfmt.py` – minimal markdown, copy button

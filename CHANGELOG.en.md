@@ -1,5 +1,9 @@
 # Grafit changes
 
+## 1.0.8
+
+- After ROADMAP.md and CLAUDE.md are updated, the description of the task no longer folds away: it stays last and "copy answer" copies it. The notes step is folded above it.
+
 ## 1.0.7
 - **GAME_DESIGN.md** is updated when a task changes a game mechanic, and always waits for your approval, also with “Changes: auto”
 

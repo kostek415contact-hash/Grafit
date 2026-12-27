@@ -1,5 +1,9 @@
 # Zmiany w Grafit
 
+## 1.0.8
+
+- Po aktualizacji ROADMAP.md i CLAUDE.md opis zadania nie zwija się: zostaje na końcu, a „kopiuj odpowiedź” kopiuje właśnie jego. Krok z notatkami jest zwinięty nad nim.
+
 ## 1.0.7
 - **GAME_DESIGN.md** jest uzupełniany, gdy zadanie zmienia mechanikę gry, i zawsze czeka na Twoją zgodę, także przy „Zmiany: auto”
 

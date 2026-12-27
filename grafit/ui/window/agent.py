@@ -134,7 +134,7 @@ class Agent(Component):
                       + ("Change %s only if this task changed a game mechanic (the user is asked before it is "
                          "saved). " % design.name if design else "") + "Change no other file. Then say "
                       "in one or two sentences, in the language of the request, what you noted.")
-        chat.messages[-1].update(auto=tr("Aktualizacja ROADMAP.md i CLAUDE.md"), retry=True)
+        chat.messages[-1].update(auto=tr("Aktualizacja ROADMAP.md i CLAUDE.md"), retry=True, notes=True)
         chat.start_assistant()
         self.app.chats._save_now()
         self.app.answers._begin("chat")

@@ -14,7 +14,7 @@ from .textfmt import copy_link, md_to_html
 from .theme import c
 from ..workspace.tool_schemas import describe_call
 from ..workspace import attach
-from . import filelinks, pictures
+from . import filelinks, notesfold, pictures
 from .chatstats import speed_of, stats_rows, thousands  # noqa: F401 - other modules take them from here
 from ..core.i18n import tr
 
@@ -233,18 +233,26 @@ class ChatView:
 
         current = self.live and bool(msgs) and msgs[-1][0] == len(self.session.messages) - 1
 
+        into, notes_at, notes, answer_at = out, None, notesfold.steps(msgs), None
+        side, noted = "", []
+
         def flush():
             if work:
-                out.append(self.work(work_at, work, current))
+                into.append(self.work(work_at, work, current))
                 work.clear()
         total = len(self.session.messages)
-        redo = max((i for i, m in msgs if m.get("retry")), default=-1)     # what was said before it is out of date
-        said = [i for i, m in msgs if m["role"] == "assistant" and m.get("content")]
+        redo = max((i for i, m in msgs if m.get("retry") and not notesfold.is_notes(m)), default=-1)  # older is out of date
+        said = [i for i, m in msgs if m["role"] == "assistant" and m.get("content") and i not in notes]
         redo = min(redo, said[-1] if said else -1)          # the last words stay, when nothing came after them
         for i, m in msgs:
             if m["role"] != "assistant":                 # a failed check and its notes, inside the same answer
                 flush()
-                out.append(self.aside(i, m))
+                if notesfold.is_notes(m):
+                    into, notes_at, side = noted, i, m["auto"]
+                    continue
+                if m.get("retry"):
+                    into = out
+                into.append(self.aside(i, m))
                 continue
             live = self.live and i == total - 1
             if m.get("reasoning"):
@@ -256,11 +264,13 @@ class ChatView:
                 text = md_to_html(m["content"])
                 said = '<div class="a">%s%s</div>' % (text if live else filelinks.linkify(self.project, text),
                                                        " ▍" if live else "")
-                if i < redo:
+                if i < redo and i not in notes:
                     shown = self.is_open("o%d" % i, False)
                     label = self.arrow("o%d" % i, shown, tr("Opis sprzed sprawdzenia"))
                     said = '<div class="row">%s</div>%s' % (label, said if shown else "")
-                out.append(said)
+                if i not in notes and i >= redo:
+                    answer_at = len(into)
+                into.append(said)
             for call in m.get("tool_calls") or []:
                 if not work:
                     work_at = i
@@ -268,16 +278,22 @@ class ChatView:
                 if call["function"]["name"] in EDIT_TOOLS:
                     edits.append(call)
             if m.get("partial") and not self.live:
-                out.append(tr('<div class="note">[odpowiedź przerwana]</div>'))
+                into.append(tr('<div class="note">[odpowiedź przerwana]</div>'))
         flush()
+        if notes_at is not None:                        # folded, above the answer: the answer stays last
+            shown = self.is_open("u%d" % notes_at, False)
+            block = '<div class="row">%s</div>' % self.arrow("u%d" % notes_at, shown, html.escape(side))
+            at = len(out) if answer_at is None else answer_at
+            out.insert(at, block + ("".join(noted) if shown else ""))
         if edits:
             out.append(self.changes(start, edits, current))
         if not current:
             runs = [r for _i, m in msgs for r in m.get("runs") or []]
             if runs:
                 out.append(self.stats(start, runs))
-            text = "\n\n".join(m["content"] for i, m in msgs if m.get("content")
-                               and (m["role"] == "note" or m["role"] == "assistant" and i >= redo))
+            spoke = [(i, m["content"]) for i, m in msgs if m.get("content")
+                     and (m["role"] == "note" or m["role"] == "assistant" and i >= redo)]
+            text = "\n\n".join([t for i, t in spoke if i not in notes] or [t for _i, t in spoke])
             if text and not current:          # while it grows, each version would be kept in memory
                 out.append(copy_link(text, tr("⧉ kopiuj odpowiedź")))
         return "".join(out)

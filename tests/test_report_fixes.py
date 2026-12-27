@@ -1,8 +1,12 @@
+from unittest.mock import patch
+
 import pytest
 
 from grafit.modes import comfy, workkind
 from grafit.modes.pcb import symbols
 
+from grafit.core.i18n import tr
+from grafit.ui.chatview import ChatView
 from .test_agent import app, ask, env, wait  # noqa: F401
 
 
@@ -386,6 +390,13 @@ def test_the_notes_are_brought_up_to_date_after_a_change(env, own):
     asked = [m for m in win.chats.session.messages if m.get("auto")]
     assert "- [x] jump" in (proj.root / "ROADMAP.md").read_text()
     assert len(asked) == (0 if own else 1)                  # not asked when the model did it by itself
+    if not own:                                             # the answer stays open, last and copyable
+        parts = []
+        with patch("grafit.ui.chatview.copy_link", lambda text, *a: parts.append(text) or ""):
+            page = ChatView(win.chats.session, {}, False, "", "auto", False, win.projects.project, 80).html()
+        assert page.index(tr("Aktualizacja ROADMAP.md i CLAUDE.md")) < page.index("Gotowe.")
+        assert "Zapisane." not in page and tr("Opis sprzed sprawdzenia") not in page
+        assert parts == ["Gotowe."]
 
 
 def test_the_design_document_waits_for_you_also_in_auto_mode(env):
