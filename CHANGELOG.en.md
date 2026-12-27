@@ -1,5 +1,10 @@
 # Grafit changes
 
+## 1.0.13
+
+- **3D preview:** parts lying on a surface no longer look like a pattern of triangles
+- **Props:** after the export Grafit looks for faces in the same plane (they would flicker in Unity) and sends them back to the model
+
 ## 1.0.12
 
 - “Work: auto” no longer picks PCB for a 3D model only because the description mentions a plate (“płytka”)

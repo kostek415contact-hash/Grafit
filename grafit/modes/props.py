@@ -18,7 +18,8 @@ PROP_PROMPT = (
     "edit_file) at " + SCRIPT_DIR + "/<snake_case_name>.py. Use only bpy, bmesh, mathutils and math. Units are "
     "metres, real-world size, origin at the centre of the base (nothing below z=0). primitive_cube_add(size=1) makes "
     "a cube with 1 m sides: scale it by the full width, depth and height, not by half. Build from primitives and "
-    "simple modifiers, give each part a clear object name and a simple coloured material, keep it low-poly. "
+    "simple modifiers. Visible faces of two parts never lie in the same plane: a panel, frame or label sticks out "
+    "at least 2 mm from the surface under it. Give each part a clear object name and a simple coloured material, keep it low-poly. "
     "Do not export, render, delete files, read other files or use the network: the app does export and preview. "
     "Ask nothing else to be run; after writing the script, describe the prop in two sentences.")
 
@@ -156,6 +157,11 @@ def convert_command(blender: str, fbx: Path, obj: Path, sandbox: bool) -> str:
     else:
         cmd = [blender] + args
     return shlex.join(cmd)
+
+
+def defects(output: str) -> str:
+    """What the check of the exported model wants changed; empty when it is fine."""
+    return "\n".join(x[len("GRAFIT_FIX: "):] for x in output.splitlines() if x.startswith("GRAFIT_FIX: "))
 
 
 def report(output: str) -> str:

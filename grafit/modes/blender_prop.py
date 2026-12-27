@@ -10,6 +10,50 @@ from mathutils import Vector
 
 script, fbx, png = sys.argv[sys.argv.index("--") + 1:][:3]
 
+
+
+def overlapping(objects, depsgraph, gap=0.0005, depth=0.001) -> dict:
+    """Pairs of parts with faces that look the same way, lie in one plane and cover each other: they
+    flicker in a game engine. Faces that only touch back to back are not counted."""
+    groups = {}
+    for o in objects:
+        mesh = o.evaluated_get(depsgraph).to_mesh()
+        mesh.calc_loop_triangles()
+        for t in mesh.loop_triangles:
+            a, b, c = (o.matrix_world @ mesh.vertices[i].co for i in t.vertices)
+            n = (b - a).cross(c - a)
+            if n.length < 1e-10:
+                continue
+            n.normalize()
+            drop = max(range(3), key=lambda i: abs(n[i]))
+            flat = [tuple(p[i] for i in range(3) if i != drop) for p in (a, b, c)]
+            groups.setdefault(tuple(round(v, 3) for v in n), []).append((n.dot(a), flat, o.name))
+
+    def covers(first, second) -> bool:
+        for triangle in (first, second):
+            for i in range(3):
+                (x0, y0), (x1, y1) = triangle[i], triangle[(i + 1) % 3]
+                length = math.hypot(x1 - x0, y1 - y0) or 1.0
+                ax, ay = (y0 - y1) / length, (x1 - x0) / length
+                one, two = [ax * x + ay * y for x, y in first], [ax * x + ay * y for x, y in second]
+                if min(max(one), max(two)) - max(min(one), min(two)) <= depth:
+                    return False                # an axis keeps them apart
+        return True
+
+    found, budget = {}, 300_000
+    for faces in groups.values():
+        faces.sort(key=lambda f: f[0])
+        for i, (d, flat, name) in enumerate(faces):
+            for d2, flat2, name2 in faces[i + 1:]:
+                if d2 - d > gap or budget <= 0:
+                    break
+                budget -= 1
+                if covers(flat, flat2):
+                    pair = tuple(sorted((name, name2)))
+                    found[pair] = found.get(pair, 0) + 1
+    return found
+
+
 bpy.ops.wm.read_factory_settings(use_empty=True)
 with open(script, encoding="utf-8") as handle:
     code = compile(handle.read(), script, "exec")
@@ -75,5 +119,8 @@ scene.render.filepath = png
 scene.render.image_settings.file_format = "PNG"
 bpy.ops.render.render(write_still=True)
 
+for (first, second), count in sorted(overlapping(meshes, graph).items(), key=lambda t: -t[1])[:6]:
+    print("GRAFIT_FIX: faces of '%s' and '%s' lie in the same plane and cover each other (%d places). Make one "
+          "stick out by at least 2 mm, or remove the hidden part." % (first, second, count))
 print("GRAFIT_OK objects=%d triangles=%d size=%.2fx%.2fx%.2f m bottom=%.2f"
       % (len(meshes), tris, size.x, size.y, size.z, low.z))

@@ -96,6 +96,7 @@ Czat rysuje `render`: `ChatView.parts()` dzieli rozmowę na starsze wymiany i os
 - `blender_prop.py` – skrypt działający w Blenderze
 - `blender_obj.py` – FBX na OBJ w Blenderze
 - `model3d.py` – czyta OBJ i STL
+- `bsp.py` – kolejność rysowania ścian w podglądzie 3D
 - `catalog.py` – co projekt ma do pokazania
 - `results.py` – pliki zachowane po testach automatycznych
 - `uimode.py` – makiety UI

@@ -1,5 +1,5 @@
 """A 3D model you can turn with the mouse and zoom with the wheel. Painted by Qt itself (no OpenGL, no extra
-libraries): faces are drawn from the farthest to the nearest, which is plenty for props."""
+libraries): faces are drawn from the farthest to the nearest, in the exact order of a BSP tree for props."""
 import math
 
 from PyQt6.QtCore import QPointF, Qt
@@ -7,7 +7,7 @@ from PyQt6.QtGui import QColor, QPainter, QPen, QPolygonF
 from PyQt6.QtWidgets import QWidget
 
 from ..core.i18n import tr
-from ..modes import model3d
+from ..modes import bsp, model3d
 
 PAPER = "#14161a"
 FAST = 8000                     # while you drag, a bigger model is drawn in part
@@ -17,6 +17,7 @@ class MeshView(QWidget):
     def __init__(self):
         super().__init__()
         self.mesh = None
+        self.tree = None             # the painting order; None for a big model
         self.faces = 0               # triangles of the file, before splitting
         self.problem = ""
         self.wire = False
@@ -27,12 +28,15 @@ class MeshView(QWidget):
         self.setToolTip(tr("Przeciąganie: obrót, prawy przycisk: przesuwanie, kółko: powiększenie, dwuklik: od nowa"))
 
     def show_file(self, path):
-        self.mesh, self.problem, self.faces = None, "", 0
+        self.mesh, self.tree, self.problem, self.faces = None, None, "", 0
         if path:
             try:
                 mesh = model3d.load(path)
                 self.faces = len(mesh.triangles)
-                self.mesh = model3d.subdivide(mesh)
+                self.tree = bsp.build(mesh.vertices, mesh.triangles)
+                if self.tree and len(bsp.ordered(self.tree, (0.0, 0.0, 1.0))) > 2 * FAST:
+                    self.tree = None            # cut into too many pieces to stay smooth while turning
+                self.mesh = mesh if self.tree else model3d.subdivide(mesh)
                 self.size_m = mesh.size()
             except model3d.ModelError as e:
                 self.problem = str(e)
@@ -59,24 +63,26 @@ class MeshView(QWidget):
         cy, sy = math.cos(math.radians(self.yaw)), math.sin(math.radians(self.yaw))
         cp, sp = math.cos(math.radians(self.pitch)), math.sin(math.radians(self.pitch))
         mx, my = self.width() / 2 + self.offset.x(), self.height() / 2 + self.offset.y()
-        seen = []                       # (right, up, towards the viewer)
-        for x, y, z in mesh.vertices:
-            x, y, z = x - centre[0], y - centre[1], z - centre[2]
+
+        def seen(v) -> tuple:           # (right, up, towards the viewer)
+            x, y, z = v[0] - centre[0], v[1] - centre[1], v[2] - centre[2]
             x, y = x * cy - y * sy, x * sy + y * cy
-            seen.append((x, z * cp + y * sp, z * sp - y * cp))
-        out = []
-        step = max(1, len(mesh.triangles) // FAST) if self._grab is not None else 1
-        for a, b, c, colour in mesh.triangles[::step]:
-            p, q, r = seen[a], seen[b], seen[c]
-            u = (q[0] - p[0], q[1] - p[1], q[2] - p[2])
-            v = (r[0] - p[0], r[1] - p[1], r[2] - p[2])
-            n = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
-            length = math.sqrt(n[0] ** 2 + n[1] ** 2 + n[2] ** 2) or 1.0
+            return x, z * cp + y * sp, z * sp - y * cp
+
+        def face(points, colour) -> tuple:
+            n = bsp.normal(points)
             # light from the upper left of the viewer; both sides are lit, models have wrong normals often enough
-            light = 0.35 + 0.65 * abs((-0.35 * n[0] + 0.55 * n[1] + 0.75 * n[2]) / length)
-            polygon = QPolygonF([QPointF(mx + s[0] * scale, my - s[1] * scale) for s in (p, q, r)])
+            light = 0.35 + 0.65 * abs(-0.35 * n[0] + 0.55 * n[1] + 0.75 * n[2])
+            polygon = QPolygonF([QPointF(mx + s[0] * scale, my - s[1] * scale) for s in points])
             shade = QColor(*(min(255, int(k * light)) for k in colour))
-            out.append((p[2] + q[2] + r[2], polygon, shade))
+            return sum(s[2] for s in points) / len(points), polygon, shade
+
+        if self.tree:
+            view = (-sy * cp, -cy * cp, sp)
+            return [face([seen(v) for v in f.points], f.colour) for f in bsp.ordered(self.tree, view)]
+        points = [seen(v) for v in mesh.vertices]
+        step = max(1, len(mesh.triangles) // FAST) if self._grab is not None else 1
+        out = [face([points[a], points[b], points[c]], colour) for a, b, c, colour in mesh.triangles[::step]]
         out.sort(key=lambda t: t[0])
         return out
 

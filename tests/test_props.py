@@ -179,3 +179,25 @@ def test_real_blender_exports_fbx(tmp_path):
                        shell=True, capture_output=True, text=True, timeout=250)
     assert r.returncode == 0, r.stdout + r.stderr
     assert "triangles=12" in props.report(r.stdout) and fbx.stat().st_size > 1000 and png.stat().st_size > 1000
+
+
+@pytest.mark.skipif(not (shutil.which("blender") and props.sandbox_works()), reason="needs Blender and bwrap")
+def test_real_blender_finds_faces_in_one_plane(tmp_path):
+    script = tmp_path / "Tools/Props/x.py"
+    script.parent.mkdir(parents=True)
+    template = (
+        "import bpy\n"
+        "def box(name, size, at):\n"
+        "    bpy.ops.mesh.primitive_cube_add(size=1, location=at)\n"
+        "    o = bpy.context.object\n    o.name, o.scale = name, size\n"
+        "box('body', (0.6, 0.6, 0.7), (0, 0, 0.35))\n"
+        "box('frame', (0.5, 0.02, 0.1), (0, %s, 0.6))\n"
+        "box('foot', (0.1, 0.1, 0.05), (0, 0, 0.725))\n")           # touches the body back to back
+    for front, flickers in (("-0.29", True), ("-0.292", False)):
+        script.write_text(template % front)
+        staged = props.stage(tmp_path, "Tools/Props/x.py")
+        r = subprocess.run(props.command(shutil.which("blender"), script, staged / "x.fbx", staged / "x.png", True),
+                           shell=True, capture_output=True, text=True, timeout=250)
+        found = props.defects(r.stdout)
+        assert r.returncode == 0 and ("'body' and 'frame'" in found) == flickers, r.stdout + r.stderr
+        assert "foot" not in found

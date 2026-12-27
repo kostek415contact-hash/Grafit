@@ -141,12 +141,18 @@ class Offers(Component):
             self.ui.lbl_stats.setText(tr("✗ Blender: błąd (kod %d)") % code)
             self._prop_failed(script, code, output)
             return
-        self.prop_tries.pop(script, None)
-        self.app.chats.session.messages.append({"role": "note", "content": tr("Prop gotowy: %s\n%s") % (self.app.projects.project.rel(fbx), report),
+        wrong = props.defects(output)
+        if not wrong:
+            self.prop_tries.pop(script, None)
+        done = tr("Prop zapisany z błędami: %s\n%s") if wrong else tr("Prop gotowy: %s\n%s")
+        self.app.chats.session.messages.append({"role": "note", "content": done % (self.app.projects.project.rel(fbx), report),
                                       "image": str(png) if png.exists() else ""})
         self.app.chats._save_now()
         self.ui.lbl_stats.setText(tr("✓ Prop zapisany: %s") % self.app.projects.project.rel(fbx))
         self.app.view.render()
+        if wrong:                                       # the file is there to look at; the model fixes it
+            self._prop_failed(script, 1, "The model was exported, but its check found:\n" + wrong)
+            return
         if is_unity(self.app.projects.project.root) and fbx.parent.parent.name == "Assets":
             if (self.app.projects.project.root / props.UNITY_SCRIPT).exists():
                 self.ui.lbl_stats.setText(self.ui.lbl_stats.text() + "  ·  Unity: Tools → Grafit → Build prefabs")

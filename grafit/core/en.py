@@ -2919,4 +2919,5 @@ EN = {
     'Po %d próbach skrypt nadal nie działa.\n': 'The script still fails after %d tries.\n',
     'Szybszy prompt w długim czacie': 'Faster prompt in a long chat',
     'Zostawia myślenie modelu z poprzednich zadań i notatki projektu z początku czatu, więc serwer nie czyta historii od nowa. Kontekst zapełnia się szybciej.': "Keeps the model's thinking from earlier tasks and the project notes from the start of the chat, so the server does not read the history again. The context fills up faster.",
+    'Prop zapisany z błędami: %s\n%s': 'Prop saved with defects: %s\n%s',
 }

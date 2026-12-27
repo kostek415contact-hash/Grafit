@@ -96,6 +96,7 @@ A `git push` to `main` runs the tests and builds the RPM. A new number in `grafi
 - `blender_prop.py` – runs inside Blender
 - `blender_obj.py` – FBX to OBJ inside Blender
 - `model3d.py` – reads OBJ and STL
+- `bsp.py` – the painting order of faces in the 3D view
 - `catalog.py` – what the project has to show
 - `results.py` – files kept from the automatic tests
 - `uimode.py` – UI mockups

@@ -1,5 +1,10 @@
 # Zmiany w Grafit
 
+## 1.0.13
+
+- **Podgląd 3D:** części przylegające do powierzchni nie wyglądają już jak kratka z trójkątów
+- **Propy:** po eksporcie Grafit szuka ścian leżących na tej samej płaszczyźnie (migotałyby w Unity) i odsyła je modelowi do poprawy
+
 ## 1.0.12
 
 - „Praca: auto” nie wybiera już PCB dla modelu 3D tylko dlatego, że w opisie jest słowo „płytka”

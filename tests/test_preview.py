@@ -39,7 +39,7 @@ def test_the_view_paints_turns_and_zooms(tmp_path):
     view = MeshView()
     view.resize(400, 300)
     view.show_file(tmp_path / "c.obj")
-    assert not view.is_empty() and view.faces == 2 and len(view.mesh.triangles) > 2      # split for sorting
+    assert not view.is_empty() and view.faces == 2 and view.tree            # painted in exact order
     before = [p.boundingRect() for _d, p, _c in view.projected()]
     view.yaw += 40
     view.zoom_by(2)
@@ -99,3 +99,17 @@ def test_the_plus_menu_and_adding_a_file_from_the_computer(tmp_path):
     assert win.ui.input.toPlainText().startswith("/review ")
     theme.use(None)
     win.close()
+
+
+def test_a_part_flush_with_a_surface_is_painted_as_one_piece():
+    """Faces in one plane used to show through each other in a pattern of triangles."""
+    from grafit.modes import bsp, model3d
+    big = [(0, 0, 0), (4, 0, 0), (4, 0, 4), (0, 0, 4)]
+    small = [(1, 0, 1), (3, 0, 1), (3, 0, 3), (1, 0, 3)]
+    red, blue = (200, 0, 0), (0, 0, 200)
+    mesh = model3d.Mesh(big + small, [(0, 1, 2, red), (0, 2, 3, red), (4, 5, 6, blue), (4, 6, 7, blue)])
+    colours = [f.colour for f in bsp.ordered(bsp.build(mesh.vertices, mesh.triangles), (0, -1, 0))]
+    assert colours == [red, red, blue, blue]
+    behind = model3d.Mesh(big + [(x, 1, z) for x, _y, z in small], mesh.triangles)
+    for view, first in (((0, -1, 0), blue), ((0, 1, 0), red)):
+        assert bsp.ordered(bsp.build(behind.vertices, behind.triangles), view)[0].colour == first
